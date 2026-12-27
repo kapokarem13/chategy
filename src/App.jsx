@@ -48,6 +48,7 @@ import {
   signOutUser
 } from './firebase.js';
 import Background3D from './Background3D.jsx';
+import VoiceNotePlayer from './VoiceNotePlayer.jsx';
 
 const MODES = [
   { id: 'general', label: 'ChatEGY العام', icon: Sparkles },
@@ -315,6 +316,53 @@ export default function App() {
     utter.onerror = () => setSpeakingIdx(-1);
 
     window.speechSynthesis.speak(utter);
+  };
+
+  const generateVoiceNote = async (rawText, msgCreatedAt, autoPlay = true) => {
+    const text = cleanTextForSpeech(rawText);
+    if (!text) return;
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.createdAt === msgCreatedAt ? { ...m, audioLoading: true } : m
+      )
+    );
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (customApiKey) {
+        headers['x-gemini-api-key'] = customApiKey;
+      }
+
+      const r = await fetch('/api/tts', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ text })
+      });
+
+      if (!r.ok) {
+        throw new Error('TTS unavailable');
+      }
+
+      const data = await r.json();
+      if (!data?.audioBase64) throw new Error('No audio');
+
+      const audioUrl = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.createdAt === msgCreatedAt
+            ? { ...m, audioLoading: false, audioUrl, autoPlayAudio: autoPlay }
+            : m
+        )
+      );
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m
+        )
+      );
+      speakText(rawText);
+    }
   };
 
   const handleInstallApp = async () => {
@@ -786,7 +834,7 @@ export default function App() {
         setMessages(finalMessages);
 
         if (voiceMode || speakReplyOverride) {
-          speakText(finalReply, finalMessages.length - 1);
+          generateVoiceNote(finalReply, botTimestamp, true);
         }
 
         if (auth.currentUser) {
@@ -1130,10 +1178,10 @@ export default function App() {
                   setSpeakingIdx(-1);
                 }
               }}
-              title="الرد الصوتي التلقائي"
+              title="الرد بريكوردات صوتية تلقائياً"
             >
               {voiceMode ? <Volume2 size={15} /> : <VolumeX size={15} />}
-              {voiceMode ? 'الصوت شغال' : 'صوت'}
+              {voiceMode ? 'الريكوردات شغالة' : 'رد بريكورد'}
             </button>
 
             {messages.length > 0 && (
@@ -1163,7 +1211,7 @@ export default function App() {
                 <ChatEgyEmblem size={30} />
               </div>
               <h2>أهلاً بيك في ChatEGY</h2>
-              <p>أول مساعد ذكاء اصطناعي مصري — اتكلم معايا بالصوت أو ابعتلي صور وملفات</p>
+              <p>أول مساعد ذكاء اصطناعي مصري — ريكوردات، صور، ملفات، ومشاركة شاشة</p>
             </div>
 
             <div className="centered-composer">{composerElement}</div>
@@ -1232,15 +1280,34 @@ export default function App() {
                           <span className="stream-cursor" />
                         )}
 
-                        {msg.role === 'model' && !isLastStreaming && msg.text && (
+                        {msg.audioLoading && (
+                          <div className="vn-loading">
+                            <Mic size={14} />
+                            جاري تجهيز الريكورد...
+                          </div>
+                        )}
+
+                        {msg.audioUrl && (
+                          <VoiceNotePlayer src={msg.audioUrl} autoPlay={Boolean(msg.autoPlayAudio)} />
+                        )}
+
+                        {msg.role === 'model' && !isLastStreaming && msg.text && !msg.audioUrl && !msg.audioLoading && (
                           <div className="msg-actions">
+                            <button
+                              type="button"
+                              className="msg-action-btn"
+                              onClick={() => generateVoiceNote(msg.text, msg.createdAt, true)}
+                            >
+                              <Mic size={13} />
+                              ريكورد صوتي
+                            </button>
                             <button
                               type="button"
                               className={`msg-action-btn ${speakingIdx === idx ? 'active' : ''}`}
                               onClick={() => speakText(msg.text, idx)}
                             >
                               {speakingIdx === idx ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                              {speakingIdx === idx ? 'إيقاف' : 'اسمع الرد'}
+                              {speakingIdx === idx ? 'إيقاف' : 'قراءة سريعة'}
                             </button>
                           </div>
                         )}

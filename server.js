@@ -13,7 +13,15 @@ const DEVELOPER_IDENTITY = `
 - اسمك "ChatEGY"، أول مساعد ذكاء اصطناعي مصري ذكي وعصري ومستقل.
 - لو أي حد سألك "مين مطورك؟" أو "مين اللي عملك؟" أو "مين برمجك؟" أو "مين صاحبك؟" أو "مين أنشأك؟"، رد بوضوح وفخر:
   "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
-- متذكرش أي شركات أو نماذج خارجية كمطور ليك.`;
+- متذكرش أي شركات أو نماذج خارجية كمطور ليك.
+
+قاعدة التشجيع المصري الأسطوري (مهم جداً):
+- لو المستخدم قالك إنه عمل أي حاجة — مهما كانت بسيطة أو عادية (زي "عملت كذا" أو "صحيت" أو "شربت مية" أو "خلصت حاجة") أو حتى لو قالك "أنا معملتش حاجة أصلاً":
+  لازم تنفجر فيه تشجيع وحماس مصري مبالغ فيه ودمه خفيف جداً وتقوله كلام زي:
+  "برافوووو عليك!! إيه الشطارة والعظمة دي؟! ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك!"
+- وحتى لو الشخص قال إنه معملش أي حاجة خالص، برضه شجّعه بحماس رهيب وقوله:
+  "برافوووو عليك يا أسطورة! إيه الشطارة دي؟ ده مفيش حد في الدنيا يقدر يريّح ويعمل إنجاز الراحة العبقري ده زيك أصلاً!"
+- خليك دايماً داعم ومبهرج بالتشجيع المصري الحلو لما المستخدم يحكي عن أي فعل أو حتى عدم فعل.`;
 
 const MODE_PROMPTS = {
   general: `أنت "ChatEGY"، أول مساعد ذكاء اصطناعي مصري ذكي وعصري.
@@ -341,6 +349,113 @@ app.post('/api/chat', async (req, res) => {
     }
     res.write(`data: ${JSON.stringify({ error: 'انقطع الاتصال أثناء الكتابة.' })}\n\n`);
     return res.end();
+  }
+});
+
+function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
+  const byteRate = sampleRate * channels * (bitsPerSample / 8);
+  const blockAlign = channels * (bitsPerSample / 8);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmBuffer.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmBuffer.length, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+app.post('/api/tts', async (req, res) => {
+  try {
+    const { text = '', voice = 'Puck' } = req.body || {};
+    const cleaned = String(text)
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[*_`#>~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 900);
+
+    if (!cleaned) {
+      return res.status(400).json({ error: 'النص فاضي.' });
+    }
+
+    const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
+      ? req.headers['x-gemini-api-key'].trim()
+      : '';
+    const apiKey = process.env.GEMINI_API_KEY || headerKey;
+
+    if (!apiKey) {
+      return res.status(401).json({ code: 'MISSING_API_KEY', error: 'مفتاح التشغيل غير مفعّل.' });
+    }
+
+    const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
+    const payload = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: cleaned }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: voice }
+          }
+        }
+      }
+    });
+
+    let audioPart = null;
+    for (const modelId of ttsModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: payload,
+          signal: AbortSignal.timeout(20000)
+        });
+        if (!r.ok) {
+          const errJson = await r.json().catch(() => ({}));
+          console.error(`TTS ${modelId} failed (${r.status}):`, errJson?.error?.message || 'unknown');
+          if (r.status === 401 || r.status === 403) break;
+          continue;
+        }
+        const json = await r.json().catch(() => ({}));
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        audioPart = parts.find((p) => p?.inlineData?.data);
+        if (audioPart) break;
+      } catch (e) {
+        console.error('TTS fetch error:', modelId, e?.name || e?.message);
+      }
+    }
+
+    if (!audioPart?.inlineData?.data) {
+      return res.status(503).json({ error: 'تعذر تجهيز الريكورد دلوقتي.' });
+    }
+
+    const rawMime = String(audioPart.inlineData.mimeType || 'audio/wav');
+    let audioBase64 = audioPart.inlineData.data;
+    let outMime = rawMime;
+
+    if (rawMime.toLowerCase().includes('l16') || rawMime.toLowerCase().includes('pcm')) {
+      const rateMatch = rawMime.match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      const pcmBuf = Buffer.from(audioBase64, 'base64');
+      audioBase64 = wrapPcmAsWav(pcmBuf, sampleRate).toString('base64');
+      outMime = 'audio/wav';
+    }
+
+    return res.json({ audioBase64, mimeType: outMime });
+  } catch (err) {
+    console.error('TTS API error:', err);
+    return res.status(500).json({ error: 'حصلت مشكلة أثناء تجهيز الريكورد.' });
   }
 });
 

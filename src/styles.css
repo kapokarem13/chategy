@@ -919,6 +919,86 @@ select {
   border-color: var(--border-accent);
 }
 
+/* WhatsApp-style Voice Note Player */
+.voice-note-card {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.14));
+  border: 1px solid var(--border-accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  direction: ltr;
+}
+
+.vn-play-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent-grad);
+  color: #050816;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.vn-waves {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.vn-bar {
+  flex: 1;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  transition: background 0.12s ease;
+}
+
+.vn-bar.filled {
+  background: var(--cyan-bright);
+}
+
+.vn-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.vn-speed {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(5, 8, 22, 0.5);
+  color: var(--cyan-bright);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vn-loading {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--cyan-bright);
+}
+
 .composer-form {
   width: 100%;
   display: flex;
