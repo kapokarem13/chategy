@@ -354,6 +354,10 @@ app.get('*', (_req, res) => {
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 
-app.listen(PORT, HOST, () => {
-  console.log(`ChatEGY server running at http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, HOST, () => {
+    console.log(`ChatEGY server running at http://localhost:${PORT}`);
+  });
+}
+
+export default app;
