@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: chategy
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DAILY_MESSAGE_LIMIT
+        value: "30"

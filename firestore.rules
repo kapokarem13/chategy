@@ -1,0 +1,86 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection conversations (ID: auto-generated) ->
+//   ownerId: string (required, immutable, == request.auth.uid, size 1..128)
+//   title: string (required, size 1..120)
+//   mode: string (required, enum: general | tutor | coder | marketing | guide)
+//   tone: string (required, enum: egyptian | arabic | bilingual)
+//   messages: list (required, size 0..100)
+//   createdAt: number (required, immutable, > 0)
+//   updatedAt: number (required, >= createdAt)
+//
+// Access Matrix:
+// Collection conversations ->
+//   get, list: owner only (resource.data.ownerId == request.auth.uid)
+//   create: authenticated owner (request.resource.data.ownerId == request.auth.uid) with schema validation
+//   update: owner only -> mutable fields: title, mode, tone, messages, updatedAt (ownerId, createdAt immutable)
+//   delete: owner only (resource.data.ownerId == request.auth.uid)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['general', 'tutor', 'coder', 'marketing', 'guide'];
+    }
+
+    function isValidTone(tone) {
+      return tone is string && tone in ['egyptian', 'arabic', 'bilingual'];
+    }
+
+    function isValidConversation(data) {
+      return hasRequiredFields(data, ['ownerId', 'title', 'mode', 'tone', 'messages', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'title', 'mode', 'tone', 'messages', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && isValidMode(data.mode)
+        && isValidTone(data.tone)
+        && data.messages is list
+        && data.messages.size() <= 100
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.updatedAt is number
+        && data.updatedAt >= data.createdAt;
+    }
+
+    match /conversations/{conversationId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidConversation(request.resource.data);
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidConversation(request.resource.data);
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

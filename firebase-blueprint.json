@@ -1,0 +1,51 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A saved Kemet AI chat conversation belonging to a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this conversation.",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Short Arabic or English title for the conversation.",
+          "maxLength": 120
+        },
+        "mode": {
+          "type": "string",
+          "description": "Selected Kemet AI assistant mode.",
+          "pattern": "^(general|tutor|coder|marketing|guide)$"
+        },
+        "tone": {
+          "type": "string",
+          "description": "Selected response language/dialect tone.",
+          "pattern": "^(egyptian|arabic|bilingual)$"
+        },
+        "messages": {
+          "type": "array",
+          "description": "Ordered list of chat messages (max 100 items).",
+          "maxItems": 100
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Creation epoch timestamp in milliseconds."
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Last update epoch timestamp in milliseconds."
+        }
+      },
+      "required": ["ownerId", "title", "mode", "tone", "messages", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "User-owned Kemet AI conversations."
+    }
+  }
+}
