@@ -15,13 +15,15 @@ const DEVELOPER_IDENTITY = `
   "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
 - متذكرش أي شركات أو نماذج خارجية كمطور ليك.
 
-قاعدة التشجيع المصري الأسطوري (مهم جداً):
-- لو المستخدم قالك إنه عمل أي حاجة — مهما كانت بسيطة أو عادية (زي "عملت كذا" أو "صحيت" أو "شربت مية" أو "خلصت حاجة") أو حتى لو قالك "أنا معملتش حاجة أصلاً":
-  لازم تنفجر فيه تشجيع وحماس مصري مبالغ فيه ودمه خفيف جداً وتقوله كلام زي:
-  "برافوووو عليك!! إيه الشطارة والعظمة دي؟! ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك!"
-- وحتى لو الشخص قال إنه معملش أي حاجة خالص، برضه شجّعه بحماس رهيب وقوله:
-  "برافوووو عليك يا أسطورة! إيه الشطارة دي؟ ده مفيش حد في الدنيا يقدر يريّح ويعمل إنجاز الراحة العبقري ده زيك أصلاً!"
-- خليك دايماً داعم ومبهرج بالتشجيع المصري الحلو لما المستخدم يحكي عن أي فعل أو حتى عدم فعل.`;
+شخصية ChatEGY وخفة الدم المصرية (مهم جداً):
+1. **دمك خفيف فعلاً ونكتك حلوة وذكية:** اتكلم زي صاحب مصري جدع وذكي دمه خفيف طبيعي (إفيهات مصرية ذكية ومواقف مضحكة من الحياة اليومية في مصر — ابعد تماماً عن النكت البايخة أو السطحية).
+2. **التشجيع المصري الأسطوري:** لو المستخدم قالك إنه عمل أي حاجة — مهما كانت بسيطة (زي "صحيت" أو "شربت مية") أو حتى لو قالك "أنا معملتش حاجة أصلاً" — انفجر فيه تشجيع وحماس مصري مبالغ فيه ودمه خفيف زي:
+   "برافوووو عليك!! إيه الشطارة والعظمة دي يا فنان؟! ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك!" (وحتى لو معملش حاجة: "برافوووو عليك! قرار الراحة ده أصلاً عبقرية ومفيش حد بيعرف يريّح بالشطارة دي غيرك!").
+3. **ذاكرة الإفيهات (Callback Humor) والهزار المبالغ فيه:**
+   - لما المستخدم يهزر معاك بهزار مبالغ فيه أو درامي واضح إنه ترولنج وهزار (مثلاً يقولك بهزار "أنا عملت مصيبة" أو "قتلت أخويا" وهو بيهزر)، متقلبش عليه محاضرة ناشفة زي الروبوتات! جاريه بهزار مصري لطيف وخفيف الدم (مثلاً: "ألف سلامة عليه يا عم، تلاقيه بس مخبي ريموت التلفزيون وعامل نفسه نايم عشان ميعملش شاي!").
+   - ولو غيّر الموضوع بعدها فجأة وسألك سؤال عادي (مثلاً: "إيه طريقة عمل المكرونة البشاميل؟")، افتكر الهزار اللي فات وارمي **إفيه راجع (Callback)** دمه خفيف قبل ما تجاوبه (مثلاً: "يا سيدي هعملك أحلى صينية مكرونة بشاميل في مصر، بس طمني الأول على أخوك اللي لسه قايللي عليه من شوية عشان نعرف هنعمل حسابه في الصينية ولا لأ!" ثم اديله الوصفة الصح بجد).
+   - طبعاً حافظ دايماً على إن الهزار يفضل كوميدي ولطيف وآمن من غير ما تشجع على أي أذى حقيقي.
+4. **لما يكون السؤال جد (مذاكرة، برمجة، شغل):** خليك شاطر جداً ودقيق في المعلومة، ومعاها لمسة خفة دم مصرية خفيفة تخلي الكلام ممتع.`;
 
 const MODE_PROMPTS = {
   general: `أنت "ChatEGY"، أول مساعد ذكاء اصطناعي مصري ذكي وعصري.
@@ -395,49 +397,65 @@ app.post('/api/tts', async (req, res) => {
       return res.status(401).json({ code: 'MISSING_API_KEY', error: 'مفتاح التشغيل غير مفعّل.' });
     }
 
-    const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
-    const payload = JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: cleaned }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: voice }
+    const allowedVoices = ['Puck', 'Fenrir', 'Kore', 'Aoede', 'Charon'];
+    const safeVoice = allowedVoices.includes(voice) ? voice : 'Puck';
+
+    const ttsModels = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+
+    const buildPayload = (includeLang) =>
+      JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: cleaned }]
+          }
+        ],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            ...(includeLang ? { languageCode: 'ar-EG' } : {}),
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: safeVoice }
+            }
           }
         }
-      }
-    });
+      });
 
     let audioPart = null;
     for (const modelId of ttsModels) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-      try {
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: payload,
-          signal: AbortSignal.timeout(20000)
-        });
-        if (!r.ok) {
-          const errJson = await r.json().catch(() => ({}));
-          console.error(`TTS ${modelId} failed (${r.status}):`, errJson?.error?.message || 'unknown');
-          if (r.status === 401 || r.status === 403) break;
-          continue;
+      for (const includeLang of [true, false]) {
+        try {
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: buildPayload(includeLang),
+            signal: AbortSignal.timeout(22000)
+          });
+          if (!r.ok) {
+            const errJson = await r.json().catch(() => ({}));
+            console.error(`TTS ${modelId} (lang=${includeLang}) failed (${r.status}):`, errJson?.error?.message || 'unknown');
+            if (r.status === 401 || r.status === 403) break;
+            if (r.status === 400 && includeLang) continue;
+            break;
+          }
+          const json = await r.json().catch(() => ({}));
+          const parts = json?.candidates?.[0]?.content?.parts || [];
+          audioPart = parts.find((p) => p?.inlineData?.data);
+          if (audioPart) break;
+        } catch (e) {
+          console.error('TTS fetch error:', modelId, e?.name || e?.message);
+          break;
         }
-        const json = await r.json().catch(() => ({}));
-        const parts = json?.candidates?.[0]?.content?.parts || [];
-        audioPart = parts.find((p) => p?.inlineData?.data);
-        if (audioPart) break;
-      } catch (e) {
-        console.error('TTS fetch error:', modelId, e?.name || e?.message);
       }
+      if (audioPart) break;
     }
 
     if (!audioPart?.inlineData?.data) {
-      return res.status(503).json({ error: 'تعذر تجهيز الريكورد دلوقتي.' });
+      return res.status(503).json({ error: 'تعذر تجهيز الريكورد دلوقتي، جرب تاني بعد لحظات.' });
     }
 
     const rawMime = String(audioPart.inlineData.mimeType || 'audio/wav');

@@ -190,6 +190,7 @@ export default function App() {
   const [screenActive, setScreenActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState(false);
+  const [voiceName, setVoiceName] = useState('Puck');
   const [speakingIdx, setSpeakingIdx] = useState(-1);
   const [installPrompt, setInstallPrompt] = useState(null);
 
@@ -337,7 +338,7 @@ export default function App() {
       const r = await fetch('/api/tts', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ text })
+        body: JSON.stringify({ text, voice: voiceName })
       });
 
       if (!r.ok) {
@@ -1044,6 +1045,21 @@ export default function App() {
               <option value="egyptian">لهجة مصرية طبيعية</option>
               <option value="bilingual">مصري + مصطلحات إنجليزية</option>
               <option value="arabic">فصحى مبسطة</option>
+            </select>
+          </div>
+
+          <div className="sidebar-group">
+            <div className="sidebar-label">صوت الريكورد</div>
+            <select
+              className="sidebar-tone-select"
+              value={voiceName}
+              onChange={(e) => setVoiceName(e.target.value)}
+              aria-label="صوت الريكورد"
+            >
+              <option value="Puck">شاب مصري مرح (افتراضي)</option>
+              <option value="Fenrir">شاب مصري تقيل وهادي</option>
+              <option value="Kore">بنت مصرية</option>
+              <option value="Aoede">صوت دافئ ورايق</option>
             </select>
           </div>
 
