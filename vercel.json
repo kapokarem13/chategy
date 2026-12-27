@@ -3,8 +3,16 @@
   "outputDirectory": "dist",
   "headers": [
     {
-      "source": "/(.*)\\.(html|json|js)",
+      "source": "/manifest.json",
       "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Content-Type", "value": "application/javascript; charset=utf-8" },
         { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
       ]
     },
@@ -17,6 +25,9 @@
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/|assets/|manifest\\.json|sw\\.js|icon-192\\.png|icon-512\\.png|favicon\\.png).*)",
+      "destination": "/index.html"
+    }
   ]
 }
