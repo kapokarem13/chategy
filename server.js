@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,6 +8,129 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(express.json({ limit: '18mb' }));
+
+const FIREBASE_PROJECT_ID = 'main-standard-7drm3';
+const UNLIMITED_OWNER_EMAIL = 'kapokarem13@gmail.com';
+const WINDOW_MS = 24 * 60 * 60 * 1000;
+const DAILY_LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT) || 30;
+const rollingUsageByUid = new Map();
+let cachedWorkingModel = null;
+
+// Google public x509 cert cache for cryptographic Firebase ID token verification
+let cachedCerts = null;
+let certsExpiresAt = 0;
+
+async function getFirebasePublicCerts() {
+  const now = Date.now();
+  if (cachedCerts && now < certsExpiresAt) return cachedCerts;
+  const r = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    { signal: AbortSignal.timeout(10000) }
+  );
+  if (!r.ok) throw new Error('Failed to fetch Firebase certs');
+  const cacheControl = r.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  cachedCerts = await r.json();
+  certsExpiresAt = now + maxAgeSec * 1000;
+  return cachedCerts;
+}
+
+async function verifyFirebaseIdToken(idToken) {
+  if (!idToken || typeof idToken !== 'string') return null;
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'RS256' || !header.kid) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== FIREBASE_PROJECT_ID) return null;
+  if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) return null;
+  if (!payload.sub || typeof payload.sub !== 'string') return null;
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return null;
+
+  const certs = await getFirebasePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) return null;
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signature = Buffer.from(sigB64, 'base64url');
+  const valid = verifier.verify(certPem, signature);
+  if (!valid) return null;
+
+  return {
+    uid: payload.sub,
+    email: typeof payload.email === 'string' ? payload.email.toLowerCase() : '',
+    emailVerified: Boolean(payload.email_verified)
+  };
+}
+
+async function authenticateRequest(req) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  try {
+    return await verifyFirebaseIdToken(token);
+  } catch (e) {
+    console.error('Auth verification error:', e?.message || e);
+    return null;
+  }
+}
+
+function isOwnerUnlimited(user) {
+  return Boolean(user && user.emailVerified && user.email === UNLIMITED_OWNER_EMAIL);
+}
+
+function getRollingUsage(uid) {
+  const now = Date.now();
+  const list = (rollingUsageByUid.get(uid) || []).filter((ts) => now - ts < WINDOW_MS);
+  if (list.length === 0) {
+    rollingUsageByUid.delete(uid);
+  } else {
+    rollingUsageByUid.set(uid, list);
+  }
+  const oldestTs = list.length > 0 ? list[0] : null;
+  const nextResetMs = oldestTs ? Math.max(0, oldestTs + WINDOW_MS - now) : 0;
+  return {
+    used: list.length,
+    remaining: Math.max(0, DAILY_LIMIT - list.length),
+    nextResetMs
+  };
+}
+
+function recordRollingUsage(uid) {
+  const now = Date.now();
+  const list = (rollingUsageByUid.get(uid) || []).filter((ts) => now - ts < WINDOW_MS);
+  list.push(now);
+  rollingUsageByUid.set(uid, list);
+  if (rollingUsageByUid.size > 10000) {
+    for (const [k, v] of rollingUsageByUid.entries()) {
+      const fresh = v.filter((ts) => now - ts < WINDOW_MS);
+      if (fresh.length === 0) rollingUsageByUid.delete(k);
+    }
+  }
+  return getRollingUsage(uid);
+}
+
+function formatRemainingWait(ms) {
+  const totalMin = Math.max(1, Math.ceil(ms / 60000));
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hours > 0 && mins > 0) return `${hours} ساعة و${mins} دقيقة`;
+  if (hours > 0) return `${hours} ساعة`;
+  return `${mins} دقيقة`;
+}
 
 const DEVELOPER_IDENTITY = `
 هوية المطوّر (مهم جداً):
@@ -57,45 +181,6 @@ const TONE_PROMPTS = {
   bilingual: 'اتكلم باللهجة المصرية مع دمج المصطلحات الإنجليزية المهمة بشكل طبيعي.'
 };
 
-const DAILY_LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT) || 30;
-const dailyUsage = new Map();
-let cachedWorkingModel = null;
-
-function getCairoDateKey() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Cairo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date());
-}
-
-function getClientKey(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  const ip = typeof forwarded === 'string'
-    ? forwarded.split(',')[0].trim()
-    : req.socket?.remoteAddress || 'unknown';
-  return `${getCairoDateKey()}:${ip}`;
-}
-
-function getUsageCount(req) {
-  const key = getClientKey(req);
-  const todayPrefix = `${getCairoDateKey()}:`;
-  if (dailyUsage.size > 5000) {
-    for (const k of dailyUsage.keys()) {
-      if (!k.startsWith(todayPrefix)) dailyUsage.delete(k);
-    }
-  }
-  return dailyUsage.get(key) || 0;
-}
-
-function incrementUsage(req) {
-  const key = getClientKey(req);
-  const next = (dailyUsage.get(key) || 0) + 1;
-  dailyUsage.set(key, next);
-  return next;
-}
-
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
@@ -104,26 +189,65 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/quota', (req, res) => {
-  const used = getUsageCount(req);
-  res.json({
-    used,
-    remaining: Math.max(0, DAILY_LIMIT - used),
+app.get('/api/quota', async (req, res) => {
+  const user = await authenticateRequest(req);
+  if (!user) {
+    return res.json({
+      authenticated: false,
+      used: 0,
+      remaining: DAILY_LIMIT,
+      dailyLimit: DAILY_LIMIT,
+      isUnlimited: false,
+      hasServerKey: Boolean(process.env.GEMINI_API_KEY)
+    });
+  }
+
+  if (isOwnerUnlimited(user)) {
+    return res.json({
+      authenticated: true,
+      used: 0,
+      remaining: DAILY_LIMIT,
+      dailyLimit: DAILY_LIMIT,
+      isUnlimited: true,
+      hasServerKey: Boolean(process.env.GEMINI_API_KEY)
+    });
+  }
+
+  const stats = getRollingUsage(user.uid);
+  return res.json({
+    authenticated: true,
+    used: stats.used,
+    remaining: stats.remaining,
     dailyLimit: DAILY_LIMIT,
+    isUnlimited: false,
+    nextResetMs: stats.nextResetMs,
     hasServerKey: Boolean(process.env.GEMINI_API_KEY)
   });
 });
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const used = getUsageCount(req);
-    if (used >= DAILY_LIMIT) {
-      return res.status(429).json({
-        code: 'DAILY_LIMIT_REACHED',
-        remaining: 0,
-        dailyLimit: DAILY_LIMIT,
-        error: `وصلت للحد اليومي المجاني (${DAILY_LIMIT} رسالة في اليوم). عدّادك هيتجدد تلقائياً الساعة 12 بالليل بتوقيت مصر.`
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({
+        code: 'AUTH_REQUIRED',
+        error: 'لازم تسجّل دخولك بحساب Google الأول عشان تستخدم ChatEGY.'
       });
+    }
+
+    const unlimited = isOwnerUnlimited(user);
+    if (!unlimited) {
+      const stats = getRollingUsage(user.uid);
+      if (stats.used >= DAILY_LIMIT) {
+        const waitText = formatRemainingWait(stats.nextResetMs);
+        return res.status(429).json({
+          code: 'DAILY_LIMIT_REACHED',
+          remaining: 0,
+          dailyLimit: DAILY_LIMIT,
+          isUnlimited: false,
+          error: `وصلت للحد الأقصى (${DAILY_LIMIT} رسالة كل 24 ساعة). هتتجددلك أول رسالة بعد ${waitText}.`
+        });
+      }
     }
 
     const { messages, mode = 'general', tone = 'egyptian', attachments = [] } = req.body || {};
@@ -333,12 +457,18 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
-    const nextUsed = sentAnyText ? incrementUsage(req) : used;
+    let remaining = DAILY_LIMIT;
+    if (!unlimited) {
+      const updated = sentAnyText ? recordRollingUsage(user.uid) : getRollingUsage(user.uid);
+      remaining = updated.remaining;
+    }
+
     res.write(
       `data: ${JSON.stringify({
         done: true,
-        remaining: Math.max(0, DAILY_LIMIT - nextUsed),
-        dailyLimit: DAILY_LIMIT
+        remaining,
+        dailyLimit: DAILY_LIMIT,
+        isUnlimited: unlimited
       })}\n\n`
     );
     return res.end();
@@ -376,6 +506,13 @@ function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample
 
 app.post('/api/tts', async (req, res) => {
   try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({
+        code: 'AUTH_REQUIRED',
+        error: 'لازم تسجّل دخولك بحساب Google الأول.'
+      });
+    }
     const { text = '', voice = 'Puck' } = req.body || {};
     const cleaned = String(text)
       .replace(/```[\s\S]*?```/g, ' ')

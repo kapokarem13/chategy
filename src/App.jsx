@@ -183,7 +183,7 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
   );
   const [savingNotice, setSavingNotice] = useState('');
-  const [quota, setQuota] = useState({ remaining: 30, dailyLimit: 30 });
+  const [quota, setQuota] = useState({ remaining: 30, dailyLimit: 30, isUnlimited: false });
 
   // Multimodal attachments, screen share, voice, and PWA install
   const [attachments, setAttachments] = useState([]);
@@ -200,19 +200,47 @@ export default function App() {
   const screenStreamRef = useRef(null);
   const recognitionRef = useRef(null);
 
+  const buildApiHeaders = async (includeJson = true) => {
+    const headers = {};
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    if (customApiKey) headers['x-gemini-api-key'] = customApiKey;
+    if (auth.currentUser) {
+      try {
+        const token = await auth.currentUser.getIdToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // Token refresh failed
+      }
+    }
+    return headers;
+  };
+
   useEffect(() => {
-    fetch('/api/quota')
-      .then((r) => r.json())
-      .then((d) => {
+    let active = true;
+    (async () => {
+      try {
+        const headers = await buildApiHeaders(false);
+        const r = await fetch('/api/quota', { headers });
+        const d = await r.json();
+        if (!active) return;
         if (typeof d.remaining === 'number' && typeof d.dailyLimit === 'number') {
-          setQuota({ remaining: d.remaining, dailyLimit: d.dailyLimit });
+          setQuota({
+            remaining: d.remaining,
+            dailyLimit: d.dailyLimit,
+            isUnlimited: Boolean(d.isUnlimited)
+          });
         }
         if (typeof d.hasServerKey === 'boolean') {
           setHasServerKey(d.hasServerKey);
         }
-      })
-      .catch(() => {});
-  }, []);
+      } catch {
+        // Ignore network errors
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
@@ -330,10 +358,7 @@ export default function App() {
     );
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (customApiKey) {
-        headers['x-gemini-api-key'] = customApiKey;
-      }
+      const headers = await buildApiHeaders(true);
 
       const r = await fetch('/api/tts', {
         method: 'POST',
@@ -701,10 +726,7 @@ export default function App() {
     setLoading(true);
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (customApiKey) {
-        headers['x-gemini-api-key'] = customApiKey;
-      }
+      const headers = await buildApiHeaders(true);
 
       const apiMessages = updatedMessages.map((m) => ({
         role: m.role,
@@ -733,7 +755,11 @@ export default function App() {
       if (!res.ok || !contentType.includes('text/event-stream')) {
         const data = await res.json().catch(() => ({}));
         if (typeof data?.remaining === 'number' && typeof data?.dailyLimit === 'number') {
-          setQuota({ remaining: data.remaining, dailyLimit: data.dailyLimit });
+          setQuota({
+            remaining: data.remaining,
+            dailyLimit: data.dailyLimit,
+            isUnlimited: Boolean(data.isUnlimited)
+          });
         }
         if (data?.code === 'MISSING_API_KEY' || data?.code === 'INVALID_API_KEY') {
           setShowKeyModal(true);
@@ -797,7 +823,11 @@ export default function App() {
               pendingQueue += evt.token;
             }
             if (typeof evt.remaining === 'number' && typeof evt.dailyLimit === 'number') {
-              setQuota({ remaining: evt.remaining, dailyLimit: evt.dailyLimit });
+              setQuota({
+                remaining: evt.remaining,
+                dailyLimit: evt.dailyLimit,
+                isUnlimited: Boolean(evt.isUnlimited)
+              });
             }
             if (evt.error) {
               setErrorMsg(evt.error);
@@ -982,6 +1012,70 @@ export default function App() {
     </div>
   );
 
+  if (!authReady) {
+    return (
+      <div className="app-shell">
+        <Background3D />
+        <div className="auth-gate-screen">
+          <div className="auth-gate-card">
+            <div className="hero-emblem">
+              <ChatEgyEmblem size={30} />
+            </div>
+            <h2>ChatEGY</h2>
+            <p>جاري التحميل...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="app-shell">
+        <Background3D />
+        <div className="auth-gate-screen">
+          <div className="auth-gate-card">
+            <div className="hero-emblem">
+              <ChatEgyEmblem size={32} />
+            </div>
+            <h2>أهلاً بيك في ChatEGY</h2>
+            <p>
+              أول مساعد ذكاء اصطناعي مصري بالصوت والريكوردات والصور ومشاركة الشاشة.
+              سجّل دخولك بحساب Google عشان تبدأ فوراً!
+            </p>
+
+            {errorMsg && (
+              <div className="banner error" role="alert" style={{ width: '100%', margin: 0 }}>
+                <span>{errorMsg}</span>
+                {authFallbackUrl && (
+                  <a href={authFallbackUrl} target="_blank" rel="noopener noreferrer">
+                    Open in Browser to Sign In
+                  </a>
+                )}
+              </div>
+            )}
+
+            <button type="button" className="google-gate-btn" onClick={handleGoogleSignIn}>
+              <LogIn size={19} />
+              تسجيل الدخول بحساب Google للمتابعة
+            </button>
+
+            {installPrompt && (
+              <button type="button" className="install-btn" onClick={handleInstallApp}>
+                <Download size={16} />
+                تثبيت تطبيق ChatEGY
+              </button>
+            )}
+
+            <div className="auth-gate-foot">
+              تطوير كريم محمد • 30 رسالة مجانية متجددة كل 24 ساعة
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <Background3D />
@@ -1104,18 +1198,29 @@ export default function App() {
             </button>
           )}
 
-          <div className="quota-card" title="يتجدد يومياً الساعة 12 منتصف الليل بتوقيت مصر">
+          <div
+            className="quota-card"
+            title={
+              quota.isUnlimited
+                ? 'حساب المطوّر — استخدام غير محدود'
+                : 'كل رسالة بتستخدمها بتتجدد تلقائياً بعد 24 ساعة من وقت إرسالها'
+            }
+          >
             <div className="quota-row">
-              <span>رصيدك اليومي</span>
+              <span>{quota.isUnlimited ? 'حساب المطوّر' : 'رصيدك (24 ساعة)'}</span>
               <strong>
-                {quota.remaining} / {quota.dailyLimit} رسالة
+                {quota.isUnlimited
+                  ? 'غير محدود ∞'
+                  : `${quota.remaining} / ${quota.dailyLimit} رسالة`}
               </strong>
             </div>
             <div className="quota-bar">
               <div
                 className="quota-fill"
                 style={{
-                  width: `${Math.max(0, Math.min(100, (quota.remaining / quota.dailyLimit) * 100))}%`
+                  width: quota.isUnlimited
+                    ? '100%'
+                    : `${Math.max(0, Math.min(100, (quota.remaining / quota.dailyLimit) * 100))}%`
                 }}
               />
             </div>
