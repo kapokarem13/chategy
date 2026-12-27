@@ -6,20 +6,24 @@ export default function Background3D() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     let animId = 0;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    let width = 0;
+    let height = 0;
+    let isMobile = window.innerWidth < 768;
 
     const handleResize = () => {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      isMobile = window.innerWidth < 768;
+      // Render at 0.75x on mobile for ultra-light GPU usage while staying crisp
+      const scale = isMobile ? 0.75 : 1;
+      width = canvas.width = Math.floor(window.innerWidth * scale);
+      height = canvas.height = Math.floor(window.innerHeight * scale);
     };
-    window.addEventListener('resize', handleResize);
+    handleResize();
+    window.addEventListener('resize', handleResize, { passive: true });
 
-    // 3D Icosahedron vertices & edges
     const phi = (1 + Math.sqrt(5)) / 2;
     const rawVerts = [
       [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
@@ -42,75 +46,74 @@ export default function Background3D() {
       }
     }
 
-    // 3D Star/Particle field
-    const particleCount = width < 700 ? 55 : 95;
+    const particleCount = isMobile ? 28 : 55;
     const particles = Array.from({ length: particleCount }, () => ({
-      x: (Math.random() - 0.5) * 1400,
-      y: (Math.random() - 0.5) * 900,
+      x: (Math.random() - 0.5) * 1200,
+      y: (Math.random() - 0.5) * 800,
       z: Math.random() * 900 + 100,
-      speed: Math.random() * 0.65 + 0.25,
-      hue: Math.random() > 0.45 ? 192 : 272
+      speed: Math.random() * 0.6 + 0.25,
+      color: Math.random() > 0.45 ? 'rgba(103, 232, 249, 0.5)' : 'rgba(192, 132, 252, 0.45)'
     }));
 
     let angleY = 0;
     let angleX = 0;
+    let lastFrameTime = 0;
+    const frameInterval = isMobile ? 33 : 20; // ~30fps on mobile, ~50fps desktop
 
-    const project = (x, y, z, fov = 560) => {
-      const scale = fov / (fov + z);
+    const project = (x, y, z, fov = 540) => {
+      const s = fov / (fov + z);
       return {
-        x: width / 2 + x * scale,
-        y: height / 2 + y * scale,
-        scale
+        x: width * 0.5 + x * s,
+        y: height * 0.5 + y * s,
+        scale: s
       };
     };
 
-    const draw = () => {
+    const draw = (now) => {
+      animId = requestAnimationFrame(draw);
+      if (document.hidden || now - lastFrameTime < frameInterval) return;
+      lastFrameTime = now;
+
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle 3D perspective floor grid
-      const horizonY = height * 0.66;
-      const gridLines = 12;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.065)';
+      // Lightweight 3D perspective floor grid
+      const horizonY = height * 0.68;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
       ctx.lineWidth = 1;
-      for (let i = -gridLines; i <= gridLines; i++) {
-        const spread = i * (width / 10);
-        ctx.beginPath();
-        ctx.moveTo(width / 2 + spread * 0.14, horizonY);
-        ctx.lineTo(width / 2 + spread * 1.45, height + 40);
-        ctx.stroke();
+      ctx.beginPath();
+      const cols = isMobile ? 6 : 10;
+      for (let i = -cols; i <= cols; i++) {
+        const spread = i * (width / 8);
+        ctx.moveTo(width * 0.5 + spread * 0.14, horizonY);
+        ctx.lineTo(width * 0.5 + spread * 1.4, height + 20);
       }
-      for (let r = 1; r <= 7; r++) {
-        const t = Math.pow(r / 7, 1.9);
+      for (let r = 1; r <= 5; r++) {
+        const t = Math.pow(r / 5, 1.9);
         const y = horizonY + t * (height - horizonY);
-        ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(width, y);
-        ctx.stroke();
       }
-      ctx.restore();
+      ctx.stroke();
 
-      // Floating 3D particles moving smoothly toward viewer
-      for (const p of particles) {
+      // 3D particles
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
         p.z -= p.speed;
-        if (p.z < 40) {
-          p.z = 980;
-          p.x = (Math.random() - 0.5) * 1400;
-          p.y = (Math.random() - 0.5) * 900;
+        if (p.z < 50) {
+          p.z = 950;
+          p.x = (Math.random() - 0.5) * 1200;
+          p.y = (Math.random() - 0.5) * 800;
         }
         const proj = project(p.x, p.y, p.z);
-        if (proj.x < -20 || proj.x > width + 20 || proj.y < -20 || proj.y > height + 20) continue;
-        const radius = Math.max(0.7, proj.scale * 2.4);
-        const alpha = Math.min(0.65, proj.scale * 0.7);
-        ctx.beginPath();
-        ctx.arc(proj.x, proj.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = `hsla(${p.hue}, 92%, 72%, ${alpha})`;
-        ctx.fill();
+        if (proj.x < 0 || proj.x > width || proj.y < 0 || proj.y > height) continue;
+        const size = Math.max(1.2, proj.scale * 2.8);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(proj.x, proj.y, size, size);
       }
 
-      // Rotating 3D Icosahedron wireframe in background
-      angleY += 0.0032;
-      angleX += 0.0018;
+      // Rotating 3D Icosahedron wireframe
+      angleY += 0.004;
+      angleX += 0.002;
       const radius3D = Math.min(width, height) * 0.27;
       const cosY = Math.cos(angleY);
       const sinY = Math.sin(angleY);
@@ -122,31 +125,25 @@ export default function Background3D() {
         const z1 = vz * cosY + vx * sinY;
         const y2 = vy * cosX - z1 * sinX;
         const z2 = z1 * cosX + vy * sinX;
-        return project(x1 * radius3D, y2 * radius3D - height * 0.04, z2 * radius3D + 260, 620);
+        return project(x1 * radius3D, y2 * radius3D - height * 0.04, z2 * radius3D + 260, 600);
       });
 
-      const grad = ctx.createLinearGradient(width * 0.25, height * 0.2, width * 0.75, height * 0.8);
-      grad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-      grad.addColorStop(0.5, 'rgba(168, 85, 247, 0.2)');
-      grad.addColorStop(1, 'rgba(236, 72, 153, 0.16)');
-
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.25;
-      for (const [a, b] of edges) {
-        ctx.beginPath();
+      ctx.strokeStyle = 'rgba(99, 179, 255, 0.2)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < edges.length; i++) {
+        const [a, b] = edges[i];
         ctx.moveTo(transformed[a].x, transformed[a].y);
         ctx.lineTo(transformed[b].x, transformed[b].y);
-        ctx.stroke();
       }
+      ctx.stroke();
 
-      for (const pt of transformed) {
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, Math.max(1.8, pt.scale * 3.2), 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
-        ctx.fill();
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.5)';
+      for (let i = 0; i < transformed.length; i++) {
+        const pt = transformed[i];
+        const r = Math.max(1.8, pt.scale * 3);
+        ctx.fillRect(pt.x - r * 0.5, pt.y - r * 0.5, r, r);
       }
-
-      animId = requestAnimationFrame(draw);
     };
 
     animId = requestAnimationFrame(draw);
@@ -159,9 +156,6 @@ export default function Background3D() {
 
   return (
     <div className="bg-3d-wrap" aria-hidden="true">
-      <div className="aurora-orb orb-1" />
-      <div className="aurora-orb orb-2" />
-      <div className="aurora-orb orb-3" />
       <canvas ref={canvasRef} className="bg-3d-canvas" />
     </div>
   );

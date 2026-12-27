@@ -285,8 +285,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+    bottomRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
+  }, [messages.length, loading, streaming]);
 
   const speakText = (rawText, msgIndex = -1) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;

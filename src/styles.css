@@ -1,7 +1,7 @@
 :root {
   --bg: #050816;
   --bg-sidebar: rgba(10, 15, 34, 0.78);
-  --bg-card: rgba(17, 25, 54, 0.62);
+  --bg-card: rgba(17, 25, 54, 0.84);
   --bg-hover: rgba(34, 48, 94, 0.72);
   --border: rgba(148, 163, 255, 0.14);
   --border-accent: rgba(56, 189, 248, 0.42);
@@ -49,14 +49,19 @@ select {
   background: var(--bg);
 }
 
-/* 3D Animated Background Layer */
+/* Ultra-Light 3D Animated Background Layer */
 .bg-3d-wrap {
   position: fixed;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 0%, #0d1638 0%, #050816 68%);
+  background:
+    radial-gradient(600px 420px at 85% 5%, rgba(56, 189, 248, 0.16), transparent 65%),
+    radial-gradient(620px 460px at 10% 95%, rgba(168, 85, 247, 0.18), transparent 68%),
+    radial-gradient(420px 320px at 50% 45%, rgba(236, 72, 153, 0.08), transparent 70%),
+    linear-gradient(180deg, #091029 0%, #050816 100%);
+  contain: strict;
 }
 
 .bg-3d-canvas {
@@ -64,67 +69,23 @@ select {
   inset: 0;
   width: 100%;
   height: 100%;
+  transform: translateZ(0);
 }
 
-.aurora-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(95px);
-  opacity: 0.34;
-  animation: floatOrb 14s ease-in-out infinite alternate;
-}
-
-.orb-1 {
-  width: 440px;
-  height: 440px;
-  top: -120px;
-  right: -80px;
-  background: radial-gradient(circle, #38bdf8, transparent 70%);
-}
-
-.orb-2 {
-  width: 480px;
-  height: 480px;
-  bottom: -160px;
-  left: -100px;
-  background: radial-gradient(circle, #a855f7, transparent 70%);
-  animation-delay: -5s;
-}
-
-.orb-3 {
-  width: 340px;
-  height: 340px;
-  top: 42%;
-  left: 42%;
-  background: radial-gradient(circle, #ec4899, transparent 72%);
-  opacity: 0.16;
-  animation-delay: -9s;
-}
-
-@keyframes floatOrb {
-  0% {
-    transform: translate(0, 0) scale(1);
-  }
-  100% {
-    transform: translate(28px, -22px) scale(1.1);
-  }
-}
-
-/* Collapsible Frosted Glass Sidebar */
+/* Collapsible Sidebar (GPU-lightweight) */
 .sidebar {
   position: relative;
   width: 282px;
   flex-shrink: 0;
-  background: var(--bg-sidebar);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: rgba(9, 14, 33, 0.94);
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   padding: 14px;
   gap: 12px;
   z-index: 30;
-  transition: width 0.22s ease, padding 0.22s ease, transform 0.22s ease, opacity 0.2s ease;
+  will-change: transform;
+  transition: width 0.2s ease, padding 0.2s ease, transform 0.2s ease, opacity 0.18s ease;
   overflow: hidden;
 }
 
@@ -491,7 +452,6 @@ select {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-card);
-  backdrop-filter: blur(14px);
   color: var(--text);
   font-size: 0.8rem;
   font-weight: 600;
@@ -516,7 +476,6 @@ select {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  backdrop-filter: blur(14px);
 }
 
 .banner.error {
@@ -601,7 +560,6 @@ select {
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-card);
-  backdrop-filter: blur(14px);
   color: #cbd5e1;
   font-size: 0.83rem;
   font-weight: 600;
@@ -670,7 +628,6 @@ select {
   border-radius: 18px;
   border-top-left-radius: 4px;
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(168, 85, 247, 0.18));
-  backdrop-filter: blur(16px);
   border: 1px solid rgba(125, 211, 252, 0.28);
 }
 
@@ -680,8 +637,7 @@ select {
   padding: 12px 16px;
   border-radius: 18px;
   border-top-right-radius: 4px;
-  background: rgba(11, 17, 38, 0.66);
-  backdrop-filter: blur(18px);
+  background: rgba(11, 17, 38, 0.86);
   border: 1px solid var(--border);
 }
 
@@ -819,7 +775,6 @@ select {
   padding: 8px 12px;
   border-radius: 14px;
   background: rgba(17, 25, 54, 0.85);
-  backdrop-filter: blur(16px);
   border: 1px solid rgba(56, 189, 248, 0.45);
 }
 
@@ -969,8 +924,7 @@ select {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  background: rgba(13, 20, 44, 0.78);
-  backdrop-filter: blur(20px);
+  background: rgba(13, 20, 44, 0.92);
   border: 1px solid var(--border-accent);
   border-radius: 22px;
   padding: 9px 12px 9px 10px;
@@ -1044,7 +998,6 @@ select {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-card);
-  backdrop-filter: blur(14px);
   color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 700;
@@ -1128,7 +1081,6 @@ select {
   position: fixed;
   inset: 0;
   background: rgba(2, 5, 16, 0.74);
-  backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
   padding: 16px;
