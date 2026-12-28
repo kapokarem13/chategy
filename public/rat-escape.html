@@ -1,0 +1,2483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RAT ESCAPE — Third-Person 3D Kitchen Stealth</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0c0a09; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .vignette-crouch {
+      box-shadow: inset 0 0 105px 28px rgba(0, 0, 0, 0.65);
+    }
+    .vignette-danger {
+      box-shadow: inset 0 0 120px 38px rgba(220, 38, 38, 0.55);
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.75; }
+      50% { opacity: 1; }
+    }
+    .pulse-soft { animation: pulseSoft 1.4s ease-in-out infinite; }
+  </style>
+</head>
+<body class="text-[var(--foreground)] antialiased">
+  <div id="root" class="relative w-full h-screen overflow-hidden">
+    <!-- WebGL 3D Viewport -->
+    <canvas id="glCanvas"></canvas>
+
+    <!-- Dynamic Stealth Vignette (Crouch / Hidden / Danger) -->
+    <div id="vignette" class="pointer-events-none absolute inset-0 transition-all duration-200"></div>
+
+    <!-- HUD Layer -->
+    <div id="hudLayer" class="hidden pointer-events-none absolute inset-0 z-10">
+      <!-- Center Aim Dot & Interact Prompt -->
+      <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2">
+        <div id="crosshair" class="w-1.5 h-1.5 rounded-full bg-white/70 ring-2 ring-black/40"></div>
+        <div id="interactPrompt" class="hidden px-3.5 py-1.5 rounded-full bg-amber-400 text-slate-950 font-extrabold text-xs shadow-xl whitespace-nowrap">
+          [E] Interact
+        </div>
+      </div>
+
+      <!-- Top-Left Objective, Coins & Timer -->
+      <div class="absolute top-3 left-3 max-w-xs sm:max-w-sm bg-stone-950/75 backdrop-blur-md border border-amber-200/15 rounded-xl px-3.5 py-2.5 text-white shadow-2xl">
+        <div class="flex items-center justify-between gap-3 text-[11px] uppercase tracking-wider text-amber-400 font-bold">
+          <span>🎯 Objective</span>
+          <div class="flex items-center gap-2.5">
+            <span id="coinText" class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-mono">🪙 0/18</span>
+            <span id="timerText" class="font-mono text-stone-300">00:00</span>
+          </div>
+        </div>
+        <div id="objectiveText" class="text-xs sm:text-sm font-semibold mt-1 leading-snug">
+          Follow the golden coins across the marble countertop without being seen!
+        </div>
+        <div id="subHint" class="text-[11px] text-stone-400 mt-1">
+          Click screen to lock mouse • Scroll to zoom • ESC to pause
+        </div>
+      </div>
+
+      <!-- Top-Right Stealth Status, Detection & Noise -->
+      <div class="absolute top-3 right-3 flex flex-col items-end gap-2">
+        <div class="bg-stone-950/75 backdrop-blur-md border border-amber-200/15 rounded-xl px-3.5 py-2.5 text-white shadow-2xl min-w-[210px]">
+          <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+            <span id="stealthBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              👁️ HIDDEN
+            </span>
+            <span id="stanceText" class="text-[11px] text-stone-300">STANDING</span>
+          </div>
+
+          <div class="text-[11px] text-stone-300 flex justify-between">
+            <span>Detection</span>
+            <span id="suspicionPct" class="font-mono font-bold">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-stone-800 overflow-hidden mt-0.5 mb-2">
+            <div id="suspicionBar" class="h-full w-0 bg-emerald-400 transition-all duration-75"></div>
+          </div>
+
+          <div class="text-[11px] text-stone-300 flex justify-between">
+            <span>Noise Level</span>
+            <span id="noiseLabel" class="font-mono text-sky-300">Silent</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-stone-800 overflow-hidden mt-0.5">
+            <div id="noiseBar" class="h-full w-0 bg-sky-400 transition-all duration-75"></div>
+          </div>
+        </div>
+
+        <button id="pauseBtn" type="button" class="pointer-events-auto px-3 py-1.5 rounded-lg bg-stone-950/80 hover:bg-stone-800 text-white border border-amber-200/15 text-xs font-bold cursor-pointer">
+          ⏸ Pause (P)
+        </button>
+      </div>
+
+      <!-- Chef Callout / Subtitle Feed -->
+      <div id="calloutBox" class="hidden absolute top-24 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-stone-950/85 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-bold shadow-2xl whitespace-nowrap"></div>
+
+      <!-- Bottom-Left Mini Kitchen Radar -->
+      <div class="absolute bottom-3 left-3 bg-stone-950/75 backdrop-blur-md border border-amber-200/15 rounded-xl p-2 shadow-2xl">
+        <canvas id="radarCanvas" width="128" height="128" class="rounded-lg"></canvas>
+        <div class="text-[10px] text-center text-stone-400 mt-1 flex items-center justify-center gap-2">
+          <span class="text-sky-400">● You</span>
+          <span class="text-rose-400">● Chef</span>
+          <span class="text-emerald-400">■ Exit</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Controls Reference -->
+      <div class="hidden sm:block absolute bottom-3 right-3 bg-stone-950/75 backdrop-blur-md border border-amber-200/15 rounded-xl px-3 py-2 text-[11px] text-stone-300 space-y-0.5">
+        <div><strong class="text-white">WASD</strong> Move • <strong class="text-white">Mouse</strong> 360° Camera • <strong class="text-white">Scroll</strong> Zoom</div>
+        <div><strong class="text-white">Space</strong> Jump / Double Jump • <strong class="text-white">Shift</strong> Run (Loud) • <strong class="text-white">Ctrl / C</strong> Crouch (Silent)</div>
+        <div><strong class="text-white">E</strong> Distract Chef / Escape Exterior Exit</div>
+      </div>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <div id="menuOverlay" class="absolute inset-0 z-30 flex items-center justify-center bg-stone-950/75 backdrop-blur-sm p-4">
+      <div class="w-full max-w-lg rounded-2xl bg-stone-900/95 border border-amber-400/30 p-6 sm:p-7 text-white shadow-2xl space-y-4">
+        <div class="text-center space-y-1.5">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold">
+            🐭 3D STEALTH ADVENTURE • 3 LEVELS
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white">RAT ESCAPE</h1>
+          <p class="text-xs sm:text-sm text-stone-300 leading-relaxed">
+            Sneak across glossy marble countertops, hide behind copper pots, collect golden coins, and escape the busy Parisian chefs!
+          </p>
+        </div>
+
+        <!-- Level Selector -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-stone-300">Select Level</span>
+            <span id="menuWallet" class="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-mono font-bold">🪙 0 Coins</span>
+          </div>
+          <div id="levelBtns" class="grid grid-cols-3 gap-2 text-xs">
+            <button data-lvl="1" type="button" class="lvl-btn p-2.5 rounded-xl bg-amber-400 text-stone-950 font-extrabold cursor-pointer">Lv 1 • Kitchen</button>
+            <button data-lvl="2" type="button" class="lvl-btn p-2.5 rounded-xl bg-stone-800 text-stone-300 border border-white/10 font-bold cursor-pointer">Lv 2 • Rush</button>
+            <button data-lvl="3" type="button" class="lvl-btn p-2.5 rounded-xl bg-stone-800 text-stone-300 border border-white/10 font-bold cursor-pointer">Lv 3 • Banquet</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="playBtn" type="button" class="col-span-2 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-base shadow-lg cursor-pointer transition">
+            ▶ PLAY LEVEL 1
+          </button>
+          <button id="openShopBtn" type="button" class="py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-amber-300 font-bold text-xs border border-amber-400/25 cursor-pointer">
+            🛍️ Rat Skins Shop
+          </button>
+          <button id="menuMuteBtn" type="button" class="py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs border border-white/10 cursor-pointer">
+            🔊 Sound: ON
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rat Skins & Coin Shop Overlay -->
+    <div id="shopOverlay" class="hidden absolute inset-0 z-40 flex items-center justify-center bg-stone-950/85 backdrop-blur-md p-4">
+      <div class="w-full max-w-md rounded-2xl bg-stone-900 border border-amber-400/30 p-6 text-white shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-black text-amber-300">🛍️ Rat Skins Shop</h2>
+          <span id="shopWallet" class="px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-300 font-mono text-xs font-bold">🪙 0</span>
+        </div>
+        <div id="shopGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
+        <button id="shopRewardAdBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs cursor-pointer">
+          🎬 Watch Ad for +20 Free Coins
+        </button>
+        <button id="closeShopBtn" type="button" class="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs border border-white/10 cursor-pointer">
+          ← Back to Menu
+        </button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay (with Settings for CrazyGames QA) -->
+    <div id="pauseOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-stone-950/75 backdrop-blur-sm p-4">
+      <div class="w-full max-w-sm rounded-2xl bg-stone-900 border border-white/15 p-6 text-center text-white shadow-2xl space-y-4">
+        <h2 class="text-2xl font-black">PAUSED</h2>
+        <div class="space-y-3 text-left text-xs bg-stone-800/70 p-3 rounded-xl border border-white/10">
+          <label class="flex items-center justify-between gap-3">
+            <span class="text-stone-300 font-bold">Mouse Sensitivity</span>
+            <input id="sensSlider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" class="w-28 accent-amber-400" />
+          </label>
+          <button id="pauseMuteBtn" type="button" class="w-full py-1.5 rounded-lg bg-stone-900 text-stone-200 font-bold border border-white/10 cursor-pointer">
+            🔊 Sound: ON
+          </button>
+        </div>
+        <div class="flex flex-col gap-2">
+          <button id="resumeBtn" type="button" class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black cursor-pointer">▶ Resume</button>
+          <button id="restartPauseBtn" type="button" class="w-full py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold border border-white/10 cursor-pointer">↻ Restart Level</button>
+          <button id="backMenuBtn" type="button" class="w-full py-2 rounded-xl bg-stone-950 hover:bg-stone-800 text-stone-400 font-bold text-xs border border-white/10 cursor-pointer">🏠 Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Win / Game Over Overlay -->
+    <div id="endOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center bg-stone-950/85 backdrop-blur-md p-4">
+      <div class="w-full max-w-md rounded-2xl bg-stone-900 border border-white/15 p-7 text-center text-white shadow-2xl space-y-4">
+        <div id="endIcon" class="text-5xl">🌙🧀</div>
+        <h2 id="endTitle" class="text-3xl font-black">YOU ESCAPED!</h2>
+        <p id="endDesc" class="text-sm text-stone-300 leading-relaxed"></p>
+        <div id="endStats" class="grid grid-cols-3 gap-2 text-xs">
+          <div class="p-2.5 rounded-xl bg-stone-800 border border-white/10">
+            <div class="text-stone-400">Time</div>
+            <div id="statTime" class="text-base font-mono font-black text-amber-300 mt-0.5">00:00</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-stone-800 border border-white/10">
+            <div class="text-stone-400">Coins</div>
+            <div id="statCoins" class="text-base font-mono font-black text-amber-300 mt-0.5">🪙 0</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-stone-800 border border-white/10">
+            <div class="text-stone-400">Rating</div>
+            <div id="statRank" class="text-sm font-black text-emerald-400 mt-0.5">S — Ghost</div>
+          </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <button id="nextLevelBtn" type="button" class="hidden w-full py-3.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-stone-950 font-black text-base cursor-pointer">
+            ▶ Next Level
+          </button>
+          <button id="reviveAdBtn" type="button" class="hidden w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-sm cursor-pointer">
+            🎬 Watch Ad to Revive &amp; Continue
+          </button>
+          <button id="restartEndBtn" type="button" class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-black text-sm cursor-pointer">
+            ↻ Play Again
+          </button>
+          <button id="endMenuBtn" type="button" class="w-full py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-xs cursor-pointer">
+            🏠 Main Menu &amp; Shop
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    // =========================================================================
+    // 1. PBR WEBGL 3D ENGINE (Global Illumination, Reflections, ACES Tone Map)
+    // =========================================================================
+    const canvas = document.getElementById('glCanvas');
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+    if (!gl) {
+      alert('WebGL is required to play RAT ESCAPE.');
+      return;
+    }
+
+    const radarCanvas = document.getElementById('radarCanvas');
+    const rctx = radarCanvas.getContext('2d');
+
+    const VS_SRC = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUV;
+      uniform mat4 uProj;
+      uniform mat4 uView;
+      uniform mat4 uModel;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(mat3(uModel) * aNorm);
+        vUV = aUV;
+        gl_Position = uProj * uView * wp;
+      }
+    `;
+
+    const FS_SRC = `
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+
+      uniform sampler2D uTex;
+      uniform vec3 uColor;
+      uniform vec2 uUvScale;
+      uniform vec3 uCamPos;
+      uniform float uRoughness;
+      uniform float uMetallic;
+      uniform float uReflectivity;
+      uniform float uEmissive;
+      uniform float uAlpha;
+
+      // Procedural Restaurant Kitchen Environment Map for Glossy Marble, Steel & Glass Reflections!
+      vec3 sampleKitchenEnv(vec3 R, float rough) {
+        vec3 upWarm = vec3(0.42, 0.35, 0.27);
+        vec3 midWall = vec3(0.28, 0.25, 0.22);
+        vec3 downFloor = vec3(0.14, 0.12, 0.11);
+        vec3 env = mix(downFloor, midWall, smoothstep(-0.4, 0.15, R.y));
+        env = mix(env, upWarm, smoothstep(0.15, 0.85, R.y));
+
+        // Reflected warm overhead pendant lamp pools
+        float lamp1 = pow(max(dot(R, normalize(vec3(-0.35, 0.88, -0.35))), 0.0), mix(36.0, 4.0, rough));
+        float lamp2 = pow(max(dot(R, normalize(vec3(0.40, 0.88, -0.30))), 0.0), mix(36.0, 4.0, rough));
+        float lamp3 = pow(max(dot(R, normalize(vec3(0.0, 0.92, 0.35))), 0.0), mix(28.0, 4.0, rough));
+        env += vec3(1.55, 1.25, 0.85) * (lamp1 + lamp2 + lamp3 * 0.85);
+
+        // Reflected cool Paris moonlight from the south exterior exit
+        float moonRefl = pow(max(dot(R, normalize(vec3(0.0, 0.15, 0.98))), 0.0), mix(18.0, 3.0, rough));
+        env += vec3(0.28, 0.72, 0.62) * moonRefl * 0.65;
+        return env;
+      }
+
+      // Cook-Torrance inspired GGX specular term
+      vec3 evalPointLight(vec3 lightPos, vec3 lightCol, float radius, vec3 N, vec3 V, vec3 albedo, float rough, float metal) {
+        vec3 Lvec = lightPos - vWorldPos;
+        float dist = length(Lvec);
+        vec3 L = Lvec / max(dist, 0.001);
+        float att = 1.0 / (1.0 + (dist * dist) / (radius * radius));
+        float NdotL = max(dot(N, L), 0.0);
+        if (NdotL <= 0.0) return vec3(0.0);
+
+        vec3 H = normalize(L + V);
+        float NdotH = max(dot(N, H), 0.0);
+        float VdotH = max(dot(V, H), 0.0);
+
+        float specExp = mix(140.0, 6.0, rough * rough);
+        float specNorm = (specExp + 2.0) / 8.0;
+        float spec = pow(NdotH, specExp) * specNorm * 0.22;
+
+        vec3 F0 = mix(vec3(0.04), albedo, metal);
+        vec3 F = F0 + (1.0 - F0) * pow(1.0 - VdotH, 5.0);
+        vec3 kD = (1.0 - F) * (1.0 - metal);
+
+        return (kD * albedo + F * spec) * lightCol * NdotL * att;
+      }
+
+      // ACES Filmic Tone Mapping for warm, cinematic non-flat colors
+      vec3 acesToneMap(vec3 x) {
+        float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      void main() {
+        vec4 texSample = texture2D(uTex, vUV * uUvScale);
+        // Convert sRGB texture to linear lighting space
+        vec3 albedo = pow(texSample.rgb * uColor, vec3(2.2));
+        vec3 N = normalize(vNorm);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        float NdotV = max(dot(N, V), 0.0);
+        float rough = clamp(uRoughness, 0.04, 1.0);
+
+        // 1. Hemisphere Global Illumination (warm ceiling bounce + warm floor bounce)
+        float hemi = N.y * 0.5 + 0.5;
+        vec3 giCol = mix(vec3(0.14, 0.11, 0.09), vec3(0.32, 0.27, 0.21), hemi);
+        // Subtle crevice / floor height Ambient Occlusion
+        float floorAO = mix(0.62, 1.0, smoothstep(0.0, 0.32, vWorldPos.y));
+        float wallDist = min(min(abs(vWorldPos.x - (-9.5)), abs(vWorldPos.x - 9.5)),
+                             min(abs(vWorldPos.z - (-8.5)), abs(vWorldPos.z - 11.8)));
+        float cornerAO = mix(0.72, 1.0, smoothstep(0.0, 0.85, wallDist));
+        float ao = floorAO * cornerAO;
+
+        vec3 color = albedo * giCol * (1.0 - uMetallic * 0.65) * ao;
+
+        // 2. Warm Overhead Restaurant Pendant Lights (Global Illumination bounce feel)
+        color += evalPointLight(vec3(-4.6, 2.75, -5.8), vec3(1.9, 1.50, 1.05), 5.8, N, V, albedo, rough, uMetallic);
+        color += evalPointLight(vec3(4.6, 2.75, -5.8),  vec3(2.0, 1.52, 1.02), 6.0, N, V, albedo, rough, uMetallic);
+        color += evalPointLight(vec3(0.0, 2.85, -0.5),  vec3(1.85, 1.50, 1.10), 6.8, N, V, albedo, rough, uMetallic);
+        color += evalPointLight(vec3(0.0, 2.75, 6.2),   vec3(1.55, 1.28, 0.95), 6.2, N, V, albedo, rough, uMetallic);
+
+        // 3. Cool Paris Moonlight & Exit Sign Glow at Exterior Door (0, 1.5, 11.4)
+        color += evalPointLight(vec3(0.0, 1.65, 11.2),  vec3(0.45, 1.35, 1.05), 4.6, N, V, albedo, rough, uMetallic);
+
+        // 4. Glossy Environment Reflections (Marble Countertop, Stainless Steel, Glass, Ceramic!)
+        vec3 R = reflect(-V, N);
+        float fresnel = pow(1.0 - NdotV, 4.0);
+        float reflStrength = mix(uReflectivity * (0.28 + 0.72 * fresnel), 0.92, uMetallic) * (1.0 - rough * 0.72);
+        vec3 envRefl = sampleKitchenEnv(R, rough) * mix(vec3(1.0), albedo, uMetallic);
+        color += envRefl * reflStrength * ao;
+
+        // 5. Emissive (Burners, Lamp Bulbs, Exit Sign)
+        color += albedo * uEmissive * 2.2;
+
+        // Subtle warm atmospheric depth haze
+        float camDist = length(uCamPos - vWorldPos);
+        float fog = clamp((camDist - 11.0) / 24.0, 0.0, 0.45);
+        color = mix(color, vec3(0.05, 0.045, 0.042), fog);
+
+        // ACES Filmic Tone Mapping + Gamma Correction
+        color = acesToneMap(color * 1.08);
+        color = pow(color, vec3(1.0 / 2.2));
+        gl_FragColor = vec4(color, uAlpha);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error('Shader error:', gl.getShaderInfoLog(sh));
+      }
+      return sh;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const loc = {
+      aPos: gl.getAttribLocation(prog, 'aPos'),
+      aNorm: gl.getAttribLocation(prog, 'aNorm'),
+      aUV: gl.getAttribLocation(prog, 'aUV'),
+      uProj: gl.getUniformLocation(prog, 'uProj'),
+      uView: gl.getUniformLocation(prog, 'uView'),
+      uModel: gl.getUniformLocation(prog, 'uModel'),
+      uTex: gl.getUniformLocation(prog, 'uTex'),
+      uColor: gl.getUniformLocation(prog, 'uColor'),
+      uUvScale: gl.getUniformLocation(prog, 'uUvScale'),
+      uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
+      uRoughness: gl.getUniformLocation(prog, 'uRoughness'),
+      uMetallic: gl.getUniformLocation(prog, 'uMetallic'),
+      uReflectivity: gl.getUniformLocation(prog, 'uReflectivity'),
+      uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
+      uAlpha: gl.getUniformLocation(prog, 'uAlpha')
+    };
+
+    // Matrix helpers
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, (2 * far * near) * nf, 0
+      ]);
+    }
+    function mat4LookAt(ex, ey, ez, tx, ty, tz) {
+      let zx = ex - tx, zy = ey - ty, zz = ez - tz;
+      let len = Math.hypot(zx, zy, zz) || 1;
+      zx /= len; zy /= len; zz /= len;
+      let xx = zz, xy = 0, xz = -zx;
+      len = Math.hypot(xx, xy, xz) || 1;
+      xx /= len; xy /= len; xz /= len;
+      const yx = zy * xz - zz * xy;
+      const yy = zz * xx - zx * xz;
+      const yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*ex + xy*ey + xz*ez), -(yx*ex + yy*ey + yz*ez), -(zx*ex + zy*ey + zz*ez), 1
+      ]);
+    }
+    function mat4TRS(x, y, z, rx, ry, rz, sx, sy, sz) {
+      const cx = Math.cos(rx), sxr = Math.sin(rx);
+      const cy = Math.cos(ry), syr = Math.sin(ry);
+      const cz = Math.cos(rz), szr = Math.sin(rz);
+      return new Float32Array([
+        (cy * cz + syr * sxr * szr) * sx, (cx * szr) * sx, (-syr * cz + cy * sxr * szr) * sx, 0,
+        (-cy * szr + syr * sxr * cz) * sy, (cx * cz) * sy, (syr * szr + cy * sxr * cz) * sy, 0,
+        (syr * cx) * sz, (-sxr) * sz, (cy * cx) * sz, 0,
+        x, y, z, 1
+      ]);
+    }
+
+    // =========================================================================
+    // 2. HIGH-RES PROCEDURAL PBR TEXTURES (Carrara Marble, Oak, Steel, Fur)
+    // =========================================================================
+    function makeTexture(size, drawFn) {
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const g = c.getContext('2d');
+      drawFn(g, size);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return tex;
+    }
+
+    // Smooth value noise for organic Carrara marble veins & wood grain
+    function hash2(x, y) {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+    function smoothNoise(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      const a = hash2(ix, iy), b = hash2(ix + 1, iy);
+      const c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    }
+    function fbm(x, y, oct = 4) {
+      let v = 0, amp = 0.5, freq = 1;
+      for (let i = 0; i < oct; i++) {
+        v += smoothNoise(x * freq, y * freq) * amp;
+        freq *= 2.02; amp *= 0.5;
+      }
+      return v;
+    }
+
+    const TEX = {
+      white: makeTexture(16, (g, s) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s); }),
+
+      // LUXURY POLISHED CARRARA MARBLE (512x512 multi-octave veins + crystal imperfections)
+      marble: makeTexture(512, (g, s) => {
+        const img = g.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          for (let x = 0; x < s; x++) {
+            const nx = (x / s) * 4.0, ny = (y / s) * 4.0;
+            const warp = fbm(nx + 2.1, ny + 1.4, 4);
+            const v1 = Math.abs(Math.sin((nx * 1.4 + ny * 0.9 + warp * 3.6) * Math.PI));
+            const primaryVein = Math.pow(1.0 - v1, 6.5);
+            const v2 = Math.abs(Math.sin((nx * 3.2 - ny * 2.1 + fbm(nx * 2, ny * 2, 3) * 2.8) * Math.PI));
+            const hairlineVein = Math.pow(1.0 - v2, 10.0) * 0.55;
+            const cloud = fbm(nx * 1.8 + 5.0, ny * 1.8 + 3.0, 3);
+            const micro = (hash2(x * 0.7, y * 0.7) - 0.5) * 6;
+
+            // Warm ivory-white Carrara base with cool charcoal & warm taupe veins
+            let r = 242 - cloud * 16 - primaryVein * 96 - hairlineVein * 60 + micro;
+            let gr = 239 - cloud * 17 - primaryVein * 98 - hairlineVein * 64 + micro;
+            let b = 234 - cloud * 15 - primaryVein * 92 - hairlineVein * 66 + micro;
+            const idx = (y * s + x) * 4;
+            d[idx] = Math.max(0, Math.min(255, r));
+            d[idx + 1] = Math.max(0, Math.min(255, gr));
+            d[idx + 2] = Math.max(0, Math.min(255, b));
+            d[idx + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
+      }),
+
+      // HONED FRENCH BISTRO STONE CHECKERBOARD FLOOR
+      floor: makeTexture(512, (g, s) => {
+        const h = s / 2;
+        g.fillStyle = '#ddd5c7'; g.fillRect(0, 0, s, s);
+        g.fillStyle = '#313640'; g.fillRect(0, 0, h, h); g.fillRect(h, h, h, h);
+        // Subtle honed stone mottling
+        for (let i = 0; i < 1800; i++) {
+          const rx = Math.random() * s, ry = Math.random() * s;
+          g.fillStyle = Math.random() > 0.5 ? 'rgba(255,250,240,0.045)' : 'rgba(15,15,20,0.055)';
+          g.fillRect(rx, ry, 3 + Math.random() * 6, 3 + Math.random() * 6);
+        }
+        // Soft grout bevels
+        g.strokeStyle = 'rgba(20,18,16,0.38)'; g.lineWidth = 5;
+        g.strokeRect(2, 2, h - 4, h - 4); g.strokeRect(h + 2, 2, h - 4, h - 4);
+        g.strokeRect(2, h + 2, h - 4, h - 4); g.strokeRect(h + 2, h + 2, h - 4, h - 4);
+      }),
+
+      // GLAZED CERAMIC SUBWAY BACKSPLASH TILE
+      wallTile: makeTexture(512, (g, s) => {
+        g.fillStyle = '#cfc7b8'; g.fillRect(0, 0, s, s);
+        const rows = 8, cols = 4;
+        const rh = s / rows, cw = s / cols;
+        for (let r = 0; r < rows; r++) {
+          const off = (r % 2) * (cw / 2);
+          for (let c = -1; c <= cols; c++) {
+            const tx = c * cw + off, ty = r * rh;
+            const grad = g.createLinearGradient(tx, ty, tx, ty + rh);
+            grad.addColorStop(0, '#ebe5d9');
+            grad.addColorStop(0.5, '#e2dacb');
+            grad.addColorStop(1, '#d4cbb8');
+            g.fillStyle = grad;
+            g.fillRect(tx + 3, ty + 3, cw - 6, rh - 6);
+            g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1.5;
+            g.strokeRect(tx + 4, ty + 4, cw - 8, rh - 8);
+          }
+        }
+      }),
+
+      // BRUSHED STAINLESS STEEL (Fine horizontal anisotropic grain)
+      steel: makeTexture(512, (g, s) => {
+        const grad = g.createLinearGradient(0, 0, s, s);
+        grad.addColorStop(0, '#c7cfd8');
+        grad.addColorStop(0.5, '#dde3ea');
+        grad.addColorStop(1, '#b8c2cd');
+        g.fillStyle = grad; g.fillRect(0, 0, s, s);
+        for (let y = 0; y < s; y += 2) {
+          const a = 0.03 + Math.random() * 0.06;
+          g.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(40,50,65,${a})`;
+          g.fillRect(0, y, s, 1.5);
+        }
+      }),
+
+      // WARM OAK WOOD CABINET GRAIN
+      wood: makeTexture(512, (g, s) => {
+        const img = g.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          for (let x = 0; x < s; x++) {
+            const nx = (x / s) * 2.5, ny = (y / s) * 14.0;
+            const ring = Math.sin((ny + fbm(nx * 2, ny * 0.4, 3) * 3.2) * Math.PI);
+            const grain = ring * 0.5 + 0.5;
+            const streak = hash2(x * 0.25, y * 1.6) * 12;
+            const idx = (y * s + x) * 4;
+            d[idx] = Math.min(255, 118 + grain * 42 + streak);
+            d[idx + 1] = Math.min(255, 76 + grain * 30 + streak * 0.7);
+            d[idx + 2] = Math.min(255, 44 + grain * 18 + streak * 0.4);
+            d[idx + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
+        // Subtle recessed cabinet door frame bevel
+        g.strokeStyle = 'rgba(35,18,6,0.38)'; g.lineWidth = 10;
+        g.strokeRect(18, 18, s - 36, s - 36);
+        g.strokeStyle = 'rgba(255,215,165,0.16)'; g.lineWidth = 3;
+        g.strokeRect(24, 24, s - 48, s - 48);
+      }),
+
+      // SOFT ORGANIC RAT FUR
+      fur: makeTexture(256, (g, s) => {
+        g.fillStyle = '#736c66'; g.fillRect(0, 0, s, s);
+        for (let i = 0; i < 3200; i++) {
+          const x = Math.random() * s, y = Math.random() * s;
+          g.strokeStyle = Math.random() > 0.48 ? 'rgba(185,176,166,0.28)' : 'rgba(42,37,33,0.32)';
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + (Math.random() - 0.5) * 4, y + 6 + Math.random() * 8);
+          g.stroke();
+        }
+      }),
+
+      // ORGANIC PRODUCE / FOOD SURFACE
+      food: makeTexture(128, (g, s) => {
+        g.fillStyle = '#f5f5f5'; g.fillRect(0, 0, s, s);
+        for (let i = 0; i < 400; i++) {
+          g.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)';
+          g.beginPath();
+          g.arc(Math.random() * s, Math.random() * s, 1 + Math.random() * 2.5, 0, Math.PI * 2);
+          g.fill();
+        }
+      }),
+
+      // EXTERIOR EXIT DOOR
+      exitDoor: makeTexture(256, (g, s) => {
+        g.fillStyle = '#1f2937'; g.fillRect(0, 0, s, s);
+        g.strokeStyle = '#374151'; g.lineWidth = 12; g.strokeRect(8, 8, s - 16, s - 16);
+        // Upper window pane showing cool Paris night sky
+        const sky = g.createLinearGradient(0, 24, 0, 110);
+        sky.addColorStop(0, '#0f2942'); sky.addColorStop(1, '#1e4e5f');
+        g.fillStyle = sky; g.fillRect(36, 26, s - 72, 76);
+        g.strokeStyle = '#475569'; g.lineWidth = 5; g.strokeRect(36, 26, s - 72, 76);
+        // Push bar
+        g.fillStyle = '#cbd5e1'; g.fillRect(28, 140, s - 56, 16);
+        g.fillStyle = '#10b981'; g.fillRect(66, 110, s - 132, 22);
+        g.fillStyle = '#ecfdf5'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('EXIT', s / 2, 121);
+      })
+    };
+
+    // =========================================================================
+    // 3. DETAILED PROCEDURAL 3D GEOMETRY (Beveled, Smooth Spheres, Lathed, Torus)
+    // =========================================================================
+    function createMesh(positions, normals, uvs, indices) {
+      const mesh = { count: indices.length };
+      mesh.posBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+      mesh.normBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+      mesh.uvBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.uvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW);
+      mesh.idxBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idxBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+      return mesh;
+    }
+
+    // Smoothly Beveled / Rounded-Edge Box (eliminates harsh Minecraft cube edges!)
+    function buildBeveledBox(bevel = 0.06) {
+      const p = [], n = [], uv = [], idx = [];
+      const b = Math.min(0.18, bevel);
+      const c = 0.5 - b;
+      const addQuad = (a, bpt, cpt, dpt, nx, ny, nz) => {
+        const o = p.length / 3;
+        const pts = [a, bpt, cpt, dpt];
+        const uvs = [[0,1],[1,1],[1,0],[0,0]];
+        for (let i = 0; i < 4; i++) {
+          p.push(pts[i][0], pts[i][1], pts[i][2]);
+          n.push(nx, ny, nz);
+          uv.push(uvs[i][0], uvs[i][1]);
+        }
+        idx.push(o, o+1, o+2, o, o+2, o+3);
+      };
+      // 6 main inset faces
+      addQuad([-c,-c, 0.5],[ c,-c, 0.5],[ c, c, 0.5],[-c, c, 0.5], 0,0,1);
+      addQuad([ c,-c,-0.5],[-c,-c,-0.5],[-c, c,-0.5],[ c, c,-0.5], 0,0,-1);
+      addQuad([-c, 0.5, c],[ c, 0.5, c],[ c, 0.5,-c],[-c, 0.5,-c], 0,1,0);
+      addQuad([-c,-0.5,-c],[ c,-0.5,-c],[ c,-0.5, c],[-c,-0.5, c], 0,-1,0);
+      addQuad([ 0.5,-c, c],[ 0.5,-c,-c],[ 0.5, c,-c],[ 0.5, c, c], 1,0,0);
+      addQuad([-0.5,-c,-c],[-0.5,-c, c],[-0.5, c, c],[-0.5, c,-c], -1,0,0);
+      // 12 beveled edges (smooth 45-degree chamfer normals catch realistic specular highlights!)
+      const s = 0.7071;
+      // Top 4 bevels
+      addQuad([-c, c, 0.5],[ c, c, 0.5],[ c, 0.5, c],[-c, 0.5, c], 0, s, s);
+      addQuad([ c, c,-0.5],[-c, c,-0.5],[-c, 0.5,-c],[ c, 0.5,-c], 0, s,-s);
+      addQuad([ 0.5, c, c],[ 0.5, c,-c],[ c, 0.5,-c],[ c, 0.5, c], s, s, 0);
+      addQuad([-0.5, c,-c],[-0.5, c, c],[-c, 0.5, c],[-c, 0.5,-c],-s, s, 0);
+      // Bottom 4 bevels
+      addQuad([-c,-0.5, c],[ c,-0.5, c],[ c,-c, 0.5],[-c,-c, 0.5], 0,-s, s);
+      addQuad([ c,-0.5,-c],[-c,-0.5,-c],[-c,-c,-0.5],[ c,-c,-0.5], 0,-s,-s);
+      addQuad([ c,-0.5, c],[ c,-0.5,-c],[ 0.5,-c,-c],[ 0.5,-c, c], s,-s, 0);
+      addQuad([-c,-0.5,-c],[-c,-0.5, c],[-0.5,-c, c],[-0.5,-c,-c],-s,-s, 0);
+      // Vertical 4 corner bevels
+      addQuad([ c,-c, 0.5],[ 0.5,-c, c],[ 0.5, c, c],[ c, c, 0.5], s, 0, s);
+      addQuad([-0.5,-c, c],[-c,-c, 0.5],[-c, c, 0.5],[-0.5, c, c],-s, 0, s);
+      addQuad([ 0.5,-c,-c],[ c,-c,-0.5],[ c, c,-0.5],[ 0.5, c,-c], s, 0,-s);
+      addQuad([-c,-c,-0.5],[-0.5,-c,-c],[-0.5, c,-c],[-c, c,-0.5],-s, 0,-s);
+      return createMesh(p, n, uv, idx);
+    }
+
+    function buildUnitSphere(latSegs = 14, lonSegs = 18) {
+      const p = [], n = [], uv = [], idx = [];
+      for (let y = 0; y <= latSegs; y++) {
+        const v = y / latSegs;
+        const phi = v * Math.PI;
+        const sy = Math.cos(phi), r = Math.sin(phi);
+        for (let x = 0; x <= lonSegs; x++) {
+          const u = x / lonSegs;
+          const theta = u * Math.PI * 2;
+          const nx = r * Math.cos(theta), nz = r * Math.sin(theta);
+          p.push(nx * 0.5, sy * 0.5, nz * 0.5);
+          n.push(nx, sy, nz);
+          uv.push(u, v);
+        }
+      }
+      const stride = lonSegs + 1;
+      for (let y = 0; y < latSegs; y++) {
+        for (let x = 0; x < lonSegs; x++) {
+          const a = y * stride + x, b = a + stride;
+          idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+      return createMesh(p, n, uv, idx);
+    }
+
+    function buildUnitCylinder(segs = 18) {
+      const p = [], n = [], uv = [], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const cx = Math.cos(a), cz = Math.sin(a);
+        p.push(cx * 0.5, -0.5, cz * 0.5, cx * 0.5, 0.5, cz * 0.5);
+        n.push(cx, 0, cz, cx, 0, cz);
+        uv.push(i / segs, 1, i / segs, 0);
+      }
+      for (let i = 0; i < segs; i++) {
+        const b = i * 2;
+        idx.push(b, b+1, b+3, b, b+3, b+2);
+      }
+      const topC = p.length / 3;
+      p.push(0, 0.5, 0); n.push(0, 1, 0); uv.push(0.5, 0.5);
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        p.push(Math.cos(a) * 0.5, 0.5, Math.sin(a) * 0.5);
+        n.push(0, 1, 0);
+        uv.push(0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5);
+      }
+      for (let i = 0; i < segs; i++) idx.push(topC, topC + 2 + i, topC + 1 + i);
+      return createMesh(p, n, uv, idx);
+    }
+
+    // True Lathe / Revolved 3D Geometry (Plates, Bowls, Bottles, Pots, Chef Hats, Pendant Lamps!)
+    function buildLathe(profile, segs = 20) {
+      const p = [], n = [], uv = [], idx = [];
+      const rows = profile.length;
+      for (let r = 0; r < rows; r++) {
+        const [rad, y] = profile[r];
+        const prev = profile[Math.max(0, r - 1)];
+        const next = profile[Math.min(rows - 1, r + 1)];
+        const dr = next[0] - prev[0];
+        const dy = next[1] - prev[1];
+        const nLen = Math.hypot(dy, -dr) || 1;
+        const nr = dy / nLen, ny = -dr / nLen;
+        for (let s = 0; s <= segs; s++) {
+          const u = s / segs;
+          const a = u * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          p.push(rad * ca, y, rad * sa);
+          n.push(nr * ca, ny, nr * sa);
+          uv.push(u, r / (rows - 1));
+        }
+      }
+      const stride = segs + 1;
+      for (let r = 0; r < rows - 1; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = r * stride + s, b = a + stride;
+          idx.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+      }
+      return createMesh(p, n, uv, idx);
+    }
+
+    function buildTorus(R = 0.38, r = 0.12, segs = 20, tubeSegs = 10) {
+      const p = [], n = [], uv = [], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const u = (i / segs) * Math.PI * 2;
+        const cu = Math.cos(u), su = Math.sin(u);
+        for (let j = 0; j <= tubeSegs; j++) {
+          const v = (j / tubeSegs) * Math.PI * 2;
+          const cv = Math.cos(v), sv = Math.sin(v);
+          const x = (R + r * cv) * cu;
+          const y = r * sv;
+          const z = (R + r * cv) * su;
+          p.push(x, y, z);
+          n.push(cv * cu, sv, cv * su);
+          uv.push(i / segs, j / tubeSegs);
+        }
+      }
+      const stride = tubeSegs + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < tubeSegs; j++) {
+          const a = i * stride + j, b = a + stride;
+          idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+      return createMesh(p, n, uv, idx);
+    }
+
+    const MESH_BOX = buildBeveledBox(0.055);
+    const MESH_SLAB = buildBeveledBox(0.025);
+    const MESH_SPHERE = buildUnitSphere(14, 18);
+    const MESH_CYL = buildUnitCylinder(18);
+    const MESH_TORUS = buildTorus(0.38, 0.11, 20, 10);
+    const MESH_CONE = buildLathe([[0.5, -0.5], [0.25, 0.0], [0.02, 0.5]], 16);
+    const MESH_PLATE = buildLathe([[0.0, -0.04], [0.28, -0.04], [0.36, 0.0], [0.5, 0.06], [0.48, 0.08], [0.32, 0.02], [0.0, 0.01]], 22);
+    const MESH_BOWL = buildLathe([[0.0, -0.25], [0.24, -0.25], [0.42, -0.08], [0.5, 0.22], [0.46, 0.24], [0.38, -0.04], [0.0, -0.18]], 20);
+    const MESH_BOTTLE = buildLathe([[0.0, -0.5], [0.34, -0.5], [0.36, -0.42], [0.36, 0.05], [0.22, 0.22], [0.13, 0.30], [0.13, 0.48], [0.16, 0.5], [0.0, 0.5]], 18);
+    const MESH_POT = buildLathe([[0.0, -0.5], [0.44, -0.5], [0.48, -0.42], [0.48, 0.42], [0.54, 0.48], [0.46, 0.5], [0.44, 0.42], [0.44, -0.42], [0.0, -0.42]], 22);
+    const MESH_TOQUE = buildLathe([[0.32, -0.45], [0.34, -0.12], [0.48, 0.12], [0.46, 0.34], [0.28, 0.48], [0.0, 0.5]], 20);
+    const MESH_LAMP = buildLathe([[0.06, 0.5], [0.14, 0.36], [0.38, 0.12], [0.5, -0.15], [0.46, -0.16], [0.10, 0.32]], 20);
+
+    // True ONE-PIECE continuous curved 3D Rat Tail tube mesh (zero beads, zero gaps, realistic smooth taper!)
+    function buildRatTailMesh(lenSegs = 28, radSegs = 10) {
+      const p = [], n = [], uv = [], idx = [];
+      const spine = [];
+      for (let i = 0; i <= lenSegs; i++) {
+        const t = i / lenSegs;
+        const z = t * 0.34; // Extends smoothly backward along +Z (local behind rat)
+        const x = Math.sin(t * Math.PI * 1.45) * 0.032 * t;
+        const y = 0.022 * Math.pow(1 - t, 1.4) + Math.sin(t * Math.PI) * 0.008;
+        const r = Math.max(0.0028, 0.020 * Math.pow(1 - t, 0.85));
+        spine.push({ x, y, z, r, t });
+      }
+      for (let i = 0; i <= lenSegs; i++) {
+        const cur = spine[i];
+        const prev = spine[Math.max(0, i - 1)];
+        const next = spine[Math.min(lenSegs, i + 1)];
+        let tx = next.x - prev.x, ty = next.y - prev.y, tz = next.z - prev.z;
+        const tLen = Math.hypot(tx, ty, tz) || 1;
+        tx /= tLen; ty /= tLen; tz /= tLen;
+        // Orthonormal frame around tangent (worldUp = 0,1,0)
+        let rx = tz, ry = 0, rz = -tx;
+        const rLen = Math.hypot(rx, ry, rz) || 1;
+        rx /= rLen; ry /= rLen; rz /= rLen;
+        const ux = ty * rz - tz * ry, uy = tz * rx - tx * rz, uz = tx * ry - ty * rx;
+        for (let j = 0; j <= radSegs; j++) {
+          const a = (j / radSegs) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const nx = rx * ca + ux * sa;
+          const ny = ry * ca + uy * sa;
+          const nz = rz * ca + uz * sa;
+          p.push(cur.x + nx * cur.r, cur.y + ny * cur.r, cur.z + nz * cur.r);
+          n.push(nx, ny, nz);
+          uv.push(j / radSegs, cur.t);
+        }
+      }
+      const stride = radSegs + 1;
+      for (let i = 0; i < lenSegs; i++) {
+        for (let j = 0; j < radSegs; j++) {
+          const a = i * stride + j, b = a + stride;
+          idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+      return createMesh(p, n, uv, idx);
+    }
+
+    const MESH_RAT_TAIL = buildRatTailMesh(28, 10);
+    // Realistic teardrop/arched rodent torso (wider rounded haunches tapering into slender chest & neck)
+    const MESH_RAT_BODY = buildLathe([
+      [0.0, -0.50], [0.22, -0.46], [0.42, -0.34], [0.50, -0.14],
+      [0.46, 0.08], [0.38, 0.28], [0.28, 0.42], [0.16, 0.49], [0.0, 0.50]
+    ], 20);
+
+    function drawMesh(mesh, modelMat, tex, color, uvScale = [1, 1], rough = 0.55, metal = 0.05, refl = 0.15, emissive = 0.0, alpha = 1.0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(loc.aPos);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(loc.aNorm);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.uvBuf);
+      gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(loc.aUV);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idxBuf);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex || TEX.white);
+      gl.uniform1i(loc.uTex, 0);
+      gl.uniformMatrix4fv(loc.uModel, false, modelMat);
+      gl.uniform3fv(loc.uColor, color);
+      gl.uniform2fv(loc.uUvScale, uvScale);
+      gl.uniform1f(loc.uRoughness, rough);
+      gl.uniform1f(loc.uMetallic, metal);
+      gl.uniform1f(loc.uReflectivity, refl);
+      gl.uniform1f(loc.uEmissive, emissive);
+      gl.uniform1f(loc.uAlpha, alpha);
+
+      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    }
+
+    // =========================================================================
+    // 4. PROCEDURAL WEB AUDIO
+    // =========================================================================
+    let actx = null;
+    function initAudio() {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) actx = new AC();
+      }
+      if (actx && actx.state === 'suspended') actx.resume();
+    }
+    function tone(freq, dur, type = 'sine', vol = 0.08, endFreq = null) {
+      if (!actx || saveData.muted) return;
+      const t = actx.currentTime;
+      const o = actx.createOscillator();
+      const g = actx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (endFreq) o.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t + dur);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + dur);
+    }
+    const sfx = {
+      step: (loud) => tone(loud ? 210 : 140, 0.045, 'triangle', loud ? 0.05 : 0.02, 80),
+      jump: () => tone(320, 0.11, 'sine', 0.09, 540),
+      doubleJump: () => { tone(480, 0.09, 'triangle', 0.10, 740); setTimeout(() => tone(720, 0.09, 'sine', 0.08, 920), 45); },
+      coin: () => { tone(880, 0.07, 'sine', 0.10, 1180); setTimeout(() => tone(1320, 0.11, 'triangle', 0.09), 55); },
+      clatter: () => { tone(920, 0.08, 'square', 0.11, 440); setTimeout(() => tone(680, 0.12, 'triangle', 0.1, 280), 65); },
+      alert: () => { tone(520, 0.16, 'sawtooth', 0.12, 740); setTimeout(() => tone(760, 0.18, 'sawtooth', 0.1, 620), 120); },
+      caught: () => { tone(240, 0.4, 'sawtooth', 0.16, 75); },
+      win: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.12), i * 110)); }
+    };
+
+    // ---------------- Save Data, Skins & CrazyGames SDK v3 Wrapper ----------------
+    const SAVE_KEY = 'rat_escape_save_v1';
+    const saveData = (() => {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return {
+          coins: Number(parsed.coins) || 0,
+          unlockedLevel: Math.max(1, Math.min(3, Number(parsed.unlockedLevel) || 1)),
+          ownedSkins: Array.isArray(parsed.ownedSkins) && parsed.ownedSkins.length ? parsed.ownedSkins : ['classic'],
+          equippedSkin: parsed.equippedSkin || 'classic',
+          muted: Boolean(parsed.muted),
+          sensitivity: Number(parsed.sensitivity) || 1.0
+        };
+      } catch {
+        return { coins: 0, unlockedLevel: 1, ownedSkins: ['classic'], equippedSkin: 'classic', muted: false, sensitivity: 1.0 };
+      }
+    })();
+    function persistSave() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch {}
+    }
+
+    const RAT_SKINS = [
+      { id: 'classic', name: 'Parisian Rat', icon: '🐭', price: 0, fur: [0.76, 0.72, 0.68], belly: [0.92, 0.88, 0.83], hat: null },
+      { id: 'chef', name: 'Little Chef', icon: '👨‍🍳', price: 15, fur: [0.68, 0.72, 0.78], belly: [0.92, 0.94, 0.96], hat: 'toque' },
+      { id: 'ninja', name: 'Shadow Ninja', icon: '🥷', price: 30, fur: [0.22, 0.22, 0.26], belly: [0.34, 0.34, 0.38], hat: 'bandana' },
+      { id: 'royal', name: 'Golden King', icon: '👑', price: 50, fur: [0.98, 0.80, 0.24], belly: [1.0, 0.94, 0.65], hat: 'crown' }
+    ];
+
+    const CG = {
+      sdk: null,
+      async init() {
+        try {
+          if (window.CrazyGames && window.CrazyGames.SDK) {
+            await window.CrazyGames.SDK.init();
+            this.sdk = window.CrazyGames.SDK;
+          }
+        } catch {}
+      },
+      gameplayStart() { try { this.sdk?.game?.gameplayStart(); } catch {} },
+      gameplayStop() { try { this.sdk?.game?.gameplayStop(); } catch {} },
+      happytime() { try { this.sdk?.game?.happytime(); } catch {} },
+      midgameAd(onDone) {
+        if (!this.sdk?.ad?.requestAd) { onDone?.(); return; }
+        let finished = false;
+        const done = () => { if (!finished) { finished = true; onDone?.(); } };
+        try {
+          this.sdk.ad.requestAd('midgame', { adFinished: done, adError: done });
+        } catch { done(); }
+      },
+      rewardedAd(onReward, onError) {
+        if (!this.sdk?.ad?.requestAd) {
+          // Local preview mode fallback so testing works smoothly outside CrazyGames portal
+          onReward?.();
+          return;
+        }
+        try {
+          this.sdk.ad.requestAd('rewarded', {
+            adFinished: () => onReward?.(),
+            adError: () => onError?.()
+          });
+        } catch { onError?.(); }
+      }
+    };
+    CG.init();
+
+    // =========================================================================
+    // 5. PRESERVED LEVEL LAYOUT + UPGRADED DETAILED KITCHEN PROPS & MATERIALS
+    // =========================================================================
+    const ROOM = { minX: -9.5, maxX: 9.5, minZ: -8.5, maxZ: 11.8, ceilY: 3.8 };
+    const WORLD_BOXES = [];
+    const DECOR_ITEMS = [];
+    const GLASS_ITEMS = [];
+    const INTERACTABLES = [];
+    const STEAM_PUFFS = [];
+    const COINS = [];
+
+    function addBox(x, bottomY, z, w, h, d, tex, col, uv = [1, 1], rough = 0.55, metal = 0.05, refl = 0.15, occludes = true, em = 0.0, mesh = MESH_BOX) {
+      WORLD_BOXES.push({
+        x, y: bottomY + h / 2, z, w, h, d,
+        minX: x - w / 2, maxX: x + w / 2,
+        minY: bottomY, maxY: bottomY + h,
+        minZ: z - d / 2, maxZ: z + d / 2,
+        tex, col, uv, rough, metal, refl, occludes, em, mesh
+      });
+    }
+
+    function addDecor(mesh, x, y, z, rx, ry, rz, sx, sy, sz, tex, col, rough = 0.35, metal = 0.1, refl = 0.3, em = 0.0, alpha = 1.0) {
+      const item = { mesh, mat: mat4TRS(x, y, z, rx, ry, rz, sx, sy, sz), tex, col, rough, metal, refl, em, alpha };
+      if (alpha < 0.99) GLASS_ITEMS.push(item);
+      else DECOR_ITEMS.push(item);
+    }
+
+    function addShadowBlob(x, y, z, rx, rz, alpha = 0.42) {
+      GLASS_ITEMS.push({
+        mesh: MESH_CYL,
+        mat: mat4TRS(x, y + 0.008, z, 0, 0, 0, rx * 2, 0.006, rz * 2),
+        tex: TEX.white, col: [0.02, 0.02, 0.03], rough: 1.0, metal: 0.0, refl: 0.0, em: 0.0, alpha
+      });
+    }
+
+    function addSolidProp(mesh, x, bottomY, z, sx, sy, sz, tex, col, rough, metal, refl, em = 0.0) {
+      addDecor(mesh, x, bottomY + sy / 2, z, 0, 0, 0, sx, sy, sz, tex, col, rough, metal, refl, em, 1.0);
+      WORLD_BOXES.push({
+        x, y: bottomY + sy / 2, z, w: sx * 0.85, h: sy, d: sz * 0.85,
+        minX: x - sx * 0.42, maxX: x + sx * 0.42,
+        minY: bottomY, maxY: bottomY + sy,
+        minZ: z - sz * 0.42, maxZ: z + sz * 0.42,
+        occludes: true, invisible: true
+      });
+    }
+
+    function buildKitchenLevel() {
+      WORLD_BOXES.length = 0;
+      DECOR_ITEMS.length = 0;
+      GLASS_ITEMS.length = 0;
+      INTERACTABLES.length = 0;
+      STEAM_PUFFS.length = 0;
+
+      // --- 1. MAIN PREP COUNTERTOP (Starting Area! Glossy Polished Carrara Marble topY = 0.95m) ---
+      // Dark recessed toe-kick + Oak wood cabinets + Glossy Carrara Marble slab + Backsplash lip
+      addBox(-4.8, 0.0, -6.5, 7.4, 0.10, 1.65, TEX.white, [0.16, 0.12, 0.10], [1,1], 0.8, 0, 0.05);
+      addBox(-4.8, 0.10, -6.5, 7.6, 0.78, 1.80, TEX.wood, [0.95, 0.86, 0.76], [4, 1], 0.48, 0.02, 0.18);
+      // Luxury Polished Carrara Marble Slab (glossy, low roughness 0.07, high reflectivity 0.68!)
+      addBox(-4.8, 0.88, -6.5, 7.85, 0.07, 1.98, TEX.marble, [1, 1, 1], [3.5, 1.1], 0.07, 0.04, 0.68, true, 0, MESH_SLAB);
+      // Polished Marble Backsplash Lip along back edge
+      addDecor(MESH_SLAB, -4.8, 1.01, -7.45, 0, 0, 0, 7.8, 0.14, 0.06, TEX.marble, [1, 1, 1], 0.08, 0.04, 0.65);
+      // Chrome vertical cabinet handles along front face of prep counter
+      [-7.4, -5.8, -4.2, -2.6].forEach((hx) => {
+        addDecor(MESH_CYL, hx, 0.66, -5.58, 0, 0, 0, 0.025, 0.22, 0.025, TEX.steel, [0.92, 0.95, 0.98], 0.15, 0.9, 0.8);
+      });
+      addShadowBlob(-4.8, 0, -6.5, 4.1, 1.1, 0.35);
+
+      // Detailed Cover & Kitchen Equipment ON TOP of starting Marble Countertop
+      addBox(-7.45, 0.95, -6.92, 0.56, 0.40, 0.44, TEX.wood, [0.92, 0.80, 0.62], [1,1], 0.62, 0, 0.1); // Wooden flour box
+      addBox(-5.6, 0.95, -6.12, 0.72, 0.045, 0.46, TEX.wood, [0.95, 0.76, 0.48], [1,1], 0.42, 0, 0.18, false, 0, MESH_SLAB); // Oak cutting board
+      // Chef's Knife resting on cutting board (wood handle + shiny steel blade!)
+      addDecor(MESH_CYL, -5.32, 1.005, -6.02, 0, 0.3, Math.PI / 2, 0.028, 0.14, 0.028, TEX.wood, [0.35, 0.22, 0.14], 0.5, 0.05, 0.15);
+      addDecor(MESH_SLAB, -5.55, 1.005, -6.08, 0, 0.3, 0, 0.28, 0.012, 0.055, TEX.steel, [0.94, 0.96, 1.0], 0.12, 0.95, 0.85);
+      // Rounded stainless steel breadbox cover
+      addBox(-4.1, 0.95, -6.82, 0.66, 0.36, 0.42, TEX.steel, [0.90, 0.92, 0.96], [1,1], 0.22, 0.82, 0.7);
+      // Lathed ceramic mixing bowl & red tomato tin
+      addSolidProp(MESH_BOWL, -2.25, 0.95, -6.22, 0.52, 0.32, 0.52, TEX.white, [0.94, 0.92, 0.88], 0.14, 0.04, 0.55);
+      // Lathed Spice Jars with brass lids + Translucent Green Olive Oil Glass Bottle!
+      addSolidProp(MESH_POT, -6.55, 0.95, -7.02, 0.26, 0.30, 0.26, TEX.white, [0.88, 0.66, 0.18], 0.18, 0.1, 0.45);
+      addDecor(MESH_BOTTLE, -6.12, 1.15, -7.00, 0, 0, 0, 0.18, 0.40, 0.18, TEX.white, [0.24, 0.62, 0.26], 0.06, 0.05, 0.85, 0, 0.62); // Translucent Glass Bottle!
+      addDecor(MESH_BOTTLE, -5.76, 1.13, -7.14, 0, 0, 0, 0.16, 0.36, 0.16, TEX.white, [0.68, 0.38, 0.12], 0.06, 0.05, 0.85, 0, 0.60); // Vinegar glass bottle
+      // Detailed Organic Vegetables (smooth spheres & cones!)
+      addDecor(MESH_SPHERE, -5.75, 1.04, -6.12, 0, 0, 0, 0.11, 0.095, 0.11, TEX.food, [0.92, 0.16, 0.12], 0.18, 0.02, 0.45); // Glossy Tomato
+      addDecor(MESH_SPHERE, -5.62, 1.035, -6.22, 0, 0, 0, 0.10, 0.09, 0.10, TEX.food, [0.88, 0.18, 0.14], 0.18, 0.02, 0.45); // Tomato 2
+      addDecor(MESH_CONE,   -5.45, 1.025, -6.20, 0, 0.5, Math.PI / 2, 0.06, 0.24, 0.06, TEX.food, [0.95, 0.45, 0.10], 0.45, 0, 0.15); // Carrot
+      addDecor(MESH_SPHERE, -5.88, 1.035, -6.02, 0, 0, 0, 0.09, 0.085, 0.09, TEX.food, [0.68, 0.22, 0.45], 0.25, 0, 0.35); // Red Onion
+      // Stacked Glazed Ceramic Plates on countertop
+      for (let i = 0; i < 4; i++) {
+        addDecor(MESH_PLATE, -3.15, 0.97 + i * 0.032, -6.85, 0, 0, 0, 0.34, 0.32, 0.34, TEX.white, [0.98, 0.97, 0.95], 0.10, 0.02, 0.62);
+      }
+
+      // --- SAFE DESCENT STEP-DOWN ROUTE (Beveled wooden supply crates -> floor!) ---
+      addBox(-0.6, 0.0, -6.4, 0.76, 0.64, 0.76, TEX.wood, [0.86, 0.68, 0.48], [1,1], 0.60, 0, 0.12);
+      addBox(0.25, 0.0, -6.3, 0.72, 0.34, 0.72, TEX.wood, [0.80, 0.62, 0.42], [1,1], 0.62, 0, 0.12);
+      addShadowBlob(-0.18, 0, -6.35, 0.95, 0.52, 0.38);
+
+      // --- 2. MAIN COMMERCIAL STOVE & OVEN (North-East, Metallic Stainless Steel) ---
+      addBox(4.8, 0.0, -6.6, 6.2, 0.90, 1.9, TEX.steel, [0.84, 0.87, 0.92], [3, 1], 0.24, 0.82, 0.65);
+      addBox(4.8, 0.90, -6.6, 6.3, 0.05, 1.96, TEX.steel, [0.20, 0.22, 0.26], [3, 1], 0.38, 0.75, 0.45, true, 0, MESH_SLAB);
+      // Oven Glass Window + Tubular Chrome Handle on front of stove
+      addDecor(MESH_SLAB, 4.8, 0.44, -5.63, 0, 0, 0, 2.2, 0.42, 0.04, TEX.white, [0.10, 0.12, 0.16], 0.06, 0.1, 0.88);
+      addDecor(MESH_CYL, 4.8, 0.72, -5.58, 0, 0, Math.PI / 2, 0.035, 2.3, 0.035, TEX.steel, [0.95, 0.97, 1.0], 0.12, 0.92, 0.85);
+      // Glowing Torus Gas Burner Rings + Lathed Copper & Steel Stockpots with Curved Handles!
+      [2.8, 4.4, 6.0, 7.2].forEach((bx, idx) => {
+        const flameCol = idx % 2 === 0 ? [0.18, 0.68, 1.0] : [1.0, 0.48, 0.12];
+        addDecor(MESH_TORUS, bx, 0.96, -6.6, 0, 0, 0, 0.46, 0.22, 0.46, TEX.white, flameCol, 0.2, 0, 0.1, 0.95);
+        if (idx < 3) {
+          const isCopper = idx === 1;
+          const potCol = isCopper ? [0.92, 0.56, 0.28] : [0.88, 0.91, 0.95];
+          addSolidProp(MESH_POT, bx, 0.97, -6.6, 0.68, 0.44, 0.68, TEX.steel, potCol, isCopper ? 0.18 : 0.20, 0.90, 0.78);
+          // Curved Pot Side Handles (Torus)
+          addDecor(MESH_TORUS, bx - 0.34, 1.26, -6.6, 0, Math.PI / 2, 0, 0.14, 0.14, 0.14, TEX.steel, [0.85, 0.75, 0.42], 0.2, 0.9, 0.75);
+          addDecor(MESH_TORUS, bx + 0.34, 1.26, -6.6, 0, Math.PI / 2, 0, 0.14, 0.14, 0.14, TEX.steel, [0.85, 0.75, 0.42], 0.2, 0.9, 0.75);
+          // Spawn animated steam puffs above simmering pots
+          for (let s = 0; s < 3; s++) {
+            STEAM_PUFFS.push({ bx, bz: -6.6, phase: Math.random() * 6.28, speed: 0.45 + Math.random() * 0.25 });
+          }
+        }
+      });
+      // Beveled Stainless Range Hood
+      addBox(4.8, 2.58, -6.6, 6.4, 0.52, 2.0, TEX.steel, [0.82, 0.86, 0.92], [3, 1], 0.22, 0.85, 0.72, false);
+      addShadowBlob(4.8, 0, -6.6, 3.3, 1.15, 0.38);
+
+      // --- 3. CENTER ISLAND PREP TABLE (Glossy Marble Top + Open Tunnel Underneath!) ---
+      addBox(0.0, 0.88, -0.8, 5.65, 0.10, 2.25, TEX.marble, [1, 1, 1], [3, 1.2], 0.07, 0.04, 0.68, true, 0, MESH_SLAB);
+      [[-2.5, -1.7], [2.5, -1.7], [-2.5, 0.1], [2.5, 0.1]].forEach(([lx, lz]) => {
+        addDecor(MESH_CYL, lx, 0.44, lz, 0, 0, 0, 0.11, 0.88, 0.11, TEX.steel, [0.78, 0.82, 0.88], 0.2, 0.88, 0.7);
+        WORLD_BOXES.push({ x: lx, y: 0.44, z: lz, w: 0.14, h: 0.88, d: 0.14, minX: lx-0.07, maxX: lx+0.07, minY: 0, maxY: 0.88, minZ: lz-0.07, maxZ: lz+0.07, occludes: true, invisible: true });
+      });
+      addBox(0.0, 0.34, -0.8, 5.1, 0.045, 1.8, TEX.steel, [0.80, 0.84, 0.88], [2, 1], 0.26, 0.8, 0.6, false, 0, MESH_SLAB);
+      addShadowBlob(0.0, 0, -0.8, 2.95, 1.2, 0.36);
+
+      // Detailed Equipment on Center Island (Lathed Plates, Copper Pot, Glass Bottle, Cutting Board)
+      for (let i = 0; i < 5; i++) {
+        addDecor(MESH_PLATE, -1.55, 1.00 + i * 0.032, -0.8, 0, 0, 0, 0.38, 0.32, 0.38, TEX.white, [0.98, 0.98, 0.96], 0.10, 0.02, 0.65);
+      }
+      addBox(0.35, 0.98, -0.8, 0.88, 0.05, 0.56, TEX.wood, [0.92, 0.72, 0.46], [1,1], 0.44, 0, 0.18, false, 0, MESH_SLAB);
+      addDecor(MESH_SPHERE, 0.25, 1.07, -0.82, 0, 0, 0, 0.11, 0.095, 0.11, TEX.food, [0.92, 0.16, 0.14], 0.18, 0.02, 0.45);
+      addDecor(MESH_SPHERE, 0.42, 1.07, -0.76, 0, 0, 0, 0.10, 0.11, 0.10, TEX.food, [0.22, 0.74, 0.24], 0.22, 0.02, 0.4);
+      addSolidProp(MESH_POT, 1.85, 0.98, -0.9, 0.58, 0.38, 0.58, TEX.steel, [0.90, 0.54, 0.26], 0.18, 0.9, 0.8);
+      addDecor(MESH_BOTTLE, -0.65, 1.18, -1.25, 0, 0, 0, 0.17, 0.38, 0.17, TEX.white, [0.18, 0.54, 0.22], 0.06, 0.05, 0.88, 0, 0.60);
+
+      // --- 4. GIANT STAINLESS WALK-IN REFRIGERATORS (West Wall) ---
+      addBox(-8.5, 0, -1.5, 1.72, 2.46, 2.8, TEX.steel, [0.88, 0.91, 0.96], [1, 2], 0.20, 0.88, 0.75);
+      addDecor(MESH_CYL, -7.60, 1.25, -1.05, 0, 0, 0, 0.04, 0.85, 0.04, TEX.steel, [0.96, 0.98, 1.0], 0.10, 0.95, 0.9);
+      addDecor(MESH_CYL, -7.60, 1.25, -1.95, 0, 0, 0, 0.04, 0.85, 0.04, TEX.steel, [0.96, 0.98, 1.0], 0.10, 0.95, 0.9);
+      addBox(-8.5, 0, 2.2, 1.72, 2.46, 2.6, TEX.steel, [0.85, 0.89, 0.94], [1, 2], 0.20, 0.88, 0.75);
+      addDecor(MESH_CYL, -7.60, 1.25, 1.85, 0, 0, 0, 0.04, 0.85, 0.04, TEX.steel, [0.96, 0.98, 1.0], 0.10, 0.95, 0.9);
+
+      // --- 5. DOUBLE SINK, GOOSENECK FAUCET & DISH RACK (East Wall) ---
+      addBox(8.4, 0, -0.5, 1.9, 0.92, 6.2, TEX.steel, [0.84, 0.88, 0.92], [1, 3], 0.22, 0.85, 0.7);
+      addBox(8.3, 0.91, -1.4, 1.1, 0.03, 1.4, TEX.steel, [0.22, 0.28, 0.34], [1,1], 0.15, 0.85, 0.7, false, 0, MESH_SLAB);
+      addBox(8.3, 0.91, 0.6, 1.1, 0.03, 1.4, TEX.steel, [0.22, 0.28, 0.34], [1,1], 0.15, 0.85, 0.7, false, 0, MESH_SLAB);
+      // Curved Chrome Gooseneck Faucets
+      [-1.4, 0.6].forEach((fz) => {
+        addDecor(MESH_CYL, 8.95, 1.16, fz, 0, 0, 0, 0.05, 0.48, 0.05, TEX.steel, [0.96, 0.98, 1.0], 0.08, 0.96, 0.9);
+        addDecor(MESH_TORUS, 8.78, 1.38, fz, 0, 0, 0, 0.36, 0.22, 0.18, TEX.steel, [0.96, 0.98, 1.0], 0.08, 0.96, 0.9);
+      });
+      // Glazed Ceramic Plates lined up in Dish Rack
+      for (let i = 0; i < 6; i++) {
+        addDecor(MESH_PLATE, 8.2, 1.12, 1.65 + i * 0.16, Math.PI / 2 - 0.15, 0, 0, 0.40, 0.34, 0.40, TEX.white, [0.98, 0.98, 0.96], 0.10, 0.02, 0.65);
+      }
+
+      // --- 6. PANTRY SHELVES & SERVICE MARBLE COUNTERS (South) ---
+      addBox(-8.3, 0.42, 6.6, 1.4, 0.07, 3.8, TEX.wood, [0.82, 0.62, 0.40], [1,2], 0.50, 0, 0.15, true, 0, MESH_SLAB);
+      addBox(-8.3, 1.15, 6.6, 1.4, 0.07, 3.8, TEX.wood, [0.82, 0.62, 0.40], [1,2], 0.50, 0, 0.15, true, 0, MESH_SLAB);
+      addBox(-8.3, 1.88, 6.6, 1.4, 0.07, 3.8, TEX.wood, [0.82, 0.62, 0.40], [1,2], 0.50, 0, 0.15, true, 0, MESH_SLAB);
+      [[-8.9, 4.8], [-7.7, 4.8], [-8.9, 8.4], [-7.7, 8.4]].forEach(([sx, sz]) => {
+        addDecor(MESH_CYL, sx, 1.1, sz, 0, 0, 0, 0.09, 2.2, 0.09, TEX.steel, [0.55, 0.58, 0.64], 0.25, 0.85, 0.65);
+      });
+      // Bottles & bowls on pantry shelves
+      for (let i = 0; i < 4; i++) {
+        addDecor(MESH_BOTTLE, -8.3, 1.40, 5.4 + i * 0.72, 0, 0, 0, 0.20, 0.42, 0.20, TEX.white, i % 2 ? [0.22, 0.56, 0.26] : [0.72, 0.36, 0.14], 0.07, 0.05, 0.85, 0, 0.62);
+      }
+
+      // Service Pass Counters with Glossy Carrara Marble Tops!
+      addBox(-4.6, 0, 5.0, 3.6, 0.92, 1.3, TEX.wood, [0.78, 0.58, 0.38], [2,1], 0.48, 0, 0.18);
+      addBox(-4.6, 0.92, 5.0, 3.85, 0.07, 1.48, TEX.marble, [1, 1, 1], [2,1], 0.07, 0.04, 0.68, true, 0, MESH_SLAB);
+      addBox(4.8, 0, 5.4, 3.8, 0.92, 1.3, TEX.wood, [0.78, 0.58, 0.38], [2,1], 0.48, 0, 0.18);
+      addBox(4.8, 0.92, 5.4, 4.05, 0.07, 1.48, TEX.marble, [1, 1, 1], [2,1], 0.07, 0.04, 0.68, true, 0, MESH_SLAB);
+
+      // Strategic Hiding Crates & Stainless Trash Bin along the escape route
+      [[-3.6, 1.8, 0.9, 0.55, 0.9], [3.4, 2.2, 0.95, 0.62, 0.95], [-1.4, 7.6, 1.05, 0.65, 0.85], [2.2, 8.6, 0.95, 0.60, 0.95]].forEach(([cx, cz, cw, ch, cd]) => {
+        addBox(cx, 0, cz, cw, ch, cd, TEX.wood, [0.85, 0.66, 0.44], [1,1], 0.58, 0, 0.12);
+        addShadowBlob(cx, 0, cz, cw * 0.62, cd * 0.62, 0.38);
+      });
+      addSolidProp(MESH_POT, 6.2, 0, 8.5, 0.82, 0.85, 0.82, TEX.steel, [0.64, 0.68, 0.74], 0.24, 0.85, 0.7);
+      addShadowBlob(6.2, 0, 8.5, 0.52, 0.52, 0.4);
+
+      // --- 7. HANGING BRASS RESTAURANT PENDANT LAMPS (Warm Overhead Pools) ---
+      [[-4.6, -5.8], [4.6, -5.8], [0.0, -0.5], [0.0, 6.2]].forEach(([lx, lz]) => {
+        addDecor(MESH_CYL, lx, 3.42, lz, 0, 0, 0, 0.025, 0.75, 0.025, TEX.steel, [0.22, 0.20, 0.18], 0.3, 0.8, 0.5);
+        addDecor(MESH_LAMP, lx, 2.95, lz, 0, 0, 0, 0.58, 0.34, 0.58, TEX.steel, [0.86, 0.66, 0.32], 0.22, 0.88, 0.75);
+        addDecor(MESH_SPHERE, lx, 2.86, lz, 0, 0, 0, 0.16, 0.16, 0.16, TEX.white, [1.0, 0.92, 0.72], 0.1, 0, 0, 1.0);
+      });
+
+      // --- 8. EXTERIOR EXIT DOOR (South Wall at X = 0, Z = 11.7) ---
+      addBox(0.0, 0, 11.68, 1.85, 2.45, 0.22, TEX.exitDoor, [1, 1, 1], [1, 1], 0.35, 0.2, 0.35, true, 0.08, MESH_SLAB);
+      addDecor(MESH_SLAB, 0.0, 2.75, 11.55, 0, 0, 0, 0.96, 0.28, 0.10, TEX.white, [0.16, 0.98, 0.58], 0.2, 0, 0.2, 0.95);
+
+      // --- 9. INTERACTIVE OBJECTS (Press [E]) ---
+      INTERACTABLES.push(
+        { id: 'pan1', type: 'distract', x: -3.6, y: 0.58, z: 1.8, label: '[E] Knock Copper Pan (Distract Chef)', cooldown: 0 },
+        { id: 'pan2', type: 'distract', x: 3.4, y: 0.65, z: 2.2, label: '[E] Knock Metal Bowl (Distract Chef)', cooldown: 0 },
+        { id: 'pan3', type: 'distract', x: 2.2, y: 0.63, z: 8.6, label: '[E] Knock Serving Tray (Lure Guard)', cooldown: 0 },
+        { id: 'exit', type: 'exit', x: 0.0, y: 0.35, z: 11.1, label: '[E] Squeeze Under Exterior Exit Door — ESCAPE!', cooldown: 0 }
+      );
+
+      // --- 10. GOLDEN GUIDE COINS ALONG THE OPTIMAL STEALTH ESCAPE ROUTE ---
+      COINS.length = 0;
+      const routeCoords = [
+        // Stage 1: Across the starting glossy marble countertop (staying near cover!)
+        [-6.1, 1.12, -6.15],
+        [-4.9, 1.12, -6.15],
+        [-3.7, 1.12, -6.20],
+        [-2.7, 1.12, -6.25],
+        [-1.4, 1.12, -6.30],
+        // Stage 2: Down the wooden supply step crates to the kitchen floor
+        [-0.6, 0.82, -6.40],
+        [ 0.25, 0.52, -6.30],
+        [ 0.6, 0.18, -5.00],
+        // Stage 3: Sneaking under the center marble island (stealth tunnel!)
+        [ 0.2, 0.18, -3.20],
+        [ 0.0, 0.18, -1.60],
+        [ 0.0, 0.18,  0.00],
+        // Stage 4: Weaving past the hiding crates toward the south corridor
+        [-1.2, 0.18,  1.80],
+        [-2.2, 0.18,  3.50],
+        [-1.8, 0.18,  5.50],
+        [-1.4, 0.18,  6.70],
+        // Stage 5: Final dash to the glowing Exterior EXIT door!
+        [-0.6, 0.18,  8.40],
+        [-0.1, 0.18,  9.70],
+        [ 0.0, 0.18, 10.75]
+      ];
+      routeCoords.forEach(([cx, cy, cz], idx) => {
+        COINS.push({ x: cx, y: cy, z: cz, collected: false, phase: idx * 0.55 });
+      });
+    }
+
+    // =========================================================================
+    // 6. 4 INDEPENDENT ACTIVE HUMAN CHEF NPCs (Preserved Full AI Behavior!)
+    // =========================================================================
+    const CHEFS = [];
+    function initChefs() {
+      CHEFS.length = 0;
+      CHEFS.push(
+        {
+          name: 'Chef Marcel', x: 4.5, z: -4.6, yaw: Math.PI, headYaw: 0,
+          speed: 1.55, chaseSpeed: 3.25, state: 'work', task: 'stir', timer: 4.5,
+          suspicion: 0, investigatePos: null, animPhase: 0,
+          coatCol: [0.97, 0.96, 0.94], apronCol: [0.76, 0.18, 0.18],
+          stations: [
+            { x: 4.5, z: -4.6, faceYaw: Math.PI, task: 'stir', dur: 5.0, line: 'Mmm, this ratatouille needs more thyme...' },
+            { x: 0.8, z: -2.4, faceYaw: 0, task: 'inspect', dur: 3.5, line: 'Checking the center marble island.' },
+            { x: -3.2, z: -4.7, faceYaw: Math.PI, task: 'inspect', dur: 3.8, line: 'Did someone leave the flour box open?' },
+            { x: 2.8, z: -4.6, faceYaw: Math.PI, task: 'cook', dur: 4.5, line: 'Keep the soup simmering!' }
+          ], stIdx: 0
+        },
+        {
+          name: 'Chef Antoine', x: -5.4, z: -4.8, yaw: Math.PI, headYaw: 0,
+          speed: 1.45, chaseSpeed: 3.1, state: 'work', task: 'chop', timer: 4.0,
+          suspicion: 0, investigatePos: null, animPhase: 1.4,
+          coatCol: [0.95, 0.95, 0.97], apronCol: [0.16, 0.32, 0.56],
+          stations: [
+            { x: -5.4, z: -4.8, faceYaw: Math.PI, task: 'chop', dur: 5.5, line: 'Chop, chop, chop... fresh tomatoes!' },
+            { x: -6.8, z: -1.4, faceYaw: -Math.PI / 2, task: 'fridge', dur: 3.5, line: 'Grabbing butter from the walk-in fridge.' },
+            { x: -2.0, z: 2.0, faceYaw: 0.5, task: 'inspect', dur: 3.0, line: 'Everything looks spotless on this side.' },
+            { x: -4.8, z: 3.4, faceYaw: 0, task: 'chop', dur: 4.2, line: 'Prepping garnishes for table four!' }
+          ], stIdx: 0
+        },
+        {
+          name: 'Chef Sofia', x: 6.4, z: -0.4, yaw: Math.PI / 2, headYaw: 0,
+          speed: 1.5, chaseSpeed: 3.15, state: 'work', task: 'wash', timer: 4.5,
+          suspicion: 0, investigatePos: null, animPhase: 2.8,
+          coatCol: [0.94, 0.96, 0.96], apronCol: [0.15, 0.50, 0.40],
+          stations: [
+            { x: 6.4, z: -0.4, faceYaw: Math.PI / 2, task: 'wash', dur: 5.0, line: 'So many dishes tonight!' },
+            { x: 6.4, z: 2.1, faceYaw: Math.PI / 2, task: 'inspect', dur: 3.2, line: 'Stacking glazed plates on the rack.' },
+            { x: 1.6, z: 3.2, faceYaw: Math.PI, task: 'inspect', dur: 3.5, line: 'Hey Marcel, orders are piling up!' },
+            { x: 5.0, z: 3.6, faceYaw: 0, task: 'cook', dur: 4.0, line: 'Plating the evening specials.' }
+          ], stIdx: 0
+        },
+        {
+          name: 'Chef Bruno', x: -0.5, z: 7.4, yaw: Math.PI, headYaw: 0,
+          speed: 1.6, chaseSpeed: 3.35, state: 'move', task: 'patrol', timer: 3.0,
+          suspicion: 0, investigatePos: null, animPhase: 4.1,
+          coatCol: [0.96, 0.94, 0.91], apronCol: [0.22, 0.22, 0.26],
+          stations: [
+            { x: -3.2, z: 7.8, faceYaw: 0.4, task: 'inspect', dur: 3.2, line: 'Keeping an eye on the back exit...' },
+            { x: 3.8, z: 7.8, faceYaw: -0.6, task: 'inspect', dur: 3.4, line: 'No pests getting past me tonight.' },
+            { x: 0.4, z: 9.8, faceYaw: Math.PI, task: 'inspect', dur: 3.0, line: 'Back door is latched tight.' },
+            { x: -5.8, z: 6.6, faceYaw: -Math.PI / 2, task: 'fridge', dur: 3.8, line: 'Checking the dry pantry shelves.' }
+          ], stIdx: 0
+        }
+      );
+
+      // Level 2: Dinner Rush — adds Chef Luc patrolling the center/east pass & boosts speed!
+      if (currentLevel >= 2) {
+        CHEFS.push({
+          name: 'Chef Luc', x: 2.2, z: 2.8, yaw: Math.PI, headYaw: 0,
+          speed: 1.75, chaseSpeed: 3.45, state: 'move', task: 'patrol', timer: 2.8,
+          suspicion: 0, investigatePos: null, animPhase: 0.8,
+          coatCol: [0.95, 0.96, 0.98], apronCol: [0.55, 0.25, 0.65],
+          stations: [
+            { x: 2.4, z: 2.6, faceYaw: Math.PI, task: 'inspect', dur: 2.8, line: 'Dinner rush! Watch the center floor!' },
+            { x: -2.2, z: 2.8, faceYaw: 0, task: 'inspect', dur: 2.6, line: 'Tables are full, keep moving!' },
+            { x: 1.6, z: -3.2, faceYaw: 0, task: 'cook', dur: 3.2, line: 'Checking the pass!' }
+          ], stIdx: 0
+        });
+      }
+      // Level 3: Grand Banquet — adds Head Chef Auguste patrolling the final exit corridor!
+      if (currentLevel >= 3) {
+        CHEFS.push({
+          name: 'Head Chef Auguste', x: 0.2, z: 9.6, yaw: Math.PI, headYaw: 0,
+          speed: 1.9, chaseSpeed: 3.6, state: 'move', task: 'patrol', timer: 2.4,
+          suspicion: 0, investigatePos: null, animPhase: 2.2,
+          coatCol: [0.99, 0.98, 0.95], apronCol: [0.85, 0.62, 0.14],
+          stations: [
+            { x: 0.0, z: 9.6, faceYaw: Math.PI, task: 'inspect', dur: 2.5, line: 'Tonight is the Grand Banquet! Zero rats allowed!' },
+            { x: -2.6, z: 9.4, faceYaw: 0.6, task: 'inspect', dur: 2.4, line: 'Checking behind these crates...' },
+            { x: 3.0, z: 9.4, faceYaw: -0.6, task: 'inspect', dur: 2.4, line: 'Nobody leaves through the back door!' }
+          ], stIdx: 0
+        });
+      }
+      // Scale speed slightly with level
+      const spdMult = currentLevel === 3 ? 1.22 : currentLevel === 2 ? 1.12 : 1.0;
+      for (const ch of CHEFS) {
+        ch.speed *= spdMult;
+        ch.chaseSpeed *= spdMult;
+      }
+    }
+
+    // =========================================================================
+    // 7. THIRD-PERSON RAT STATE, SMOOTH COLLISION-SAFE CAMERA & STEALTH
+    // =========================================================================
+    let gameState = 'menu';
+    let currentLevel = 1;
+    let elapsedSec = 0;
+    let maxSuspicionReached = 0;
+    let timesSpotted = 0;
+    let calloutTimer = 0;
+    let stepTimer = 0;
+
+    const player = {
+      x: -7.0, y: 0.95, z: -6.15,
+      vy: 0,
+      camYaw: 1.45,
+      camPitch: 0.34,
+      camDist: 1.18,
+      smoothCamX: -8.0, smoothCamY: 1.4, smoothCamZ: -6.2,
+      bodyYaw: 1.45,
+      radius: 0.14,
+      crouching: false,
+      running: false,
+      climbing: false,
+      grounded: true,
+      jumpsLeft: 2,
+      coinsCollected: 0,
+      moving: false,
+      noise: 0,
+      animPhase: 0,
+      reachedFloor: false,
+      nearInteract: null
+    };
+
+    const keys = {};
+    let pointerLocked = false;
+    let draggingLook = false;
+    let lastPX = 0, lastPY = 0;
+
+    const hudLayer = document.getElementById('hudLayer');
+    const menuOverlay = document.getElementById('menuOverlay');
+    const shopOverlay = document.getElementById('shopOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const endOverlay = document.getElementById('endOverlay');
+    const vignette = document.getElementById('vignette');
+    const interactPrompt = document.getElementById('interactPrompt');
+    const objectiveText = document.getElementById('objectiveText');
+    const timerText = document.getElementById('timerText');
+    const coinText = document.getElementById('coinText');
+    const stealthBadge = document.getElementById('stealthBadge');
+    const stanceText = document.getElementById('stanceText');
+    const suspicionPct = document.getElementById('suspicionPct');
+    const suspicionBar = document.getElementById('suspicionBar');
+    const noiseLabel = document.getElementById('noiseLabel');
+    const noiseBar = document.getElementById('noiseBar');
+    const calloutBox = document.getElementById('calloutBox');
+    const menuWallet = document.getElementById('menuWallet');
+    const shopWallet = document.getElementById('shopWallet');
+    const shopGrid = document.getElementById('shopGrid');
+    const playBtn = document.getElementById('playBtn');
+    const nextLevelBtn = document.getElementById('nextLevelBtn');
+    const reviveAdBtn = document.getElementById('reviveAdBtn');
+    const sensSlider = document.getElementById('sensSlider');
+    const menuMuteBtn = document.getElementById('menuMuteBtn');
+    const pauseMuteBtn = document.getElementById('pauseMuteBtn');
+
+    function syncMenuUI() {
+      menuWallet.textContent = `🪙 ${saveData.coins} Coins`;
+      shopWallet.textContent = `🪙 ${saveData.coins}`;
+      const muteLabel = saveData.muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+      menuMuteBtn.textContent = muteLabel;
+      pauseMuteBtn.textContent = muteLabel;
+      sensSlider.value = String(saveData.sensitivity);
+
+      const lvlNames = { 1: 'Lv 1 • Kitchen', 2: 'Lv 2 • Rush', 3: 'Lv 3 • Banquet' };
+      document.querySelectorAll('.lvl-btn').forEach((btn) => {
+        const l = Number(btn.dataset.lvl);
+        const unlocked = l <= saveData.unlockedLevel;
+        btn.disabled = !unlocked;
+        btn.textContent = unlocked ? lvlNames[l] : `🔒 Lv ${l}`;
+        if (l === currentLevel) {
+          btn.className = 'lvl-btn p-2.5 rounded-xl bg-amber-400 text-stone-950 font-extrabold cursor-pointer';
+        } else if (unlocked) {
+          btn.className = 'lvl-btn p-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 border border-white/10 font-bold cursor-pointer';
+        } else {
+          btn.className = 'lvl-btn p-2.5 rounded-xl bg-stone-900 text-stone-600 border border-white/5 font-bold cursor-not-allowed';
+        }
+      });
+      playBtn.textContent = `▶ PLAY LEVEL ${currentLevel}`;
+    }
+
+    function renderShop() {
+      shopWallet.textContent = `🪙 ${saveData.coins}`;
+      shopGrid.innerHTML = '';
+      for (const sk of RAT_SKINS) {
+        const owned = saveData.ownedSkins.includes(sk.id);
+        const equipped = saveData.equippedSkin === sk.id;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `p-3 rounded-xl border text-center cursor-pointer transition ${
+          equipped ? 'bg-amber-400/20 border-amber-400 text-amber-200' : 'bg-stone-800/90 border-white/10 hover:border-amber-400/40 text-white'
+        }`;
+        card.innerHTML = `<div class="text-2xl">${sk.icon}</div><div class="font-extrabold mt-1">${sk.name}</div><div class="mt-1 font-mono text-[11px] ${equipped ? 'text-emerald-300' : 'text-amber-300'}">${
+          equipped ? '✓ Equipped' : owned ? 'Equip' : `🪙 ${sk.price} Coins`
+        }</div>`;
+        card.addEventListener('click', () => {
+          initAudio();
+          if (owned) {
+            saveData.equippedSkin = sk.id;
+            persistSave();
+            sfx.coin();
+            renderShop();
+          } else if (saveData.coins >= sk.price) {
+            saveData.coins -= sk.price;
+            saveData.ownedSkins.push(sk.id);
+            saveData.equippedSkin = sk.id;
+            persistSave();
+            sfx.win();
+            syncMenuUI();
+            renderShop();
+          } else {
+            sfx.caught();
+          }
+        });
+        shopGrid.appendChild(card);
+      }
+    }
+
+    function showCallout(text, dur = 2.6) {
+      calloutBox.textContent = text;
+      calloutBox.classList.remove('hidden');
+      calloutTimer = dur;
+    }
+
+    function startNewGame(lvl = currentLevel) {
+      currentLevel = Math.max(1, Math.min(3, lvl));
+      initAudio();
+      buildKitchenLevel();
+      initChefs();
+      elapsedSec = 0;
+      maxSuspicionReached = 0;
+      timesSpotted = 0;
+      player.x = -7.0; player.y = 0.95; player.z = -6.15;
+      player.vy = 0; player.camYaw = 1.45; player.camPitch = 0.34; player.camDist = 1.18;
+      player.bodyYaw = 1.45;
+      player.smoothCamX = player.x - Math.sin(player.camYaw) * 1.1;
+      player.smoothCamY = player.y + 0.55;
+      player.smoothCamZ = player.z + Math.cos(player.camYaw) * 1.1;
+      player.crouching = false; player.grounded = true; player.jumpsLeft = 2; player.coinsCollected = 0;
+      player.noise = 0; player.reachedFloor = false;
+      coinText.textContent = `🪙 0/${COINS.length}`;
+      gameState = 'playing';
+      menuOverlay.classList.add('hidden');
+      shopOverlay.classList.add('hidden');
+      pauseOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      hudLayer.classList.remove('hidden');
+      CG.gameplayStart();
+      const introMsg = currentLevel === 1
+        ? '🐭 Level 1: Follow the golden coins off the marble countertop!'
+        : currentLevel === 2
+          ? '🔥 Level 2 (Dinner Rush): 5 faster chefs! Use Crouch (Ctrl) & Pans [E]!'
+          : '👑 Level 3 (Grand Banquet): Head Chef Auguste guards the exit! Good luck!';
+      showCallout(introMsg, 4.2);
+      if (canvas.requestPointerLock) { try { canvas.requestPointerLock(); } catch {} }
+    }
+
+    function returnToMenu() {
+      CG.gameplayStop();
+      gameState = 'menu';
+      if (document.exitPointerLock) try { document.exitPointerLock(); } catch {}
+      hudLayer.classList.add('hidden');
+      pauseOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      shopOverlay.classList.add('hidden');
+      menuOverlay.classList.remove('hidden');
+      syncMenuUI();
+    }
+
+    function togglePause() {
+      if (gameState === 'playing') {
+        gameState = 'paused';
+        CG.gameplayStop();
+        pauseOverlay.classList.remove('hidden');
+        if (document.exitPointerLock) try { document.exitPointerLock(); } catch {}
+      } else if (gameState === 'paused') {
+        gameState = 'playing';
+        CG.gameplayStart();
+        pauseOverlay.classList.add('hidden');
+        if (canvas.requestPointerLock) try { canvas.requestPointerLock(); } catch {}
+      }
+    }
+
+    function triggerEnd(won, reason) {
+      gameState = won ? 'win' : 'gameover';
+      CG.gameplayStop();
+      if (document.exitPointerLock) try { document.exitPointerLock(); } catch {}
+      // Bank collected coins into persistent wallet!
+      if (player.coinsCollected > 0) {
+        saveData.coins += player.coinsCollected;
+      }
+      if (won) {
+        CG.happytime();
+        saveData.coins += 10 * currentLevel; // Level clear bonus!
+        if (currentLevel < 3 && saveData.unlockedLevel < currentLevel + 1) {
+          saveData.unlockedLevel = currentLevel + 1;
+        }
+      }
+      persistSave();
+      syncMenuUI();
+
+      hudLayer.classList.add('hidden');
+      endOverlay.classList.remove('hidden');
+      document.getElementById('endIcon').textContent = won ? (currentLevel === 3 ? '👑🌙🏆' : '🌙🧀🏆') : '👨‍🍳🚨😱';
+      document.getElementById('endTitle').textContent = won
+        ? (currentLevel === 3 ? 'GRAND MASTER ESCAPE!' : `LEVEL ${currentLevel} CLEARED!`)
+        : 'SPOTTED & CAUGHT!';
+      document.getElementById('endDesc').textContent = won
+        ? `${reason} (+${10 * currentLevel} bonus coins banked!)`
+        : reason;
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
+      document.getElementById('statTime').textContent = `${mins}:${secs}`;
+      document.getElementById('statCoins').textContent = `🪙 ${player.coinsCollected}/${COINS.length}`;
+      const rank = !won ? 'Caught' : timesSpotted === 0 && maxSuspicionReached < 45 ? 'S — Ghost' : timesSpotted === 0 ? 'A — Silent' : 'B — Lucky';
+      document.getElementById('statRank').textContent = rank;
+
+      if (won && currentLevel < 3) {
+        nextLevelBtn.textContent = `▶ Next: Level ${currentLevel + 1}`;
+        nextLevelBtn.classList.remove('hidden');
+      } else {
+        nextLevelBtn.classList.add('hidden');
+      }
+      if (!won) {
+        reviveAdBtn.classList.remove('hidden');
+      } else {
+        reviveAdBtn.classList.add('hidden');
+      }
+      if (won) sfx.win(); else sfx.caught();
+    }
+
+    document.querySelectorAll('.lvl-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const l = Number(btn.dataset.lvl);
+        if (l <= saveData.unlockedLevel) {
+          currentLevel = l;
+          syncMenuUI();
+        }
+      });
+    });
+
+    playBtn.addEventListener('click', () => startNewGame(currentLevel));
+    document.getElementById('resumeBtn').addEventListener('click', togglePause);
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('restartPauseBtn').addEventListener('click', () => CG.midgameAd(() => startNewGame(currentLevel)));
+    document.getElementById('restartEndBtn').addEventListener('click', () => CG.midgameAd(() => startNewGame(currentLevel)));
+    document.getElementById('backMenuBtn').addEventListener('click', returnToMenu);
+    document.getElementById('endMenuBtn').addEventListener('click', returnToMenu);
+    nextLevelBtn.addEventListener('click', () => CG.midgameAd(() => startNewGame(currentLevel + 1)));
+
+    reviveAdBtn.addEventListener('click', () => {
+      CG.rewardedAd(() => {
+        // Revive rat safely back behind cover & reset chef alertness!
+        for (const ch of CHEFS) { ch.suspicion = 0; ch.state = 'move'; ch.investigatePos = null; }
+        player.x = player.reachedFloor ? 0.0 : -7.0;
+        player.y = player.reachedFloor ? 0.0 : 0.95;
+        player.z = player.reachedFloor ? -0.8 : -6.15;
+        player.vy = 0; player.crouching = true;
+        endOverlay.classList.add('hidden');
+        hudLayer.classList.remove('hidden');
+        gameState = 'playing';
+        CG.gameplayStart();
+        showCallout('⚡ Revived safely in cover! Chefs lost your trail!', 3.0);
+        if (canvas.requestPointerLock) { try { canvas.requestPointerLock(); } catch {} }
+      });
+    });
+
+    document.getElementById('openShopBtn').addEventListener('click', () => {
+      renderShop();
+      shopOverlay.classList.remove('hidden');
+    });
+    document.getElementById('closeShopBtn').addEventListener('click', () => {
+      shopOverlay.classList.add('hidden');
+      syncMenuUI();
+    });
+    document.getElementById('shopRewardAdBtn').addEventListener('click', () => {
+      CG.rewardedAd(() => {
+        saveData.coins += 20;
+        persistSave();
+        sfx.win();
+        syncMenuUI();
+        renderShop();
+      });
+    });
+
+    const toggleMute = () => {
+      saveData.muted = !saveData.muted;
+      persistSave();
+      syncMenuUI();
+    };
+    menuMuteBtn.addEventListener('click', toggleMute);
+    pauseMuteBtn.addEventListener('click', toggleMute);
+    sensSlider.addEventListener('input', () => {
+      saveData.sensitivity = Number(sensSlider.value) || 1.0;
+      persistSave();
+    });
+
+    syncMenuUI();
+
+    document.addEventListener('pointerlockchange', () => { pointerLocked = document.pointerLockElement === canvas; });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (gameState !== 'playing') return;
+      initAudio();
+      if (!pointerLocked && canvas.requestPointerLock) { try { canvas.requestPointerLock(); } catch {} }
+      draggingLook = true;
+      lastPX = e.clientX; lastPY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { draggingLook = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (gameState !== 'playing') return;
+      const sens = saveData.sensitivity || 1.0;
+      if (pointerLocked) {
+        player.camYaw += e.movementX * 0.0028 * sens;
+        player.camPitch = Math.max(-0.22, Math.min(1.15, player.camPitch + e.movementY * 0.0024 * sens));
+      } else if (draggingLook) {
+        const dx = e.clientX - lastPX, dy = e.clientY - lastPY;
+        lastPX = e.clientX; lastPY = e.clientY;
+        player.camYaw += dx * 0.0055 * sens;
+        player.camPitch = Math.max(-0.22, Math.min(1.15, player.camPitch + dy * 0.0045 * sens));
+      }
+    });
+    canvas.addEventListener('wheel', (e) => {
+      if (gameState !== 'playing') return;
+      e.preventDefault();
+      player.camDist = Math.max(0.62, Math.min(2.35, player.camDist + e.deltaY * 0.0012));
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.code === 'KeyP' || (e.code === 'Escape' && !pointerLocked)) {
+        if (gameState === 'playing' || gameState === 'paused') togglePause();
+      }
+      if (gameState === 'playing' && !keys[e.code]) {
+        if (e.code === 'Space' && player.jumpsLeft > 0) {
+          const isFirst = player.jumpsLeft === 2;
+          player.vy = isFirst ? 3.25 : 3.05;
+          player.grounded = false;
+          player.jumpsLeft--;
+          player.noise = Math.max(player.noise, 0.55);
+          if (isFirst) sfx.jump(); else sfx.doubleJump();
+        }
+        if (e.code === 'KeyE') triggerInteract();
+        if (e.code === 'KeyC') player.crouching = !player.crouching;
+      }
+      keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    function triggerInteract() {
+      const target = player.nearInteract;
+      if (!target) return;
+      if (target.type === 'exit') {
+        triggerEnd(true, 'You slipped under the restaurant back door into the Paris night — free at last!');
+        return;
+      }
+      if (target.type === 'distract' && target.cooldown <= 0) {
+        target.cooldown = 8.0;
+        sfx.clatter();
+        showCallout('💥 CLANG! You knocked a pan — nearby chef is coming to investigate!', 2.8);
+        let nearest = null, bestD = 999;
+        for (const ch of CHEFS) {
+          if (ch.state === 'chase') continue;
+          const d = Math.hypot(ch.x - target.x, ch.z - target.z);
+          if (d < bestD) { bestD = d; nearest = ch; }
+        }
+        if (nearest && bestD < 12) {
+          nearest.state = 'inspect';
+          nearest.investigatePos = { x: target.x, z: target.z };
+          nearest.timer = 5.5;
+          nearest.suspicion = Math.max(nearest.suspicion, 35);
+          showCallout(`👨‍🍳 ${nearest.name}: "What was that clatter?!"`, 2.5);
+        }
+      }
+    }
+
+    // Ray vs AABB intersection (returns hit distance t or -1)
+    function rayBoxT(ox, oy, oz, dx, dy, dz, maxT, b) {
+      let tmin = 0.0, tmax = maxT;
+      const checkAxis = (o, d, minB, maxB) => {
+        if (Math.abs(d) < 1e-6) return o >= minB && o <= maxB;
+        let t1 = (minB - o) / d, t2 = (maxB - o) / d;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        return tmin <= tmax;
+      };
+      if (!checkAxis(ox, dx, b.minX, b.maxX)) return -1;
+      if (!checkAxis(oy, dy, b.minY, b.maxY)) return -1;
+      if (!checkAxis(oz, dz, b.minZ, b.maxZ)) return -1;
+      return (tmax >= 0 && tmin <= maxT) ? Math.max(0, tmin) : -1;
+    }
+
+    function hasLineOfSight(ax, ay, az, bx, by, bz) {
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 0.05) return true;
+      const ndx = dx / dist, ndy = dy / dist, ndz = dz / dist;
+      for (const box of WORLD_BOXES) {
+        if (!box.occludes) continue;
+        if (rayBoxT(ax, ay, az, ndx, ndy, ndz, dist - 0.15, box) >= 0) return false;
+      }
+      return true;
+    }
+
+    // Collision-safe third-person camera raycast (NEVER clips through walls, marble counters, or pots!)
+    function computeSafeCameraPos(pivotX, pivotY, pivotZ, desiredX, desiredY, desiredZ) {
+      const dx = desiredX - pivotX, dy = desiredY - pivotY, dz = desiredZ - pivotZ;
+      const dist = Math.hypot(dx, dy, dz) || 0.001;
+      const ndx = dx / dist, ndy = dy / dist, ndz = dz / dist;
+      let bestT = dist;
+
+      // Check room walls & floor/ceiling
+      if (ndx < -1e-5) bestT = Math.min(bestT, (ROOM.minX + 0.18 - pivotX) / ndx);
+      if (ndx >  1e-5) bestT = Math.min(bestT, (ROOM.maxX - 0.18 - pivotX) / ndx);
+      if (ndz < -1e-5) bestT = Math.min(bestT, (ROOM.minZ + 0.18 - pivotZ) / ndz);
+      if (ndz >  1e-5) bestT = Math.min(bestT, (ROOM.maxZ - 0.18 - pivotZ) / ndz);
+      if (ndy < -1e-5) bestT = Math.min(bestT, (0.12 - pivotY) / ndy);
+      if (ndy >  1e-5) bestT = Math.min(bestT, (ROOM.ceilY - 0.18 - pivotY) / ndy);
+
+      for (const b of WORLD_BOXES) {
+        if (!b.occludes) continue;
+        const hit = rayBoxT(pivotX, pivotY, pivotZ, ndx, ndy, ndz, bestT, b);
+        if (hit >= 0 && hit < bestT) bestT = Math.max(0.28, hit - 0.12);
+      }
+      bestT = Math.max(0.28, bestT);
+      return [pivotX + ndx * bestT, Math.max(0.12, pivotY + ndy * bestT), pivotZ + ndz * bestT];
+    }
+
+    function resolvePlayerCollisions(prevX, prevZ) {
+      const r = 0.17; // Full body clearance so snout/paws never penetrate furniture
+      const wallMargin = 0.28; // Strict wall clearance so rat & tail never clip walls
+      const pTop = player.y + (player.crouching ? 0.10 : 0.19);
+      player.climbing = false;
+
+      for (let iter = 0; iter < 3; iter++) {
+        for (const b of WORLD_BOXES) {
+          if (player.y < b.maxY - 0.06 && pTop > b.minY + 0.02) {
+            if (player.x > b.minX - r && player.x < b.maxX + r && player.z > b.minZ - r && player.z < b.maxZ + r) {
+              // Smooth auto-step / climb onto low crates & cutting boards (<= 0.36m step!)
+              const stepHeight = b.maxY - player.y;
+              if (iter === 0 && stepHeight > 0.04 && stepHeight <= 0.38 && player.moving && !player.crouching) {
+                player.y = b.maxY;
+                player.vy = 0;
+                player.climbing = true;
+                continue;
+              }
+              const outX = prevX <= b.minX - r || prevX >= b.maxX + r;
+              const outZ = prevZ <= b.minZ - r || prevZ >= b.maxZ + r;
+              if (outX && !outZ) player.x = prevX <= b.minX - r ? b.minX - r : b.maxX + r;
+              else if (outZ && !outX) player.z = prevZ <= b.minZ - r ? b.minZ - r : b.maxZ + r;
+              else {
+                const dl = Math.abs(player.x - (b.minX - r)), dr = Math.abs((b.maxX + r) - player.x);
+                const db = Math.abs(player.z - (b.minZ - r)), df = Math.abs((b.maxZ + r) - player.z);
+                const m = Math.min(dl, dr, db, df);
+                if (m === dl) player.x = b.minX - r;
+                else if (m === dr) player.x = b.maxX + r;
+                else if (m === db) player.z = b.minZ - r;
+                else player.z = b.maxZ + r;
+              }
+            }
+          }
+        }
+        player.x = Math.max(ROOM.minX + wallMargin, Math.min(ROOM.maxX - wallMargin, player.x));
+        player.z = Math.max(ROOM.minZ + wallMargin, Math.min(ROOM.maxZ - wallMargin, player.z));
+      }
+    }
+
+    // Strict 3-pass wall & furniture collision solver for all Human Chefs (ZERO wall/counter clipping!)
+    function resolveChefCollisions(ch, prevX, prevZ) {
+      const r = 0.44;
+      const wallMargin = 0.58;
+      for (let iter = 0; iter < 3; iter++) {
+        for (const b of WORLD_BOXES) {
+          if (b.maxY < 0.25 || b.minY > 1.85) continue;
+          if (ch.x > b.minX - r && ch.x < b.maxX + r && ch.z > b.minZ - r && ch.z < b.maxZ + r) {
+            const outX = prevX <= b.minX - r || prevX >= b.maxX + r;
+            const outZ = prevZ <= b.minZ - r || prevZ >= b.maxZ + r;
+            if (outX && !outZ) ch.x = prevX <= b.minX - r ? b.minX - r : b.maxX + r;
+            else if (outZ && !outX) ch.z = prevZ <= b.minZ - r ? b.minZ - r : b.maxZ + r;
+            else {
+              const dl = Math.abs(ch.x - (b.minX - r)), dr = Math.abs((b.maxX + r) - ch.x);
+              const db = Math.abs(ch.z - (b.minZ - r)), df = Math.abs((b.maxZ + r) - ch.z);
+              const m = Math.min(dl, dr, db, df);
+              if (m === dl) ch.x = b.minX - r;
+              else if (m === dr) ch.x = b.maxX + r;
+              else if (m === db) ch.z = b.minZ - r;
+              else ch.z = b.maxZ + r;
+            }
+          }
+        }
+        ch.x = Math.max(ROOM.minX + wallMargin, Math.min(ROOM.maxX - wallMargin, ch.x));
+        ch.z = Math.max(ROOM.minZ + wallMargin, Math.min(ROOM.maxZ - wallMargin, ch.z));
+      }
+    }
+
+    function getSupportHeight(x, z, curY) {
+      let best = 0;
+      const r = player.radius * 0.7;
+      for (const b of WORLD_BOXES) {
+        if (x >= b.minX - r && x <= b.maxX + r && z >= b.minZ - r && z <= b.maxZ + r) {
+          if (curY >= b.maxY - 0.14 && b.maxY > best) best = b.maxY;
+        }
+      }
+      return best;
+    }
+
+    function updateGame(dt) {
+      if (calloutTimer > 0) {
+        calloutTimer -= dt;
+        if (calloutTimer <= 0) calloutBox.classList.add('hidden');
+      }
+      if (gameState !== 'playing') return;
+
+      elapsedSec += dt;
+
+      const holdCtrl = Boolean(keys['ControlLeft'] || keys['ControlRight']);
+      const isCrouch = holdCtrl || player.crouching;
+
+      let fwd = 0, str = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) fwd += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) fwd -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) str += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) str -= 1;
+      if (keys['KeyQ']) player.camYaw -= 1.8 * dt;
+
+      player.moving = fwd !== 0 || str !== 0;
+      player.running = Boolean((keys['ShiftLeft'] || keys['ShiftRight']) && player.moving && !isCrouch);
+      const speed = isCrouch ? 1.15 : player.running ? 3.25 : 2.05;
+
+      const fx = Math.sin(player.camYaw), fz = -Math.cos(player.camYaw);
+      const rx = Math.cos(player.camYaw), rz = Math.sin(player.camYaw);
+      let mx = fx * fwd + rx * str;
+      let mz = fz * fwd + rz * str;
+      const mlen = Math.hypot(mx, mz);
+      const prevX = player.x, prevZ = player.z;
+      if (mlen > 0.01) {
+        mx /= mlen; mz /= mlen;
+        player.x += mx * speed * dt;
+        player.z += mz * speed * dt;
+        // Smoothly rotate the 3D rat body toward its movement direction
+        const targetYaw = Math.atan2(mx, -mz);
+        let dyaw = targetYaw - player.bodyYaw;
+        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        player.bodyYaw += dyaw * Math.min(1, dt * 14);
+        player.animPhase += dt * (player.running ? 19 : isCrouch ? 8 : 13);
+
+        stepTimer -= dt;
+        if (player.grounded && stepTimer <= 0) {
+          stepTimer = player.running ? 0.22 : isCrouch ? 0.55 : 0.34;
+          if (!isCrouch) sfx.step(player.running);
+        }
+      }
+
+      resolvePlayerCollisions(prevX, prevZ);
+
+      // Gravity & Vertical Landing
+      player.vy -= 9.5 * dt;
+      const prevY = player.y;
+      player.y += player.vy * dt;
+      const floorY = getSupportHeight(player.x, player.z, prevY);
+      if (player.y <= floorY) {
+        player.y = floorY;
+        player.vy = 0;
+        player.grounded = true;
+        player.jumpsLeft = 2;
+      } else {
+        player.grounded = false;
+      }
+
+      if (!player.reachedFloor && player.y < 0.15) {
+        player.reachedFloor = true;
+        showCallout('✅ You reached the kitchen floor! Follow the golden coins to the green EXIT!', 3.6);
+      }
+
+      // Collect Golden Guide Coins along the escape path!
+      for (const c of COINS) {
+        if (c.collected) continue;
+        if (Math.hypot(player.x - c.x, (player.y + 0.10) - c.y, player.z - c.z) < 0.42) {
+          c.collected = true;
+          player.coinsCollected++;
+          coinText.textContent = `🪙 ${player.coinsCollected}/${COINS.length}`;
+          sfx.coin();
+        }
+      }
+
+      const targetNoise = !player.moving ? 0.02 : isCrouch ? 0.08 : player.running ? 0.92 : 0.42;
+      player.noise += (targetNoise - player.noise) * Math.min(1, dt * 8);
+
+      // Interactables proximity check
+      player.nearInteract = null;
+      for (const it of INTERACTABLES) {
+        if (it.cooldown > 0) it.cooldown -= dt;
+        if (Math.hypot(player.x - it.x, player.y - it.y, player.z - it.z) < 1.35 && it.cooldown <= 0) {
+          player.nearInteract = it;
+          break;
+        }
+      }
+      if (player.nearInteract) {
+        interactPrompt.textContent = player.nearInteract.label;
+        interactPrompt.classList.remove('hidden');
+      } else {
+        interactPrompt.classList.add('hidden');
+      }
+
+      // Smooth collision-safe third-person camera follow
+      const pivX = player.x, pivY = player.y + (isCrouch ? 0.12 : 0.18), pivZ = player.z;
+      const horiz = Math.cos(player.camPitch) * player.camDist;
+      const desX = pivX - Math.sin(player.camYaw) * horiz;
+      const desY = pivY + Math.sin(player.camPitch) * player.camDist + 0.12;
+      const desZ = pivZ + Math.cos(player.camYaw) * horiz;
+      const [safeX, safeY, safeZ] = computeSafeCameraPos(pivX, pivY, pivZ, desX, desY, desZ);
+      const camLerp = Math.min(1, dt * 14);
+      player.smoothCamX += (safeX - player.smoothCamX) * camLerp;
+      player.smoothCamY += (safeY - player.smoothCamY) * camLerp;
+      player.smoothCamZ += (safeZ - player.smoothCamZ) * camLerp;
+
+      // ---------------- Update Independent Chef NPC AI ----------------
+      let maxSusp = 0;
+      let anySeesPlayer = false;
+
+      for (const ch of CHEFS) {
+        ch.animPhase += dt * (ch.state === 'chase' ? 11 : ch.state === 'move' ? 6.5 : 4.2);
+
+        const eyeX = ch.x, eyeY = 1.62, eyeZ = ch.z;
+        const pEyeX = player.x, pEyeY = player.y + (isCrouch ? 0.08 : 0.14), pEyeZ = player.z;
+        const toPX = pEyeX - eyeX, toPZ = pEyeZ - eyeZ;
+        const dist = Math.hypot(toPX, toPZ);
+        const angleToPlayer = Math.atan2(toPX, -toPZ);
+        const lookYaw = ch.yaw + ch.headYaw;
+        let angleDiff = angleToPlayer - lookYaw;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+        const inFOV = Math.abs(angleDiff) < 1.18 && dist < 9.5;
+        const clearLOS = inFOV && hasLineOfSight(eyeX, eyeY, eyeZ, pEyeX, pEyeY, pEyeZ);
+        const hearRange = player.noise > 0.7 ? 6.5 : player.noise > 0.3 ? 2.6 : 0.7;
+        const hearsPlayer = dist < hearRange && player.noise > 0.25;
+
+        if (clearLOS) {
+          anySeesPlayer = true;
+          const distFactor = Math.max(0.45, 1.35 - dist / 9.5);
+          const stanceFactor = isCrouch ? 0.55 : 1.15;
+          ch.suspicion = Math.min(100, ch.suspicion + dt * 58 * distFactor * stanceFactor);
+          if (ch.suspicion >= 100) {
+            if (ch.state !== 'chase') {
+              timesSpotted++;
+              sfx.alert();
+              showCallout(`🚨 ${ch.name}: "A RAT!! CATCH IT!!"`, 3.0);
+            }
+            ch.state = 'chase';
+            ch.investigatePos = { x: player.x, z: player.z };
+          } else if (ch.suspicion > 35 && ch.state !== 'chase') {
+            ch.state = 'inspect';
+            ch.investigatePos = { x: player.x, z: player.z };
+            ch.timer = 4.0;
+          }
+        } else if (hearsPlayer) {
+          ch.suspicion = Math.min(85, ch.suspicion + dt * 28);
+          if (ch.suspicion > 30 && ch.state !== 'chase') {
+            ch.state = 'inspect';
+            ch.investigatePos = { x: player.x, z: player.z };
+            ch.timer = 3.8;
+          }
+        } else {
+          ch.suspicion = Math.max(0, ch.suspicion - dt * (ch.state === 'chase' ? 14 : 20));
+          if (ch.state === 'chase' && ch.suspicion < 25) {
+            ch.state = 'move';
+            showCallout(`😌 ${ch.name} lost sight of you!`, 2.0);
+          }
+        }
+
+        maxSusp = Math.max(maxSusp, ch.suspicion);
+        maxSuspicionReached = Math.max(maxSuspicionReached, ch.suspicion);
+
+        let targetX = null, targetZ = null, moveSpd = ch.speed;
+        if (ch.state === 'chase') {
+          targetX = player.x; targetZ = player.z; moveSpd = ch.chaseSpeed;
+          if (Math.hypot(player.x - ch.x, player.z - ch.z) < 0.72 && player.y < 1.15) {
+            triggerEnd(false, `${ch.name} caught you in the kitchen! Use crouching (Ctrl), under-table cover, and pan distractions [E].`);
+            return;
+          }
+        } else if (ch.state === 'inspect' && ch.investigatePos) {
+          targetX = ch.investigatePos.x; targetZ = ch.investigatePos.z; moveSpd = ch.speed * 1.15;
+          ch.timer -= dt;
+          if (Math.hypot(targetX - ch.x, targetZ - ch.z) < 1.0 || ch.timer <= 0) {
+            ch.headYaw = Math.sin(elapsedSec * 4.5) * 0.75;
+            if (ch.timer <= 0) { ch.state = 'move'; ch.investigatePos = null; }
+            else targetX = null;
+          }
+        } else if (ch.state === 'work') {
+          const st = ch.stations[ch.stIdx];
+          let dyaw = st.faceYaw - ch.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          ch.yaw += dyaw * Math.min(1, dt * 4);
+          ch.headYaw = Math.sin(elapsedSec * 1.1 + ch.animPhase * 0.15) * 0.52;
+          ch.timer -= dt;
+          if (ch.timer <= 0) { ch.stIdx = (ch.stIdx + 1) % ch.stations.length; ch.state = 'move'; }
+        } else {
+          const st = ch.stations[ch.stIdx];
+          targetX = st.x; targetZ = st.z;
+          if (Math.hypot(targetX - ch.x, targetZ - ch.z) < 0.45) {
+            ch.state = 'work'; ch.task = st.task; ch.timer = st.dur;
+            if (Math.hypot(player.x - ch.x, player.z - ch.z) < 7.5 && Math.random() < 0.45) {
+              showCallout(`👨‍🍳 ${ch.name}: "${st.line}"`, 2.6);
+            }
+            targetX = null;
+          }
+        }
+
+        if (targetX !== null) {
+          const dx = targetX - ch.x, dz = targetZ - ch.z;
+          const dl = Math.hypot(dx, dz);
+          if (dl > 0.08) {
+            const oldCX = ch.x, oldCZ = ch.z;
+            ch.x += (dx / dl) * moveSpd * dt;
+            ch.z += (dz / dl) * moveSpd * dt;
+            resolveChefCollisions(ch, oldCX, oldCZ);
+            // If stuck against furniture while patrolling, nudge around cleanly with collision check
+            if (Math.hypot(ch.x - oldCX, ch.z - oldCZ) < moveSpd * dt * 0.25) {
+              ch.x = oldCX + (-dz / dl) * moveSpd * 0.7 * dt;
+              ch.z = oldCZ + (dx / dl) * moveSpd * 0.7 * dt;
+              resolveChefCollisions(ch, oldCX, oldCZ);
+            }
+            const desiredYaw = Math.atan2(dx, -dz);
+            let dyaw = desiredYaw - ch.yaw;
+            while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+            while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+            ch.yaw += dyaw * Math.min(1, dt * 6);
+            ch.headYaw *= Math.max(0, 1 - dt * 5);
+          }
+        }
+      }
+
+      // Update HUD
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
+      timerText.textContent = `${mins}:${secs}`;
+
+      if (!player.reachedFloor) {
+        objectiveText.textContent = '1. Sneak east along the marble countertop & climb down the wooden crates to the floor.';
+      } else if (player.z < 5.5) {
+        objectiveText.textContent = '2. Cross the kitchen floor (sneak under the marble island or hide behind crates!).';
+      } else {
+        objectiveText.textContent = '3. Slip past Chef Bruno and press [E] at the green Exterior EXIT door!';
+      }
+
+      const suspInt = Math.round(maxSusp);
+      suspicionPct.textContent = `${suspInt}%`;
+      suspicionBar.style.width = `${suspInt}%`;
+      suspicionBar.className = `h-full transition-all duration-75 ${suspInt >= 75 ? 'bg-rose-500' : suspInt >= 30 ? 'bg-amber-400' : 'bg-emerald-400'}`;
+
+      const noisePct = Math.round(player.noise * 100);
+      noiseBar.style.width = `${noisePct}%`;
+      noiseLabel.textContent = noisePct > 65 ? 'LOUD!' : noisePct > 25 ? 'Audible' : 'Silent';
+
+      stanceText.textContent = player.climbing ? 'CLIMBING' : !player.grounded ? 'JUMPING' : isCrouch ? 'CROUCHING (SILENT)' : player.running ? 'SPRINTING' : 'STANDING';
+      if (suspInt >= 75) {
+        stealthBadge.textContent = '🚨 SPOTTED!';
+        stealthBadge.className = 'px-2 py-0.5 rounded-md bg-rose-500/25 text-rose-300 border border-rose-400/40 pulse-soft';
+        vignette.className = 'pointer-events-none absolute inset-0 transition-all duration-200 vignette-danger';
+      } else if (anySeesPlayer || suspInt >= 25) {
+        stealthBadge.textContent = '⚠️ EXPOSED';
+        stealthBadge.className = 'px-2 py-0.5 rounded-md bg-amber-500/25 text-amber-300 border border-amber-400/40';
+        vignette.className = `pointer-events-none absolute inset-0 transition-all duration-200 ${isCrouch ? 'vignette-crouch' : ''}`;
+      } else {
+        stealthBadge.textContent = '👁️ HIDDEN';
+        stealthBadge.className = 'px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+        vignette.className = `pointer-events-none absolute inset-0 transition-all duration-200 ${isCrouch ? 'vignette-crouch' : ''}`;
+      }
+    }
+
+    // =========================================================================
+    // 8. DETAILED ARTICULATED 3D RAT & UPGRADED HUMAN CHEF MODELS
+    // =========================================================================
+    function drawRatModel() {
+      const holdCtrl = Boolean(keys['ControlLeft'] || keys['ControlRight']);
+      const isCrouch = holdCtrl || player.crouching;
+      const rx = player.x, ry = player.y, rz = player.z;
+      const yaw = player.bodyYaw;
+      const rotY = -yaw;
+      const fx = Math.sin(yaw), fz = -Math.cos(yaw);
+      const lx = Math.cos(yaw), lz = Math.sin(yaw);
+
+      const speedBounce = player.moving && player.grounded ? Math.abs(Math.sin(player.animPhase)) * (player.running ? 0.020 : 0.010) : 0;
+      const jumpPitch = !player.grounded ? Math.max(-0.42, Math.min(0.42, player.vy * 0.12)) : player.climbing ? 0.42 : 0;
+      const crouchSquash = isCrouch ? 0.72 : 1.0;
+      const baseH = ry + (isCrouch ? 0.052 : 0.072) + speedBounce;
+
+      // Soft Contact AO Shadow directly below rat
+      const shY = getSupportHeight(rx, rz, ry + 0.05) + 0.004;
+      const shScale = Math.max(0.10, 0.21 - (ry - shY) * 0.12);
+      drawMesh(MESH_CYL, mat4TRS(rx, shY, rz, 0, rotY, 0, shScale * 1.15, 0.003, shScale * 1.55), TEX.white, [0.04, 0.03, 0.03], [1,1], 1, 0, 0, 0, 0.13);
+      drawMesh(MESH_CYL, mat4TRS(rx, shY + 0.001, rz, 0, rotY, 0, shScale * 0.70, 0.003, shScale * 1.02), TEX.white, [0.02, 0.02, 0.02], [1,1], 1, 0, 0, 0, 0.20);
+
+      const skinDef = RAT_SKINS.find((s) => s.id === saveData.equippedSkin) || RAT_SKINS[0];
+      const furCol = skinDef.fur;
+      const bellyCol = skinDef.belly;
+      const isRoyal = skinDef.id === 'royal';
+
+      // Realistic Teardrop Organic Rat Body (lathed arched torso: wide haunches tapering to slender shoulders & neck!)
+      drawMesh(MESH_RAT_BODY, mat4TRS(rx - fx * 0.02, baseH, rz - fz * 0.02, -Math.PI / 2 + jumpPitch, rotY, 0, 0.138, 0.265, 0.118 * crouchSquash), TEX.fur, furCol, [2,2], isRoyal ? 0.35 : 0.86, isRoyal ? 0.65 : 0, isRoyal ? 0.6 : 0.05);
+      // Soft underbelly
+      drawMesh(MESH_SPHERE, mat4TRS(rx - fx * 0.02, baseH - 0.026 * crouchSquash, rz - fz * 0.02, jumpPitch, rotY, 0, 0.098, 0.062 * crouchSquash, 0.19), TEX.fur, bellyCol, [1,1], 0.9, 0, 0.03);
+      // Rounded Hind Thighs (Haunches)
+      [-1, 1].forEach((side) => {
+        drawMesh(MESH_SPHERE, mat4TRS(rx - fx * 0.075 + lx * 0.048 * side, baseH - 0.012 * crouchSquash, rz - fz * 0.075 + lz * 0.048 * side, 0, rotY, 0, 0.064, 0.072 * crouchSquash, 0.088), TEX.fur, furCol, [1,1], isRoyal ? 0.35 : 0.88, isRoyal ? 0.6 : 0, 0.05);
+      });
+
+      // Animated Quadrupedal Legs & Slender Pink Paws (Walk / Gallop / Crouch / Jump)
+      const stride = player.moving ? Math.sin(player.animPhase) * (player.running ? 0.062 : 0.038) : 0;
+      const liftF = !player.grounded ? 0.028 : player.moving ? Math.max(0, Math.cos(player.animPhase)) * 0.020 : 0;
+      const liftB = !player.grounded ? 0.024 : player.moving ? Math.max(0, -Math.cos(player.animPhase)) * 0.020 : 0;
+      const pawCol = [0.94, 0.68, 0.66];
+      drawMesh(MESH_SPHERE, mat4TRS(rx + fx * (0.068 + stride) + lx * 0.044, ry + 0.016 + liftF, rz + fz * (0.068 + stride) + lz * 0.044, 0, rotY, 0, 0.026, 0.018, 0.048), TEX.white, pawCol, [1,1], 0.62, 0, 0.14);
+      drawMesh(MESH_SPHERE, mat4TRS(rx + fx * (0.068 - stride) - lx * 0.044, ry + 0.016 + liftB, rz + fz * (0.068 - stride) - lz * 0.044, 0, rotY, 0, 0.026, 0.018, 0.048), TEX.white, pawCol, [1,1], 0.62, 0, 0.14);
+      drawMesh(MESH_SPHERE, mat4TRS(rx - fx * (0.082 + stride) + lx * 0.052, ry + 0.018 + liftB, rz - fz * (0.082 + stride) + lz * 0.052, 0, rotY, 0, 0.032, 0.022, 0.066), TEX.white, pawCol, [1,1], 0.62, 0, 0.14);
+      drawMesh(MESH_SPHERE, mat4TRS(rx - fx * (0.082 - stride) - lx * 0.052, ry + 0.018 + liftF, rz - fz * (0.082 - stride) - lz * 0.052, 0, rotY, 0, 0.032, 0.022, 0.066), TEX.white, pawCol, [1,1], 0.62, 0, 0.14);
+
+      // Sleek Sculpted Rodent Head, Pointed Muzzle, Whiskers, Glossy Eyes & Delicate Ears
+      const headBob = Math.sin(elapsedSec * 3.5) * 0.004;
+      const hx = rx + fx * 0.122, hy = baseH + 0.018 * crouchSquash + headBob, hz = rz + fz * 0.122;
+      drawMesh(MESH_SPHERE, mat4TRS(hx, hy, hz, jumpPitch * 0.5, rotY, 0, 0.082, 0.072, 0.108), TEX.fur, furCol, [2,2], isRoyal ? 0.35 : 0.84, isRoyal ? 0.6 : 0, 0.06);
+      drawMesh(MESH_CONE, mat4TRS(hx + fx * 0.066, hy - 0.008, hz + fz * 0.066, -Math.PI / 2 + jumpPitch * 0.35, rotY, 0, 0.058, 0.092, 0.052), TEX.fur, furCol, [1,1], 0.82, 0, 0.06);
+      const noseWiggle = Math.sin(elapsedSec * 14) * 0.0025;
+      drawMesh(MESH_SPHERE, mat4TRS(hx + fx * 0.112, hy - 0.009 + noseWiggle, hz + fz * 0.112, 0, rotY, 0, 0.019, 0.017, 0.019), TEX.white, [0.96, 0.56, 0.58], [1,1], 0.20, 0, 0.52);
+      [-1, 1].forEach((side) => {
+        [-0.22, 0.0, 0.22].forEach((ang, wi) => {
+          const wx = hx + fx * 0.088 + lx * 0.044 * side;
+          const wy = hy - 0.008 + (wi - 1) * 0.006;
+          const wz = hz + fz * 0.088 + lz * 0.044 * side;
+          drawMesh(MESH_CYL, mat4TRS(wx, wy, wz, 0, rotY + ang * side, Math.PI / 2, 0.0024, 0.072, 0.0024), TEX.white, [0.92, 0.90, 0.88], [1,1], 0.6, 0, 0.1);
+        });
+      });
+      [-1, 1].forEach((side) => {
+        drawMesh(MESH_SPHERE, mat4TRS(hx + fx * 0.044 + lx * 0.032 * side, hy + 0.014, hz + fz * 0.044 + lz * 0.032 * side, 0, rotY, 0, 0.018, 0.018, 0.018), TEX.white, [0.04, 0.03, 0.04], [1,1], 0.04, 0, 0.95);
+      });
+      [-1, 1].forEach((side) => {
+        const ex = hx - fx * 0.022 + lx * 0.044 * side;
+        const ey = hy + 0.042;
+        const ez = hz - fz * 0.022 + lz * 0.044 * side;
+        drawMesh(MESH_SPHERE, mat4TRS(ex, ey, ez, 0.22, rotY + side * 0.34, 0, 0.044, 0.048, 0.013), TEX.fur, furCol, [1,1], 0.86, 0, 0.05);
+        drawMesh(MESH_SPHERE, mat4TRS(ex + fx * 0.006, ey, ez + fz * 0.006, 0.22, rotY + side * 0.34, 0, 0.034, 0.036, 0.009), TEX.white, [0.94, 0.66, 0.68], [1,1], 0.60, 0, 0.14);
+      });
+
+      // Equipped Skin Accessories (Chef Toque / Ninja Bandana / Golden Crown!)
+      if (skinDef.hat === 'toque') {
+        drawMesh(MESH_TOQUE, mat4TRS(hx, hy + 0.072, hz, jumpPitch * 0.3, rotY, 0, 0.095, 0.095, 0.095), TEX.white, [1.0, 0.99, 0.97], [1,1], 0.72, 0, 0.10);
+      } else if (skinDef.hat === 'bandana') {
+        drawMesh(MESH_TORUS, mat4TRS(hx, hy + 0.018, hz, 0, rotY, 0, 0.095, 0.055, 0.115), TEX.white, [0.88, 0.14, 0.16], [1,1], 0.75, 0, 0.08);
+      } else if (skinDef.hat === 'crown') {
+        drawMesh(MESH_TORUS, mat4TRS(hx, hy + 0.048, hz, 0, rotY, 0, 0.072, 0.065, 0.072), TEX.steel, [1.0, 0.84, 0.18], [1,1], 0.12, 0.95, 0.95, 0.25);
+      }
+
+      // ONE SINGLE CONTINUOUS CURVED 3D TUBE TAIL (Zero dots/beads — 100% real rat tail!)
+      const tailSway = Math.sin(elapsedSec * (player.moving ? 10.5 : 2.8)) * (player.moving ? 0.22 : 0.08);
+      drawMesh(MESH_RAT_TAIL, mat4TRS(rx - fx * 0.125, ry + 0.034 * crouchSquash, rz - fz * 0.125, 0, rotY + tailSway, 0, 1.0, 1.0, 1.0), TEX.white, [0.90, 0.64, 0.63], [1,1], 0.48, 0, 0.22);
+    }
+
+    function drawChefModel(ch) {
+      const walkBob = (ch.state === 'move' || ch.state === 'chase') ? Math.abs(Math.sin(ch.animPhase)) * 0.04 : 0;
+      const legSwing = (ch.state === 'move' || ch.state === 'chase') ? Math.sin(ch.animPhase) * 0.36 : 0;
+      const workArm = ch.state === 'work' ? Math.sin(ch.animPhase * 2.5) * 0.34 : legSwing * 0.7;
+
+      const fx = Math.sin(ch.yaw), fz = -Math.cos(ch.yaw);
+      const rx = Math.cos(ch.yaw), rz = Math.sin(ch.yaw);
+      const rotY = -ch.yaw;
+      const skin = [0.91, 0.73, 0.60];
+      const skinShade = [0.84, 0.64, 0.52];
+
+      // Soft Contact AO Shadow
+      drawMesh(MESH_CYL, mat4TRS(ch.x, 0.008, ch.z, 0, 0, 0, 0.74, 0.006, 0.74), TEX.white, [0.02, 0.02, 0.03], [1,1], 1, 0, 0, 0, 0.30);
+
+      // Natural Proportioned Legs + Dark Leather Shoes
+      drawMesh(MESH_CYL, mat4TRS(ch.x - rx * 0.12, 0.44, ch.z - rz * 0.12, legSwing, rotY, 0, 0.16, 0.86, 0.16), TEX.white, [0.14, 0.15, 0.19], [1,1], 0.85, 0, 0.05);
+      drawMesh(MESH_CYL, mat4TRS(ch.x + rx * 0.12, 0.44, ch.z + rz * 0.12, -legSwing, rotY, 0, 0.16, 0.86, 0.16), TEX.white, [0.14, 0.15, 0.19], [1,1], 0.85, 0, 0.05);
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x - rx * 0.12 + fx * 0.055, 0.055, ch.z - rz * 0.12 + fz * 0.055, 0, rotY, 0, 0.15, 0.10, 0.27), TEX.white, [0.08, 0.07, 0.07], [1,1], 0.32, 0.1, 0.32);
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x + rx * 0.12 + fx * 0.055, 0.055, ch.z + rz * 0.12 + fz * 0.055, 0, rotY, 0, 0.15, 0.10, 0.27), TEX.white, [0.08, 0.07, 0.07], [1,1], 0.32, 0.1, 0.32);
+
+      // Natural Human Torso (Chef Coat) + Flush Apron + Collar + Neck
+      drawMesh(MESH_CYL, mat4TRS(ch.x, 1.15 + walkBob, ch.z, 0, rotY, 0, 0.46, 0.66, 0.30), TEX.white, ch.coatCol, [1,1], 0.82, 0, 0.06);
+      drawMesh(MESH_SLAB, mat4TRS(ch.x + fx * 0.14, 0.88 + walkBob, ch.z + fz * 0.14, 0, rotY, 0, 0.40, 0.62, 0.035), TEX.white, ch.apronCol, [1,1], 0.85, 0, 0.05);
+      // Collar & Anatomical Human Neck
+      drawMesh(MESH_CYL, mat4TRS(ch.x, 1.48 + walkBob, ch.z, 0, rotY, 0, 0.16, 0.08, 0.16), TEX.white, ch.coatCol, [1,1], 0.8, 0, 0.06);
+      drawMesh(MESH_CYL, mat4TRS(ch.x, 1.54 + walkBob, ch.z, 0, rotY, 0, 0.115, 0.12, 0.115), TEX.white, skinShade, [1,1], 0.68, 0, 0.10);
+
+      // REALISTIC ARTICULATED HUMAN ARMS (Shoulder -> Upper Arm Sleeve -> Elbow -> Skin Forearm -> Sculpted Hand & Thumb!)
+      [-1, 1].forEach((side) => {
+        const armSwing = side === -1 ? workArm : -workArm * 0.6;
+        const shX = ch.x + rx * 0.23 * side;
+        const shY = 1.40 + walkBob;
+        const shZ = ch.z + rz * 0.23 * side;
+        // Shoulder joint (attached directly to torso)
+        drawMesh(MESH_SPHERE, mat4TRS(shX, shY, shZ, 0, rotY, 0, 0.16, 0.16, 0.16), TEX.white, ch.coatCol, [1,1], 0.82, 0, 0.06);
+
+        // Upper Arm (White Chef Sleeve) angling downward & slightly forward
+        const uAngle = (ch.state === 'work' ? 0.35 : 0.12) + armSwing * 0.55;
+        const elX = shX + fx * Math.sin(uAngle) * 0.26 + rx * 0.02 * side;
+        const elY = shY - Math.cos(uAngle) * 0.26;
+        const elZ = shZ + fz * Math.sin(uAngle) * 0.26 + rz * 0.02 * side;
+        drawMesh(MESH_CYL, mat4TRS((shX + elX) * 0.5, (shY + elY) * 0.5, (shZ + elZ) * 0.5, -uAngle, rotY, 0, 0.115, 0.27, 0.115), TEX.white, ch.coatCol, [1,1], 0.82, 0, 0.06);
+        // Elbow joint
+        drawMesh(MESH_SPHERE, mat4TRS(elX, elY, elZ, 0, rotY, 0, 0.10, 0.10, 0.10), TEX.white, skin, [1,1], 0.65, 0, 0.10);
+
+        // Forearm (Natural warm human skin — rolled-up chef sleeves!) reaching naturally forward
+        const fAngle = ch.state === 'work' ? (1.18 + Math.sin(ch.animPhase * 2.5) * 0.28 * (side === -1 ? 1 : -0.4)) : (0.28 + armSwing * 0.7);
+        const wrX = elX + fx * Math.sin(fAngle) * 0.24 - rx * 0.04 * side;
+        const wrY = elY - Math.cos(fAngle) * 0.24;
+        const wrZ = elZ + fz * Math.sin(fAngle) * 0.24 - rz * 0.04 * side;
+        drawMesh(MESH_CYL, mat4TRS((elX + wrX) * 0.5, (elY + wrY) * 0.5, (elZ + wrZ) * 0.5, -fAngle, rotY, 0, 0.088, 0.25, 0.088), TEX.white, skin, [1,1], 0.64, 0, 0.10);
+
+        // Sculpted Human Hand (Palm + Fingers + Thumb!)
+        drawMesh(MESH_SPHERE, mat4TRS(wrX + fx * 0.03, wrY - 0.01, wrZ + fz * 0.03, -fAngle * 0.5, rotY, 0, 0.082, 0.048, 0.105), TEX.white, skin, [1,1], 0.62, 0, 0.12);
+        drawMesh(MESH_SPHERE, mat4TRS(wrX + fx * 0.02 - rx * 0.035 * side, wrY + 0.005, wrZ + fz * 0.02 - rz * 0.035 * side, 0, rotY, 0, 0.032, 0.032, 0.055), TEX.white, skinShade, [1,1], 0.62, 0, 0.12);
+
+        // Chef's Knife / Wooden Spoon held directly inside right hand while working!
+        if (side === -1 && ch.state === 'work') {
+          drawMesh(MESH_CYL, mat4TRS(wrX + fx * 0.06, wrY, wrZ + fz * 0.06, Math.PI / 2, rotY, 0, 0.026, 0.12, 0.026), TEX.wood, [0.32, 0.20, 0.12], [1,1], 0.5, 0, 0.15);
+          drawMesh(MESH_SLAB, mat4TRS(wrX + fx * 0.22, wrY, wrZ + fz * 0.22, 0, rotY, 0, 0.014, 0.055, 0.24), TEX.steel, [0.94, 0.96, 1.0], [1,1], 0.12, 0.95, 0.85);
+        }
+      });
+
+      // REALISTIC SCULPTED HUMAN FACE & HEAD (Independently rotating with ch.headYaw!)
+      const headRotY = -(ch.yaw + ch.headYaw);
+      const hfx = Math.sin(ch.yaw + ch.headYaw), hfz = -Math.cos(ch.yaw + ch.headYaw);
+      const hrx = Math.cos(ch.yaw + ch.headYaw), hrz = Math.sin(ch.yaw + ch.headYaw);
+      const headY = 1.66 + walkBob;
+
+      // Cranium + Sculpted Jaw/Chin
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x, headY + 0.02, ch.z, 0, headRotY, 0, 0.22, 0.26, 0.24), TEX.white, skin, [1,1], 0.62, 0, 0.12);
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x + hfx * 0.025, headY - 0.075, ch.z + hfz * 0.025, 0, headRotY, 0, 0.16, 0.13, 0.18), TEX.white, skinShade, [1,1], 0.64, 0, 0.10);
+      // Human Ears on both sides of head
+      [-1, 1].forEach((side) => {
+        drawMesh(MESH_SPHERE, mat4TRS(ch.x + hrx * 0.11 * side, headY, ch.z + hrz * 0.11 * side, 0, headRotY, 0, 0.036, 0.068, 0.048), TEX.white, skinShade, [1,1], 0.65, 0, 0.10);
+      });
+      // Natural Dark Hair / Back of Head & Sideburns peeking under Chef Toque
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x - hfx * 0.03, headY + 0.055, ch.z - hfz * 0.03, 0, headRotY, 0, 0.23, 0.21, 0.23), TEX.white, [0.18, 0.13, 0.09], [1,1], 0.85, 0, 0.06);
+      // Sculpted Human Nose Bridge & Tip
+      drawMesh(MESH_CONE, mat4TRS(ch.x + hfx * 0.125, headY + 0.005, ch.z + hfz * 0.125, 0.35, headRotY, 0, 0.042, 0.062, 0.048), TEX.white, skinShade, [1,1], 0.62, 0, 0.12);
+      // Realistic Human Eyes (White Sclera + Dark Iris + Expressive Eyebrows!)
+      [-1, 1].forEach((side) => {
+        const ex = ch.x + hfx * 0.102 + hrx * 0.044 * side;
+        const ey = headY + 0.032;
+        const ez = ch.z + hfz * 0.102 + hrz * 0.044 * side;
+        drawMesh(MESH_SPHERE, mat4TRS(ex, ey, ez, 0, headRotY, 0, 0.034, 0.022, 0.022), TEX.white, [0.98, 0.98, 0.97], [1,1], 0.15, 0, 0.6); // White sclera
+        drawMesh(MESH_SPHERE, mat4TRS(ex + hfx * 0.009, ey, ez + hfz * 0.009, 0, headRotY, 0, 0.017, 0.017, 0.014), TEX.white, [0.14, 0.10, 0.08], [1,1], 0.06, 0, 0.85); // Dark iris
+        // Eyebrow
+        drawMesh(MESH_SLAB, mat4TRS(ex + hfx * 0.008, ey + 0.026, ez + hfz * 0.008, 0, headRotY, side * (ch.state === 'chase' ? 0.28 : 0.06), 0.046, 0.011, 0.014), TEX.white, [0.16, 0.11, 0.08], [1,1], 0.85, 0, 0.05);
+      });
+      // Natural Lips & Parisian Mustache
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x + hfx * 0.112, headY - 0.058, ch.z + hfz * 0.112, 0, headRotY, 0, 0.052, 0.018, 0.026), TEX.white, [0.76, 0.44, 0.40], [1,1], 0.55, 0, 0.15);
+      drawMesh(MESH_SPHERE, mat4TRS(ch.x + hfx * 0.116, headY - 0.034, ch.z + hfz * 0.116, 0, headRotY, 0, 0.105, 0.028, 0.034), TEX.white, [0.18, 0.12, 0.08], [1,1], 0.85, 0, 0.05);
+
+      // Fluted Tall Parisian Chef Toque!
+      drawMesh(MESH_TOQUE, mat4TRS(ch.x, headY + 0.28, ch.z, 0, headRotY, 0, 0.38, 0.38, 0.38), TEX.white, [1.0, 0.99, 0.97], [1,1], 0.78, 0, 0.08);
+
+      // Alert indicator gem above chef when suspicious or chasing
+      if (ch.suspicion > 20) {
+        const alertCol = ch.suspicion >= 80 ? [1.0, 0.15, 0.15] : [1.0, 0.82, 0.15];
+        drawMesh(MESH_SPHERE, mat4TRS(ch.x, 2.34 + Math.sin(elapsedSec * 9) * 0.05, ch.z, 0, elapsedSec * 3, 0, 0.14, 0.22, 0.14), TEX.white, alertCol, [1,1], 0.15, 0, 0.5, 0.95);
+      }
+    }
+
+    // =========================================================================
+    // 9. WEBGL 3D RENDER LOOP (Opaque Pass -> Translucent Glass & Steam Pass)
+    // =========================================================================
+    function resizeGL() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(window.innerWidth * dpr);
+      const h = Math.floor(window.innerHeight * dpr);
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+    }
+    window.addEventListener('resize', resizeGL);
+    resizeGL();
+
+    function renderGL() {
+      resizeGL();
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.clearColor(0.06, 0.05, 0.05, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const aspect = canvas.width / Math.max(1, canvas.height);
+      const proj = mat4Perspective((66 * Math.PI) / 180, aspect, 0.05, 52.0);
+
+      let cx, cy, cz, tx, ty, tz;
+      if (gameState === 'menu') {
+        // Cinematic slow orbit around the rat on the glossy marble countertop!
+        const a = performance.now() * 0.00035;
+        cx = player.x + Math.sin(a) * 1.45;
+        cy = player.y + 0.62;
+        cz = player.z + Math.cos(a) * 1.45;
+        tx = player.x; ty = player.y + 0.14; tz = player.z;
+      } else {
+        cx = player.smoothCamX;
+        cy = player.smoothCamY;
+        cz = player.smoothCamZ;
+        tx = player.x + Math.sin(player.camYaw) * 0.35;
+        ty = player.y + (player.crouching ? 0.12 : 0.18);
+        tz = player.z - Math.cos(player.camYaw) * 0.35;
+      }
+
+      const view = mat4LookAt(cx, cy, cz, tx, ty, tz);
+      gl.uniformMatrix4fv(loc.uProj, false, proj);
+      gl.uniformMatrix4fv(loc.uView, false, view);
+      gl.uniform3f(loc.uCamPos, cx, cy, cz);
+
+      // 1. Kitchen Floor, Ceiling & Glazed Subway-Tile Walls
+      const rw = ROOM.maxX - ROOM.minX, rd = ROOM.maxZ - ROOM.minZ;
+      const midX = (ROOM.minX + ROOM.maxX) / 2, midZ = (ROOM.minZ + ROOM.maxZ) / 2;
+      drawMesh(MESH_SLAB, mat4TRS(midX, -0.05, midZ, 0, 0, 0, rw, 0.1, rd), TEX.floor, [1, 1, 1], [9, 9], 0.34, 0.04, 0.28);
+      drawMesh(MESH_SLAB, mat4TRS(midX, ROOM.ceilY + 0.05, midZ, 0, 0, 0, rw, 0.1, rd), TEX.white, [0.22, 0.20, 0.19], [1, 1], 0.9, 0, 0.04);
+      drawMesh(MESH_SLAB, mat4TRS(midX, ROOM.ceilY / 2, ROOM.minZ - 0.1, 0, 0, 0, rw, ROOM.ceilY, 0.2), TEX.wallTile, [1, 1, 1], [8, 2.2], 0.24, 0.02, 0.35);
+      drawMesh(MESH_SLAB, mat4TRS(midX, ROOM.ceilY / 2, ROOM.maxZ + 0.1, 0, 0, 0, rw, ROOM.ceilY, 0.2), TEX.wallTile, [0.94, 0.94, 0.96], [8, 2.2], 0.24, 0.02, 0.35);
+      drawMesh(MESH_SLAB, mat4TRS(ROOM.minX - 0.1, ROOM.ceilY / 2, midZ, 0, 0, 0, 0.2, ROOM.ceilY, rd), TEX.wallTile, [0.96, 0.95, 0.94], [8, 2.2], 0.24, 0.02, 0.35);
+      drawMesh(MESH_SLAB, mat4TRS(ROOM.maxX + 0.1, ROOM.ceilY / 2, midZ, 0, 0, 0, 0.2, ROOM.ceilY, rd), TEX.wallTile, [0.96, 0.95, 0.94], [8, 2.2], 0.24, 0.02, 0.35);
+
+      // 2. Opaque Kitchen Furniture & Detailed Props
+      for (const b of WORLD_BOXES) {
+        if (b.invisible) continue;
+        drawMesh(b.mesh || MESH_BOX, mat4TRS(b.x, b.y, b.z, 0, 0, 0, b.w, b.h, b.d), b.tex, b.col, b.uv, b.rough, b.metal, b.refl, b.em);
+      }
+      for (const d of DECOR_ITEMS) {
+        drawMesh(d.mesh, d.mat, d.tex, d.col, [1, 1], d.rough, d.metal, d.refl, d.em, 1.0);
+      }
+
+      // 3. Interactive Glowing Copper Pans & Spinning Golden Route Coins!
+      for (const it of INTERACTABLES) {
+        if (it.type === 'distract') {
+          const glow = it.cooldown <= 0 ? 0.28 + Math.sin(elapsedSec * 5) * 0.12 : 0.0;
+          drawMesh(MESH_BOWL, mat4TRS(it.x, it.y + 0.04, it.z, 0, 0, 0, 0.34, 0.18, 0.34), TEX.steel, [0.98, 0.78, 0.36], [1,1], 0.18, 0.88, 0.8, glow);
+        }
+      }
+      const coinT = performance.now() * 0.001;
+      for (const c of COINS) {
+        if (c.collected) continue;
+        const bob = Math.sin(coinT * 3.4 + c.phase) * 0.035;
+        const spin = coinT * 2.8 + c.phase;
+        // Polished Metallic Gold Coin (upright spinning disc + embossed gold rim)
+        drawMesh(MESH_CYL, mat4TRS(c.x, c.y + bob, c.z, Math.PI / 2, spin, 0, 0.18, 0.026, 0.18), TEX.steel, [1.0, 0.82, 0.22], [1,1], 0.12, 0.94, 0.90, 0.26);
+        drawMesh(MESH_TORUS, mat4TRS(c.x, c.y + bob, c.z, Math.PI / 2, spin, 0, 0.22, 0.12, 0.22), TEX.steel, [1.0, 0.90, 0.42], [1,1], 0.10, 0.96, 0.95, 0.32);
+      }
+
+      // 4. Third-Person Detailed Animated Rat & 4 Active Chefs
+      drawRatModel();
+      for (const ch of CHEFS) drawChefModel(ch);
+
+      // 5. Translucent Pass (Glass Bottles, Contact Shadows & Simmering Pot Steam)
+      gl.depthMask(false);
+      for (const g of GLASS_ITEMS) {
+        drawMesh(g.mesh, g.mat, g.tex, g.col, [1, 1], g.rough, g.metal, g.refl, g.em, g.alpha);
+      }
+      for (const sp of STEAM_PUFFS) {
+        const cycle = ((performance.now() * 0.001 * sp.speed + sp.phase) % 1.0);
+        const sy = 1.44 + cycle * 0.95;
+        const drift = Math.sin(cycle * 5.0 + sp.phase) * 0.12;
+        const rad = 0.14 + cycle * 0.22;
+        const a = Math.sin(cycle * Math.PI) * 0.24;
+        drawMesh(MESH_SPHERE, mat4TRS(sp.bx + drift, sy, sp.bz + drift * 0.5, 0, 0, 0, rad, rad, rad), TEX.white, [0.96, 0.95, 0.92], [1,1], 0.9, 0, 0, 0.1, a);
+      }
+      gl.depthMask(true);
+
+      renderRadar();
+    }
+
+    function renderRadar() {
+      const S = radarCanvas.width;
+      rctx.clearRect(0, 0, S, S);
+      rctx.fillStyle = '#0c0a09';
+      rctx.fillRect(0, 0, S, S);
+      const toX = (wx) => ((wx - ROOM.minX) / (ROOM.maxX - ROOM.minX)) * S;
+      const toY = (wz) => ((wz - ROOM.minZ) / (ROOM.maxZ - ROOM.minZ)) * S;
+
+      rctx.fillStyle = '#334155';
+      for (const b of WORLD_BOXES) {
+        if (b.maxY < 0.3 || b.minY > 1.2) continue;
+        rctx.fillRect(toX(b.minX), toY(b.minZ), Math.max(2, toX(b.maxX) - toX(b.minX)), Math.max(2, toY(b.maxZ) - toY(b.minZ)));
+      }
+      rctx.fillStyle = '#10b981';
+      rctx.fillRect(toX(-0.9), toY(11.2), 14, 5);
+
+      // Golden route coins on radar
+      rctx.fillStyle = '#facc15';
+      for (const c of COINS) {
+        if (c.collected) continue;
+        rctx.beginPath();
+        rctx.arc(toX(c.x), toY(c.z), 2.1, 0, Math.PI * 2);
+        rctx.fill();
+      }
+
+      for (const ch of CHEFS) {
+        const cx = toX(ch.x), cy = toY(ch.z);
+        const look = ch.yaw + ch.headYaw;
+        rctx.fillStyle = ch.state === 'chase' ? 'rgba(244,63,94,0.38)' : 'rgba(251,191,36,0.22)';
+        rctx.beginPath();
+        rctx.moveTo(cx, cy);
+        rctx.arc(cx, cy, 24, look - Math.PI / 2 - 0.9, look - Math.PI / 2 + 0.9);
+        rctx.closePath();
+        rctx.fill();
+        rctx.fillStyle = ch.state === 'chase' ? '#f43f5e' : '#fb923c';
+        rctx.beginPath(); rctx.arc(cx, cy, 4, 0, Math.PI * 2); rctx.fill();
+      }
+
+      const px = toX(player.x), py = toY(player.z);
+      rctx.fillStyle = '#38bdf8';
+      rctx.beginPath(); rctx.arc(px, py, 3.5, 0, Math.PI * 2); rctx.fill();
+      rctx.strokeStyle = '#7dd3fc'; rctx.lineWidth = 2;
+      rctx.beginPath(); rctx.moveTo(px, py);
+      rctx.lineTo(px + Math.sin(player.bodyYaw) * 8, py - Math.cos(player.bodyYaw) * 8);
+      rctx.stroke();
+    }
+
+    // ---------------- Main Loop ----------------
+    buildKitchenLevel();
+    initChefs();
+    let prevTs = performance.now();
+    function frame(ts) {
+      const dt = Math.min(0.05, (ts - prevTs) / 1000);
+      prevTs = ts;
+      updateGame(dt);
+      renderGL();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
