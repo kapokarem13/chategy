@@ -420,7 +420,7 @@ const TONE_PROMPTS = {
   bilingual: 'اتكلم باللهجة المصرية مع دمج المصطلحات الإنجليزية المهمة بشكل طبيعي.'
 };
 
-const ALLOWED_VOICES = ['Puck', 'Fenrir', 'Kore', 'Leda'];
+const ALLOWED_VOICES = ['Puck', 'Kore'];
 
 // Strip ALL emojis, pictographs, variation selectors, ZWJ, flags, URLs, and markdown — NEVER read emojis aloud!
 function stripAllEmojis(str) {
@@ -759,6 +759,8 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs
 
   const ttsModels = [
     cachedWorkingTtsModel,
+    'gemini-3.8-flash-lite-tts',
+    'gemini-3.8-flash-tts',
     'gemini-2.5-flash-preview-tts',
     'gemini-2.5-pro-preview-tts'
   ].filter((v, i, arr) => v && arr.indexOf(v) === i);
@@ -778,7 +780,7 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs
   let audioPart = null;
   for (let attempt = 0; attempt < 2 && !audioPart; attempt++) {
     if (attempt > 0) {
-      await new Promise((r) => setTimeout(r, 1100));
+      await new Promise((r) => setTimeout(r, 900));
     }
     for (const modelId of ttsModels) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
@@ -836,15 +838,12 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, al
     return ttsAudioCache.get(cacheKey);
   }
 
-  // 1. Primary (Owner & Paid users only): Ultra-fast ElevenLabs Flash v2.5 (~250ms)
-  let result = null;
-  if (allowElevenLabs) {
-    result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
-  }
+  // 1. Primary (Original Charismatic Egyptian Puck / Kore): Gemini 3.8 / 2.5 Studio TTS (FREE, zero ElevenLabs cost!)
+  let result = apiKey ? await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs) : null;
 
-  // 2. Free & Fallback: Gemini 2.5 Flash / Pro Studio TTS (zero ElevenLabs cost!)
-  if (!result && apiKey) {
-    result = await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs);
+  // 2. Fallback (Owner & Paid users only if Gemini TTS is briefly busy): ElevenLabs Flash v2.5
+  if (!result && allowElevenLabs) {
+    result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
   }
 
   if (result) {

@@ -83,10 +83,8 @@ const MODES = [
 ];
 
 const VOICES = [
-  { id: 'Puck', label: 'المصري المرح (الأساسي)' },
-  { id: 'Fenrir', label: 'شاب مصري هادي وفخم' },
-  { id: 'Kore', label: 'بنت مصرية رايقة' },
-  { id: 'Leda', label: 'صوت هادي للشرح والمذاكرة' }
+  { id: 'Puck', label: 'المصري الكاريزما (راجل - الأساسي)' },
+  { id: 'Kore', label: 'المصرية الرايقة (بنت)' }
 ];
 
 const QUICK_CHIPS = [
@@ -583,28 +581,47 @@ export default function App() {
     autoPlayVoiceRef.current = autoPlayVoice;
   }, [autoPlayVoice]);
 
-  const generateVoiceNote = async (rawText, msgCreatedAt, autoPlay = true, isAuto = false) => {
+  const activeVoiceJobsRef = useRef(new Set());
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  const generateVoiceNote = async (rawText, msgCreatedAt, autoPlay = true) => {
     const speakable = cleanTextForSpeech(rawText);
     if (!speakable) return;
+    if (activeVoiceJobsRef.current.has(msgCreatedAt)) return;
+    activeVoiceJobsRef.current.add(msgCreatedAt);
+
     setMessages((prev) =>
       prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: true } : m))
     );
+
     try {
       let audioUrl = null;
-      const delays = [0, 800, 1800];
-      for (let i = 0; i < delays.length; i++) {
-        if (delays[i] > 0) {
-          await new Promise((r) => setTimeout(r, delays[i]));
+      const retryDelays = [0, 1200, 2200, 3500, 5000, 7000, 9000, 10000];
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const waitMs = retryDelays[Math.min(attempt, retryDelays.length - 1)];
+        if (waitMs > 0) {
+          await new Promise((r) => setTimeout(r, waitMs));
+          if (!messagesRef.current.some((m) => m.createdAt === msgCreatedAt)) return;
         }
-        audioUrl = await fetchHumanVoiceAudio(rawText);
+
+        try {
+          audioUrl = await fetchHumanVoiceAudio(rawText);
+        } catch {
+          audioUrl = null;
+        }
         if (audioUrl) break;
       }
+
       if (!audioUrl) {
         setMessages((prev) =>
           prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
         );
         return;
       }
+
       setMessages((prev) =>
         prev.map((m) =>
           m.createdAt === msgCreatedAt
@@ -612,13 +629,8 @@ export default function App() {
             : m
         )
       );
-    } catch {
-      setMessages((prev) =>
-        prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
-      );
-      if (!isAuto) {
-        setErrorMsg('تعذر تجهيز الريكورد دلوقتي، جرب تاني بعد لحظات.');
-      }
+    } finally {
+      activeVoiceJobsRef.current.delete(msgCreatedAt);
     }
   };
 
