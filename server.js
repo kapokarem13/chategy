@@ -736,7 +736,37 @@ app.post('/api/chat', async (req, res) => {
       validAttachments.length > 0,
       Boolean(liveVoice)
     );
-    const mediaIntent = userIntent === 'video' || userIntent === 'image' ? userIntent : null;
+
+    // Also detect follow-up edits right after a generated AI image or AI video (e.g. "خلي فيه راجل راكب فوقه")
+    let resolvedMediaIntent = userIntent === 'video' || userIntent === 'image' ? userIntent : null;
+    let effectiveMediaPrompt = lastUserText;
+
+    if (!resolvedMediaIntent && !liveVoice && validAttachments.length === 0 && rawMessages.length >= 2) {
+      const prevModelMsg = [...rawMessages].slice(0, -1).reverse().find((m) => m.role === 'model')?.text || '';
+      const prevUserMsg = [...rawMessages].slice(0, -1).reverse().find((m) => m.role === 'user')?.text || '';
+      const looksLikeEditFollowUp =
+        /^(?:خلي|خلّي|خليه|خليها|خليهم|ضيف|أضف|اضف|حط|حطلي|زود|زوّد|شيل|احذف|غيّر|غير|عدّل|عدل|بدّل|بدل|اعمله|اعملها|ارسم|كمان|مع|بس|خلى|خليه|make it|add|put|change|edit)/i.test(
+          lastUserText.trim()
+        ) && lastUserText.trim().length <= 220;
+
+      if (looksLikeEditFollowUp) {
+        const prevWasImage =
+          prevUserMsg.startsWith('🎨') || prevModelMsg.includes('صورتك المولّدة');
+        const prevWasVideo =
+          prevUserMsg.startsWith('🎬') || prevModelMsg.includes('الفيديو المولّد');
+        if (prevWasImage) {
+          resolvedMediaIntent = 'image';
+          const cleanPrev = prevUserMsg.replace(/^🎨\s*/, '').trim();
+          effectiveMediaPrompt = `${cleanPrev} — مع التعديل المطلوب: ${lastUserText}`;
+        } else if (prevWasVideo) {
+          resolvedMediaIntent = 'video';
+          const cleanPrev = prevUserMsg.replace(/^🎬\s*/, '').trim();
+          effectiveMediaPrompt = `${cleanPrev} — مع التعديل المطلوب: ${lastUserText}`;
+        }
+      }
+    }
+
+    const mediaIntent = resolvedMediaIntent;
 
     const totalCost =
       mediaIntent === 'video'
@@ -782,7 +812,7 @@ app.post('/api/chat', async (req, res) => {
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders();
 
-      const img = await generateImageBuffer(lastUserText, apiKey);
+      const img = await generateImageBuffer(effectiveMediaPrompt, apiKey);
       const imageUrl = resolveImageUrl(img);
       if (!imageUrl) {
         res.write(`data: ${JSON.stringify({ error: 'تعذر توليد الصورة دلوقتي، جرب وصف تاني أو بعد لحظات.' })}\n\n`);
@@ -806,7 +836,7 @@ app.post('/api/chat', async (req, res) => {
       res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders();
 
-      const videoData = await generateVideoData(lastUserText, voice, apiKey);
+      const videoData = await generateVideoData(effectiveMediaPrompt, voice, apiKey);
       if (!videoData) {
         res.write(`data: ${JSON.stringify({ error: 'تعذر تجهيز الفيديو دلوقتي، جرب تاني بعد لحظات.' })}\n\n`);
         return res.end();
@@ -870,6 +900,13 @@ app.post('/api/chat', async (req, res) => {
     const needsStructuredOutput =
       effectiveMode === 'games' || effectiveMode === 'tutor' || effectiveMode === 'coder';
 
+    const safetySettings = [
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
+    ];
+
     // Always prioritize fast streaming models with low thinking latency so Vercel never hits its 60s timeout!
     const candidateModels = [
       process.env.GEMINI_MODEL,
@@ -906,6 +943,7 @@ app.post('/api/chat', async (req, res) => {
       return JSON.stringify({
         system_instruction: { parts: [{ text: effectiveSystemInstruction }] },
         contents,
+        safetySettings,
         generationConfig
       });
     };
@@ -978,6 +1016,8 @@ app.post('/api/chat', async (req, res) => {
     const decoder = new TextDecoder();
     let buffer = '';
     let sentAnyText = false;
+    let streamedText = '';
+    let lastFinishReason = '';
 
     const emitSseLine = (rawLine) => {
       const line = rawLine.trim();
@@ -986,12 +1026,15 @@ app.post('/api/chat', async (req, res) => {
       if (!payload || payload === '[DONE]') return;
       try {
         const parsed = JSON.parse(payload);
-        const chunkText = parsed?.candidates?.[0]?.content?.parts
+        const cand = parsed?.candidates?.[0];
+        if (cand?.finishReason) lastFinishReason = cand.finishReason;
+        const chunkText = cand?.content?.parts
           ?.filter((p) => !p.thought && typeof p.text === 'string')
           .map((p) => p.text)
           .join('');
         if (chunkText) {
           sentAnyText = true;
+          streamedText += chunkText;
           res.write(`data: ${JSON.stringify({ token: chunkText })}\n\n`);
         }
       } catch {
@@ -1004,7 +1047,7 @@ app.post('/api/chat', async (req, res) => {
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
-      const lines = buffer.split('\n');
+      const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() || '';
       for (const rawLine of lines) {
         emitSseLine(rawLine);
@@ -1014,8 +1057,43 @@ app.post('/api/chat', async (req, res) => {
     // Flush decoder & any remaining trailing SSE line so the final word is never dropped
     buffer += decoder.decode();
     if (buffer.trim()) {
-      for (const rawLine of buffer.split('\n')) {
+      for (const rawLine of buffer.split(/\r?\n/)) {
         emitSseLine(rawLine);
+      }
+    }
+
+    // Auto-recover if upstream cut off mid-word (e.g. false-positive SAFETY or stream drop!)
+    const abortedMidWord =
+      (lastFinishReason && lastFinishReason !== 'STOP' && lastFinishReason !== 'MAX_TOKENS') ||
+      (!lastFinishReason && streamedText.length > 0 && streamedText.length < 40);
+
+    if (abortedMidWord) {
+      const fallbackModel = result.modelId === 'gemini-3.8-flash' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
+      try {
+        const fbEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(fallbackModel)}:generateContent`;
+        const fbResp = await fetch(fbEndpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: buildRequestBody(fallbackModel, true),
+          signal: AbortSignal.timeout(25000)
+        });
+        if (fbResp.ok) {
+          const fbJson = await fbResp.json().catch(() => ({}));
+          const recovered = fbJson?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
+          if (recovered) {
+            sentAnyText = true;
+            res.write(`data: ${JSON.stringify({ replaceText: recovered })}\n\n`);
+          }
+        }
+      } catch {
+        // Ignore fallback recovery error
       }
     }
 
@@ -1145,6 +1223,12 @@ app.post('/api/live-voice', async (req, res) => {
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemText }] },
             contents,
+            safetySettings: [
+              { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+              { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+              { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+              { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
+            ],
             generationConfig
           }),
           signal: AbortSignal.timeout(12000)

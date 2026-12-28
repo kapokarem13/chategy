@@ -1270,6 +1270,27 @@ export default function App() {
           await handleGenerateAiImage(rawText);
           return;
         }
+
+        // Follow-up modification right after a generated AI image or AI video (e.g. "خلي فيه راجل راكب فوقه")
+        const looksLikeEditFollowUp =
+          /^(?:خلي|خلّي|خليه|خليها|خليهم|ضيف|أضف|اضف|حط|حطلي|زود|زوّد|شيل|احذف|غيّر|غير|عدّل|عدل|بدّل|بدل|اعمله|اعملها|ارسم|كمان|مع|بس|خلى|make it|add|put|change|edit)/i.test(
+            rawText
+          ) && rawText.length <= 220;
+
+        if (looksLikeEditFollowUp && messages.length >= 2) {
+          const lastBotMsg = [...messages].reverse().find((m) => m.role === 'model');
+          const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user');
+          if (lastBotMsg?.generatedImageUrl || lastUserMsg?.text?.startsWith('🎨')) {
+            const basePrompt = String(lastUserMsg?.text || '').replace(/^🎨\s*/, '').trim();
+            await handleGenerateAiImage(`${basePrompt} — مع التعديل ده: ${rawText}`);
+            return;
+          }
+          if (lastBotMsg?.generatedVideo || lastUserMsg?.text?.startsWith('🎬')) {
+            const basePrompt = String(lastUserMsg?.text || '').replace(/^🎬\s*/, '').trim();
+            await handleGenerateAiVideo(`${basePrompt} — مع التعديل ده: ${rawText}`);
+            return;
+          }
+        }
       }
     }
 
@@ -1368,7 +1389,19 @@ export default function App() {
           const evt = JSON.parse(payload);
           if (evt.generatedImageUrl) generatedImageUrl = evt.generatedImageUrl;
           if (evt.generatedVideo) generatedVideo = evt.generatedVideo;
-          if (evt.token || evt.generatedImageUrl || evt.generatedVideo) {
+          if (evt.replaceText) {
+            fullReply = evt.replaceText;
+            setMessages([
+              ...updatedMessages,
+              {
+                role: 'model',
+                text: fullReply,
+                ...(generatedImageUrl ? { generatedImageUrl } : {}),
+                ...(generatedVideo ? { generatedVideo } : {}),
+                createdAt: botTimestamp
+              }
+            ]);
+          } else if (evt.token || evt.generatedImageUrl || evt.generatedVideo) {
             if (evt.token) fullReply += evt.token;
             setMessages([
               ...updatedMessages,
