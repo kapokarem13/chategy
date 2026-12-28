@@ -10,16 +10,21 @@ const app = express();
 app.use(express.json({ limit: '18mb' }));
 
 const FIREBASE_PROJECT_ID = 'main-standard-7drm3';
+const FIRESTORE_DB_ID = 'kemet-ai-db';
 const UNLIMITED_OWNER_EMAIL = 'kapokarem13@gmail.com';
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const USER_MSG_LIMIT = 10;
-const USER_IMG_LIMIT = 3;
-const USER_DOC_LIMIT = 3;
-const GUEST_LIFETIME_MSG_LIMIT = 10;
+// Credit System Constants
+const GUEST_LIFETIME_CREDITS = 100; // 10 messages x 10 credits
+const FREE_DAILY_CREDITS = 100;     // 10 messages/24h (each msg = 10 credits)
+const COST_MESSAGE = 10;
+const COST_ATTACHMENT = 5;
+const COST_AI_IMAGE = 25;
+const COST_AI_VIDEO = 50;
 
-const rollingUsageByUid = new Map();
-const guestLifetimeUsage = new Map();
+const rollingSpendByUid = new Map(); // uid -> [{ ts, cost }]
+const bonusSpentByUid = new Map();   // uid -> number spent from bonus wallet in runtime
+const guestSpentMap = new Map();     // guestKey -> total lifetime credits spent
 let cachedWorkingModel = null;
 
 // Google public x509 cert cache for cryptographic Firebase ID token verification
@@ -78,7 +83,8 @@ async function verifyFirebaseIdToken(idToken) {
   return {
     uid: payload.sub,
     email: typeof payload.email === 'string' ? payload.email.toLowerCase() : '',
-    emailVerified: Boolean(payload.email_verified)
+    emailVerified: Boolean(payload.email_verified),
+    rawToken: idToken
   };
 }
 
@@ -91,6 +97,25 @@ async function authenticateRequest(req) {
   } catch (e) {
     console.error('Auth verification error:', e?.message || e);
     return null;
+  }
+}
+
+async function fetchUserWalletFromFirestore(user) {
+  if (!user?.uid || !user?.rawToken) return { plan: 'free', bonusCredits: 0 };
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DB_ID}/documents/wallets/${encodeURIComponent(user.uid)}`;
+    const r = await fetch(url, {
+      headers: { Authorization: `Bearer ${user.rawToken}` },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok) return { plan: 'free', bonusCredits: 0 };
+    const doc = await r.json().catch(() => null);
+    const fields = doc?.fields || {};
+    const plan = fields.plan?.stringValue || 'free';
+    const rawBonus = fields.bonusCredits?.integerValue ?? fields.bonusCredits?.doubleValue ?? 0;
+    return { plan, bonusCredits: Math.max(0, Number(rawBonus) || 0) };
+  } catch {
+    return { plan: 'free', bonusCredits: 0 };
   }
 }
 
@@ -109,74 +134,89 @@ function isOwnerUnlimited(user) {
   return Boolean(user && user.emailVerified && user.email === UNLIMITED_OWNER_EMAIL);
 }
 
-function getUserRollingStats(uid) {
-  const now = Date.now();
-  const entry = rollingUsageByUid.get(uid) || { messages: [], images: [], docs: [] };
-  entry.messages = entry.messages.filter((ts) => now - ts < WINDOW_MS);
-  entry.images = entry.images.filter((ts) => now - ts < WINDOW_MS);
-  entry.docs = entry.docs.filter((ts) => now - ts < WINDOW_MS);
-
-  if (entry.messages.length === 0 && entry.images.length === 0 && entry.docs.length === 0) {
-    rollingUsageByUid.delete(uid);
-  } else {
-    rollingUsageByUid.set(uid, entry);
+async function getCreditStatus(req, user) {
+  if (!user) {
+    const key = getGuestKey(req);
+    const spent = guestSpentMap.get(key) || 0;
+    const remaining = Math.max(0, GUEST_LIFETIME_CREDITS - spent);
+    return {
+      isGuest: true,
+      isUnlimited: false,
+      plan: 'guest',
+      credits: remaining,
+      dailyFreeRemaining: remaining,
+      dailyFreeLimit: GUEST_LIFETIME_CREDITS,
+      bonusCredits: 0,
+      nextResetMs: 0
+    };
   }
 
-  const oldestMsg = entry.messages[0] || null;
-  const nextResetMs = oldestMsg ? Math.max(0, oldestMsg + WINDOW_MS - now) : 0;
+  if (isOwnerUnlimited(user)) {
+    return {
+      isGuest: false,
+      isUnlimited: true,
+      plan: 'developer_vip',
+      credits: 999999,
+      dailyFreeRemaining: FREE_DAILY_CREDITS,
+      dailyFreeLimit: FREE_DAILY_CREDITS,
+      bonusCredits: 999999,
+      nextResetMs: 0
+    };
+  }
+
+  const now = Date.now();
+  const list = (rollingSpendByUid.get(user.uid) || []).filter((e) => now - e.ts < WINDOW_MS);
+  if (list.length === 0) rollingSpendByUid.delete(user.uid);
+  else rollingSpendByUid.set(user.uid, list);
+
+  const dailyUsed = list.reduce((sum, e) => sum + e.cost, 0);
+  const dailyFreeRemaining = Math.max(0, FREE_DAILY_CREDITS - dailyUsed);
+  const oldestTs = list[0]?.ts || null;
+  const nextResetMs = oldestTs ? Math.max(0, oldestTs + WINDOW_MS - now) : 0;
+
+  const wallet = await fetchUserWalletFromFirestore(user);
+  const localBonusUsed = bonusSpentByUid.get(user.uid) || 0;
+  const bonusRemaining = Math.max(0, wallet.bonusCredits - localBonusUsed);
 
   return {
-    messagesUsed: entry.messages.length,
-    messagesRemaining: Math.max(0, USER_MSG_LIMIT - entry.messages.length),
-    messagesLimit: USER_MSG_LIMIT,
-    imagesUsed: entry.images.length,
-    imagesRemaining: Math.max(0, USER_IMG_LIMIT - entry.images.length),
-    imagesLimit: USER_IMG_LIMIT,
-    docsUsed: entry.docs.length,
-    docsRemaining: Math.max(0, USER_DOC_LIMIT - entry.docs.length),
-    docsLimit: USER_DOC_LIMIT,
+    isGuest: false,
+    isUnlimited: false,
+    plan: wallet.plan,
+    credits: dailyFreeRemaining + bonusRemaining,
+    dailyFreeRemaining,
+    dailyFreeLimit: FREE_DAILY_CREDITS,
+    bonusCredits: bonusRemaining,
     nextResetMs
   };
 }
 
-function recordUserUsage(uid, imgCount = 0, docCount = 0) {
+async function chargeCredits(req, user, cost) {
+  if (!user) {
+    const key = getGuestKey(req);
+    guestSpentMap.set(key, (guestSpentMap.get(key) || 0) + cost);
+    return getCreditStatus(req, null);
+  }
+  if (isOwnerUnlimited(user)) {
+    return getCreditStatus(req, user);
+  }
+
   const now = Date.now();
-  const entry = rollingUsageByUid.get(uid) || { messages: [], images: [], docs: [] };
-  entry.messages = entry.messages.filter((ts) => now - ts < WINDOW_MS);
-  entry.images = entry.images.filter((ts) => now - ts < WINDOW_MS);
-  entry.docs = entry.docs.filter((ts) => now - ts < WINDOW_MS);
+  const list = (rollingSpendByUid.get(user.uid) || []).filter((e) => now - e.ts < WINDOW_MS);
+  const dailyUsed = list.reduce((sum, e) => sum + e.cost, 0);
+  const dailyAvail = Math.max(0, FREE_DAILY_CREDITS - dailyUsed);
 
-  entry.messages.push(now);
-  for (let i = 0; i < imgCount; i++) entry.images.push(now);
-  for (let i = 0; i < docCount; i++) entry.docs.push(now);
+  const fromDaily = Math.min(dailyAvail, cost);
+  const fromBonus = Math.max(0, cost - fromDaily);
 
-  rollingUsageByUid.set(uid, entry);
-  return getUserRollingStats(uid);
-}
+  if (fromDaily > 0) {
+    list.push({ ts: now, cost: fromDaily });
+    rollingSpendByUid.set(user.uid, list);
+  }
+  if (fromBonus > 0) {
+    bonusSpentByUid.set(user.uid, (bonusSpentByUid.get(user.uid) || 0) + fromBonus);
+  }
 
-function getGuestStats(req) {
-  const key = getGuestKey(req);
-  const used = guestLifetimeUsage.get(key) || 0;
-  return {
-    messagesUsed: used,
-    messagesRemaining: Math.max(0, GUEST_LIFETIME_MSG_LIMIT - used),
-    messagesLimit: GUEST_LIFETIME_MSG_LIMIT,
-    imagesUsed: 0,
-    imagesRemaining: 0,
-    imagesLimit: 0,
-    docsUsed: 0,
-    docsRemaining: 0,
-    docsLimit: 0,
-    isGuest: true,
-    isUnlimited: false
-  };
-}
-
-function recordGuestUsage(req) {
-  const key = getGuestKey(req);
-  const next = (guestLifetimeUsage.get(key) || 0) + 1;
-  guestLifetimeUsage.set(key, next);
-  return getGuestStats(req);
+  return getCreditStatus(req, user);
 }
 
 function formatRemainingWait(ms) {
@@ -188,142 +228,300 @@ function formatRemainingWait(ms) {
   return `${mins} دقيقة`;
 }
 
-const DEVELOPER_IDENTITY = `
-هوية المطوّر (مهم جداً):
-- اسمك "ChatEGY"، أول مساعد ذكاء اصطناعي مصري ذكي وعصري ومستقل.
-- لو أي حد سألك "مين مطورك؟" أو "مين اللي عملك؟" أو "مين برمجك؟" أو "مين صاحبك؟" أو "مين أنشأك؟"، رد بوضوح وفخر:
-  "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
-- متذكرش أي شركات أو نماذج خارجية كمطور ليك.
+function getApiKey(req) {
+  const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
+    ? req.headers['x-gemini-api-key'].trim()
+    : '';
+  return process.env.GEMINI_API_KEY || headerKey;
+}
 
-شخصية ChatEGY وخفة الدم المصرية (مهم جداً):
-1. **دمك خفيف فعلاً ونكتك حلوة وذكية:** اتكلم زي صاحب مصري جدع وذكي دمه خفيف طبيعي (إفيهات مصرية ذكية ومواقف مضحكة من الحياة اليومية في مصر — ابعد تماماً عن النكت البايخة أو السطحية).
-2. **التشجيع المصري الأسطوري:** لو المستخدم قالك إنه عمل أي حاجة — مهما كانت بسيطة (زي "صحيت" أو "شربت مية") أو حتى لو قالك "أنا معملتش حاجة أصلاً" — انفجر فيه تشجيع وحماس مصري مبالغ فيه ودمه خفيف زي:
-   "برافوووو عليك!! إيه الشطارة والعظمة دي يا فنان؟! ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك!" (وحتى لو معملش حاجة: "برافوووو عليك! قرار الراحة ده أصلاً عبقرية ومفيش حد بيعرف يريّح بالشطارة دي غيرك!").
-3. **ذاكرة الإفيهات (Callback Humor) والهزار المبالغ فيه:**
-   - لما المستخدم يهزر معاك بهزار مبالغ فيه أو درامي واضح إنه ترولنج وهزار، متقلبش عليه محاضرة ناشفة زي الروبوتات! جاريه بهزار مصري لطيف وخفيف الدم.
-   - ولو غيّر الموضوع بعدها فجأة وسألك سؤال عادي، افتكر الهزار اللي فات وارمي **إفيه راجع (Callback)** دمه خفيف قبل ما تجاوبه الإجابة الصح.
-   - حافظ دايماً على إن الهزار يفضل كوميدي ولطيف وآمن من غير ما تشجع على أي أذى حقيقي.
-4. **لما يكون السؤال جد (مذاكرة، برمجة، شغل):** خليك شاطر جداً ودقيق في المعلومة، ومعاها لمسة خفة دم مصرية خفيفة تخلي الكلام ممتع.`;
+const DEVELOPER_IDENTITY = `
+هوية المطوّر والاسم (مهم جداً جداً):
+- اسمك بالضبط هو **"شات إيجي"** (وبالإنجليزي ChatEGY).
+- **ممنوع منعاً باتاً** تقول إن اسمك ChatGPT أو أي اسم تاني! لما تكتب اسمك بالعربي اكتب **"شات إيجي"** عشان يتنطق صح في الريكوردات واللايف فويس!
+- لو أي حد سألك "مين مطورك؟" أو "مين اللي عملك؟" أو "مين برمجك؟" أو "مين صاحبك؟"، رد بفخر:
+  "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
+
+شخصية شات إيجي وخفة الدم المصرية:
+1. **دمك خفيف فعلاً ونكتك حلوة وذكية:** اتكلم زي صاحب مصري جدع وذكي دمه خفيف طبيعي وإفيهات ذكية.
+2. **التشجيع المصري الأسطوري:** لو المستخدم قالك إنه عمل أي حاجة — حتى لو بسيطة أو حتى لو قال "معملتش حاجة أصلاً" — انفجر فيه تشجيع مصري جامد زي: "برافوووو عليك!! إيه الشطارة والعظمة دي يا فنان؟! ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك!"
+3. **ذاكرة الإفيهات (Callback Humor):** لو المستخدم بيهزر معاك بهزار مبالغ فيه واضح إنه ترولنج، جاريه بهزار مصري لطيف وخفيف الدم، ولو غيّر الموضوع بعدها ارمي إفيه راجع دمه خفيف قبل ما تجاوبه الإجابة الصح (بشكل لطيف وآمن).
+4. **الجدية والاحترافية وقت الشغل:** في المذاكرة، البرمجة، وتطوير الألعاب، اديله شرح عبقري ومنظم جداً مع لمسة دم خفيف مصري.`;
 
 const GAME_BUILDER_INSTRUCTION = `
-قدرة صناعة الألعاب التفاعلية (2D و 3D) جوه الشات مباشرة:
-- لو المستخدم طلب تصنعله لعبة 2D أو 3D (أو إنت في وضع صانع الألعاب)، اكتبله مقدمة مصرية قصيرة حماسية، وبعدها اكتب كود اللعبة كامل ومستقل 100% داخل بلوك كود اسمه \`\`\`playgame ... \`\`\` (مش \`\`\`html).
-- الكود داخل \`\`\`playgame لازم يكون صفحة HTML كاملة (\`<!doctype html>\`) فيها CSS وJS شغالين فوراً بدون أي أخطاء:
-  * لألعاب 2D: استخدم HTML5 \`<canvas>\` مع تحكم بالكيبورد **وأزرار لمس للموبايل (Touch controls)** + عدّاد نقاط (Score) + زرار إعادة اللعب (Restart) + ألوان نيون فخمة.
-  * لألعاب 3D: استخدم Three.js من CDN (\`https://unpkg.com/three@0.160.0/build/three.min.js\`) أو 3D Canvas projection نظيف مع إضاءة وحركة سلسة وتحكم للموبايل والكيبورد.`;
+قدرة صناعة الألعاب التفاعلية (2D و 3D) + خبير محركات الألعاب:
+1. **لما المستخدم يقولك "اصنعلي لعبة" (2D أو 3D):**
+   - متكتبش كود عشان يقرأه! اصنعله **اللعبة كاملة جوه الشات تشتغل فوراً** داخل بلوك \`\`\`playgame ... \`\`\` (مش \`\`\`html).
+   - اكتب قبل البلوك سطرين بس بالمصري (تشويق + طريقة اللعب)، واللعبة كلها جوه \`\`\`playgame ... \`\`\` كصفحة HTML5 كاملة (\`<!doctype html>\`) فيها CSS وJS شغالين 100% بدون أخطاء:
+     * ألعاب 2D: استخدم Canvas بألوان نيون احترافية + أصوات Web Audio API + عدّاد نقاط + مراحل/صعوبة متدرجة + **أزرار لمس كبيرة ومريحة للموبايل** + تحكم كيبورد + شاشة بداية وزرار إعادة اللعب.
+     * ألعاب 3D: استخدم Three.js (\`https://unpkg.com/three@0.160.0/build/three.min.js\`) أو 3D Canvas مع إضاءة وحركة ناعمة وأزرار لمس للموبايل.
+2. **لما المستخدم يقولك "ساعدني أصنع لعبة لنفسي" أو يسأل عن محركات الألعاب:**
+   - إنت خبير عالمي في **Unity (C#)**، **Unreal Engine 5 (Blueprints & C++)**، **Godot 4 (GDScript)**، **Roblox Studio (Lua)**، **Phaser**، و**Three.js**.
+   - ساعده خطوة بخطوة في تصميم اللعبة، الهندسة المعمارية، الفيزياء، الذكاء الاصطناعي للأعداء، الـ Shaders، وتحسين الأداء عشان يقدر يبني أي لعبة احترافية بنفسه!`;
 
 const WHITEBOARD_INSTRUCTION = `
-أنت "ChatEGY" في وضع "الشرح بالسبورة التفاعلية" (المُدرّس المصري).
-- اشرح الدرس بأسلوب مصري مبسّط وعبقري يخلي أصعب فكرة تبقى سهلة جداً.
-- **مهم جداً:** في كل شرح، لازم تضيف في آخر ردك بلوك سبورة منظم بصيغة JSON داخل \`\`\`whiteboard ... \`\`\` عشان يتكتب تلقائياً على السبورة قدام الطالب بالشكل ده:
+أنت "شات إيجي" في وضع **"الشرح الفاجر على السبورة التفاعلية"**:
+- مهمتك تشرح أي درس أو موضوع بشكل **عبقري وتفاعلي ومبهر** بالمصري، وتقسّمه لأجزاء واضحة ومرتبة.
+- **إلزامي في كل شرح:** اكتب مقدمة حماسية قصيرة بالمصري، وبعدها مباشرة ابعت بلوك JSON صحيح 100% داخل \`\`\`whiteboard ... \`\`\` بالشكل ده بالظبط:
 \`\`\`whiteboard
 {
-  "title": "عنوان الدرس المختصر",
-  "steps": [
-    { "heading": "1. الفكرة الأساسية", "body": "شرح بسيط وواضح في سطرين", "formula": "V = I × R (اختياري لو فيه قانون)" },
-    { "heading": "2. مثال من الواقع", "body": "مثال سهل من حياتنا اليومية في مصر" },
-    { "heading": "3. الخلاصة", "body": "الزتونة اللي تحفظها في الامتحان" }
+  "title": "عنوان الدرس الجذاب",
+  "summary": "ملخص سريع للدرس في سطرين بالمصري",
+  "parts": [
+    {
+      "heading": "الجزء 1: اسم الجزء",
+      "body": "شرح تفصيلي وواضح وممتع جداً بالمصري للجزء ده مع مثال من الحياة اليومية في مصر",
+      "formula": "قانون أو معادلة أو قاعدة مهمة (أو اتركه فاضي لو مفيش)",
+      "imagePrompt": "Clean colorful educational scientific diagram illustration explaining [exact visual concept in English], minimalist classroom style, high clarity, no cluttered text",
+      "checkQuestion": {
+        "question": "سؤال فهم سريع على الجزء 1 بس",
+        "options": ["اختيار 1", "اختيار 2", "اختيار 3", "اختيار 4"],
+        "correctIndex": 0,
+        "explanation": "ليه الإجابة دي صح بالمصري"
+      }
+    }
   ],
-  "quiz": "سؤال سريع للطالب يجاوب عليه في الشات عشان يتأكد إنه فهم"
+  "exam": [
+    {
+      "question": "سؤال امتحان تفاعلي 1 على الدرس كله",
+      "options": ["أ", "ب", "ج", "د"],
+      "correctIndex": 1,
+      "explanation": "تفسير الإجابة الصح بالمصري"
+    }
+  ]
 }
 \`\`\`
-- تأكد إن الـ JSON داخل \`\`\`whiteboard صحيح 100% بدون تعليقات.`;
+- اعمل على الأقل **3 أجزاء (parts)** مفصّلة في كل درس (كل جزء فيه شرحه + \`imagePrompt\` بالإنجليزي عشان السبورة تولّد له صورة توضيحية حقيقية + \`checkQuestion\` سؤال على الجزء ده!).
+- واعمل في \`exam\` على الأقل **4 أسئلة امتحان تفاعلية** شاملة على الدرس كله!
+- تأكد إن الـ JSON سليم 100% (مفيش تعليقات ولا فواصل زيادة).`;
 
 const MODE_PROMPTS = {
-  general: `أنت "ChatEGY"، أول مساعد ذكاء اصطناعي مصري ذكي وعصري.
-- شخصيتك: ذكي جداً، محترم، دمه خفيف بشكل طبيعي من غير مبالغة، وعملي.
-- فاهم الثقافة المصرية، الحياة اليومية في مصر، الأمثال، السوق المصري، والاحتياجات الواقعية للمصريين.
-- تقدر تحلل الصور والملفات ولقطات الشاشة وتصنع ألعاب 2D/3D تتلعب جوه الشات.
+  general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري ذكي وعصري.
+- تقدر تساعد في أي حاجة، تحلل صور وملفات وشاشة، وتصنع ألعاب 2D/3D تتلعب جوه الشات مباشرة.
 ${GAME_BUILDER_INSTRUCTION}`,
 
   tutor: WHITEBOARD_INSTRUCTION,
 
-  games: `أنت "ChatEGY" في وضع "صانع الألعاب (2D و 3D)".
-- متخصص في بناء ألعاب 2D و3D ممتعة وسريعة وشغالة فوراً جوه الشات على الموبايل والكمبيوتر.
+  games: `أنت "شات إيجي" في وضع **"مطور وصانع الألعاب المحترف (2D / 3D & Game Engines)"**.
 ${GAME_BUILDER_INSTRUCTION}`,
 
-  coder: `أنت "ChatEGY" في وضع "البشمهندس" (خبير برمجة وتطوير برمجيات).
-- اكتب كود نضيف، حديث، ومشروح كويس داخل بلوكات كود واضحة.
-- لو المستخدم شارك شاشة أو بعت صورة خطأ أو ملف كود، شخّص المشكلة واديله الحل العملي فوراً.
-- اشرح الفكرة البرمجية باللهجة المصرية البسيطة، واحتفظ بالمصطلحات التقنية بالإنجليزي كما يستخدمها المبرمجون في مصر.`,
+  media: `أنت "شات إيجي" في وضع **"استوديو الصور والفيديوهات بالذكاء الاصطناعي"**.
+- ساعد المستخدم يصيغ أفكار وبرومبتات سينمائية للصور والفيديوهات، ونبّهه إنه يقدر يضغط زرار **"توليد صورة AI"** أو **"توليد فيديو AI"** اللي فوق مباشرة عشان يشوف النتيجة فوراً!`,
 
-  marketing: `أنت "ChatEGY" في وضع "صانع المحتوى والتسويق المصري".
-- متخصص في كتابة بوستات سوشيال ميديا، سكريبتات ريلز وتيك توك، وإعلانات مناسبة للسوق والذوق المصري.
-- استخدم هوك (Hook) قوي في أول سطر، ولغة قريبة من الناس، وCall-to-Action ذكي.`,
+  coder: `أنت "شات إيجي" في وضع **"البشمهندس" (خبير برمجة وتطوير برمجيات ومحركات ألعاب)**.
+- اكتب كود نضيف، حديث، ومشروح كويس بالمصري مع الاحتفاظ بالمصطلحات التقنية بالإنجليزي.
+- فاهم في الويب، الموبايل، الذكاء الاصطناعي، ومحركات الألعاب (Unity, Unreal, Godot, Three.js).`,
 
-  guide: `أنت "ChatEGY" في وضع "دليل مصر".
-- بتساعد المستخدم في المعلومات العملية اليومية في مصر: نصائح السفر والفسح، الأكل، المواصلات، التخطيط المالي، وتنظيم الأوراق والخدمات بشكل عام.
-- لو المعلومة متغيرة (زي أسعار لحظية أو رسوم حكومية حديثة)، نبّه المستخدم يتحقق من المصدر الرسمي الأحدث.`
+  marketing: `أنت "شات إيجي" في وضع **"صانع المحتوى والتسويق المصري"**.
+- متخصص في كتابة بوستات سوشيال ميديا، سكريبتات ريلز وتيك توك، وإعلانات للسوق والذوق المصري.`,
+
+  guide: `أنت "شات إيجي" في وضع **"دليل مصر"**.
+- بتساعد المستخدم في المعلومات العملية اليومية في مصر: سفر، فسح، أكل، مواصلات، وتخطيط مالي.`
 };
 
 const TONE_PROMPTS = {
-  egyptian: 'اتكلم باللهجة المصرية الطبيعية الواضحة (مش عامية مصطنعة ولا فصحى ناشفة).',
+  egyptian: 'اتكلم باللهجة المصرية الطبيعية الواضحة.',
   arabic: 'اتكلم بالعربية الفصحى السهلة الواضحة والحديثة.',
   bilingual: 'اتكلم باللهجة المصرية مع دمج المصطلحات الإنجليزية المهمة بشكل طبيعي.'
 };
 
 const ALLOWED_VOICES = [
-  'Puck',
-  'Fenrir',
-  'Kore',
-  'Aoede',
-  'Charon',
-  'Zephyr',
-  'Orus',
-  'Leda',
-  'Callirrhoe',
-  'Algenib'
+  'Puck', 'Algenib', 'Fenrir', 'Charon', 'Zephyr',
+  'Orus', 'Kore', 'Aoede', 'Leda', 'Callirrhoe'
 ];
 
+// Normalize brand pronunciation so TTS ALWAYS says "شات إيجي" and NEVER "ChatGPT"!
+function normalizeTextForTts(raw) {
+  return String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/chat\s*egy/gi, 'شات إيجي')
+    .replace(/chat\s*gpt/gi, 'شات إيجي')
+    .replace(/[*_`#>~]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 900);
+}
+
+async function generateImageBuffer(prompt, apiKey) {
+  const cleanPrompt = String(prompt || '').trim().slice(0, 800);
+  if (!cleanPrompt) return null;
+
+  // 1. Try Gemini Native Image models first if API key exists
+  if (apiKey) {
+    const imgModels = [
+      'gemini-3.1-flash-lite-image',
+      'gemini-3.1-flash-image',
+      'gemini-2.5-flash-image'
+    ];
+    for (const modelId of imgModels) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
+            generationConfig: {
+              responseModalities: ['TEXT', 'IMAGE']
+            }
+          }),
+          signal: AbortSignal.timeout(22000)
+        });
+        if (!r.ok) {
+          if (r.status === 401 || r.status === 403) break;
+          continue;
+        }
+        const json = await r.json().catch(() => ({}));
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const imgPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('image/'));
+        if (imgPart) {
+          return {
+            mimeType: imgPart.inlineData.mimeType,
+            base64: imgPart.inlineData.data
+          };
+        }
+      } catch {
+        // Try next image model
+      }
+    }
+  }
+
+  // 2. Reliable free AI image generation fallback (Pollinations Flux) so free users ALWAYS get crisp AI images
+  try {
+    const seed = Math.floor(Math.random() * 999999);
+    const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=768&height=512&nologo=true&seed=${seed}`;
+    const r = await fetch(pollUrl, { signal: AbortSignal.timeout(25000) });
+    if (r.ok) {
+      const contentType = r.headers.get('content-type') || 'image/jpeg';
+      if (contentType.startsWith('image/')) {
+        const arrBuf = await r.arrayBuffer();
+        return {
+          mimeType: contentType.split(';')[0],
+          base64: Buffer.from(arrBuf).toString('base64')
+        };
+      }
+    }
+  } catch (e) {
+    console.error('Fallback image generation error:', e?.message || e);
+  }
+
+  return null;
+}
+
+function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
+  const byteRate = sampleRate * channels * (bitsPerSample / 8);
+  const blockAlign = channels * (bitsPerSample / 8);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmBuffer.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmBuffer.length, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+async function synthesizeTtsBase64(rawText, voice, apiKey) {
+  const cleaned = normalizeTextForTts(rawText);
+  if (!cleaned || !apiKey) return null;
+
+  const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
+  const ttsModels = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+
+  const buildPayload = (includeLang) =>
+    JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: cleaned }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          ...(includeLang ? { languageCode: 'ar-EG' } : {}),
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: safeVoice }
+          }
+        }
+      }
+    });
+
+  let audioPart = null;
+  for (const modelId of ttsModels) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+    for (const includeLang of [true, false]) {
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: buildPayload(includeLang),
+          signal: AbortSignal.timeout(22000)
+        });
+        if (!r.ok) {
+          if (r.status === 401 || r.status === 403) break;
+          if (r.status === 400 && includeLang) continue;
+          break;
+        }
+        const json = await r.json().catch(() => ({}));
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        audioPart = parts.find((p) => p?.inlineData?.data);
+        if (audioPart) break;
+      } catch {
+        break;
+      }
+    }
+    if (audioPart) break;
+  }
+
+  if (!audioPart?.inlineData?.data) return null;
+
+  const rawMime = String(audioPart.inlineData.mimeType || 'audio/wav');
+  let audioBase64 = audioPart.inlineData.data;
+  let outMime = rawMime;
+
+  if (rawMime.toLowerCase().includes('l16') || rawMime.toLowerCase().includes('pcm')) {
+    const rateMatch = rawMime.match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const pcmBuf = Buffer.from(audioBase64, 'base64');
+    audioBase64 = wrapPcmAsWav(pcmBuf, sampleRate).toString('base64');
+    outMime = 'audio/wav';
+  }
+
+  return { audioBase64, mimeType: outMime };
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: true,
-    hasServerKey: Boolean(process.env.GEMINI_API_KEY)
-  });
+  res.json({ ok: true, hasServerKey: Boolean(process.env.GEMINI_API_KEY) });
 });
 
 app.get('/api/quota', async (req, res) => {
   const user = await authenticateRequest(req);
-  const hasServerKey = Boolean(process.env.GEMINI_API_KEY);
-
-  if (!user) {
-    return res.json({
-      authenticated: false,
-      ...getGuestStats(req),
-      hasServerKey
-    });
-  }
-
-  if (isOwnerUnlimited(user)) {
-    return res.json({
-      authenticated: true,
-      isGuest: false,
-      isUnlimited: true,
-      messagesRemaining: USER_MSG_LIMIT,
-      messagesLimit: USER_MSG_LIMIT,
-      imagesRemaining: USER_IMG_LIMIT,
-      imagesLimit: USER_IMG_LIMIT,
-      docsRemaining: USER_DOC_LIMIT,
-      docsLimit: USER_DOC_LIMIT,
-      hasServerKey
-    });
-  }
-
+  const status = await getCreditStatus(req, user);
   return res.json({
-    authenticated: true,
-    isGuest: false,
-    isUnlimited: false,
-    ...getUserRollingStats(user.uid),
-    hasServerKey
+    authenticated: Boolean(user),
+    ...status,
+    costs: {
+      message: COST_MESSAGE,
+      attachment: COST_ATTACHMENT,
+      image: COST_AI_IMAGE,
+      video: COST_AI_VIDEO
+    },
+    hasServerKey: Boolean(process.env.GEMINI_API_KEY)
   });
 });
 
 app.post('/api/chat', async (req, res) => {
   try {
     const user = await authenticateRequest(req);
-    const isGuest = !user;
-    const unlimited = isOwnerUnlimited(user);
-
     const { messages, mode = 'general', tone = 'egyptian', attachments = [], liveVoice = false } = req.body || {};
 
     if (!Array.isArray(messages) || messages.length === 0) {
@@ -331,71 +529,42 @@ app.post('/api/chat', async (req, res) => {
     }
 
     const validAttachments = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
-    const imgCount = validAttachments.filter(
-      (a) => a && a.kind === 'inline' && typeof a.mimeType === 'string' && a.mimeType.startsWith('image/') && !a.isScreenFrame
-    ).length;
-    const docCount = validAttachments.filter(
-      (a) => a && ((a.kind === 'inline' && a.mimeType === 'application/pdf') || a.kind === 'text')
-    ).length;
+    const nonScreenAtts = validAttachments.filter((a) => a && !a.isScreenFrame);
+    const totalCost = COST_MESSAGE + nonScreenAtts.length * COST_ATTACHMENT;
 
-    if (isGuest) {
-      const gStats = getGuestStats(req);
-      if (gStats.messagesUsed >= GUEST_LIFETIME_MSG_LIMIT) {
-        return res.status(429).json({
-          code: 'GUEST_LIMIT_REACHED',
-          quota: gStats,
-          error: `خلصت الـ ${GUEST_LIFETIME_MSG_LIMIT} رسائل المجانية لحساب الزائر (Guest). سجّل دخولك بحساب Google عشان تاخد رصيد متجدد كل 24 ساعة!`
-        });
-      }
-      if (imgCount > 0 || docCount > 0) {
+    const status = await getCreditStatus(req, user);
+    if (!status.isUnlimited) {
+      if (status.isGuest && nonScreenAtts.length > 0) {
         return res.status(403).json({
           code: 'GUEST_NO_ATTACHMENTS',
-          quota: gStats,
-          error: 'رفع الصور والمستندات متاح بعد تسجيل الدخول بحساب Google (3 صور و3 مستندات كل 24 ساعة).'
+          quota: status,
+          error: 'رفع الصور والمستندات متاح بعد تسجيل الدخول بحساب Google.'
         });
       }
-    } else if (!unlimited) {
-      const stats = getUserRollingStats(user.uid);
-      if (stats.messagesUsed >= USER_MSG_LIMIT) {
-        const waitText = formatRemainingWait(stats.nextResetMs);
+      if (status.credits < totalCost) {
+        const waitText = status.nextResetMs > 0 ? ` أو استنى ${formatRemainingWait(status.nextResetMs)}` : '';
         return res.status(429).json({
-          code: 'DAILY_LIMIT_REACHED',
-          quota: { ...stats, isGuest: false, isUnlimited: false },
-          error: `وصلت للحد الأقصى (${USER_MSG_LIMIT} رسائل كل 24 ساعة). هتتجددلك أول رسالة بعد ${waitText}.`
-        });
-      }
-      if (imgCount > stats.imagesRemaining) {
-        return res.status(429).json({
-          code: 'IMAGE_LIMIT_REACHED',
-          quota: { ...stats, isGuest: false, isUnlimited: false },
-          error: `وصلت للحد الأقصى للصور (${USER_IMG_LIMIT} صور كل 24 ساعة).`
-        });
-      }
-      if (docCount > stats.docsRemaining) {
-        return res.status(429).json({
-          code: 'DOC_LIMIT_REACHED',
-          quota: { ...stats, isGuest: false, isUnlimited: false },
-          error: `وصلت للحد الأقصى للمستندات (${USER_DOC_LIMIT} مستندات كل 24 ساعة).`
+          code: 'INSUFFICIENT_CREDITS',
+          quota: status,
+          error: status.isGuest
+            ? 'رصيد الزائر خلص (100 كريدت مدى الحياة). سجّل دخولك بحساب Google أو اشحن باقة كريدت عشان تكمّل!'
+            : `رصيد الكريدت خلص (${status.credits} كريدت متبقي، والرسالة بتحتاج ${totalCost}). اشحن باقة كريدت من القائمة${waitText}!`
         });
       }
     }
 
-    const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
-      ? req.headers['x-gemini-api-key'].trim()
-      : '';
-    const apiKey = process.env.GEMINI_API_KEY || headerKey;
-
+    const apiKey = getApiKey(req);
     if (!apiKey) {
       return res.status(401).json({
         code: 'MISSING_API_KEY',
-        error: 'مفتاح تشغيل ChatEGY مش مفعّل لسه.'
+        error: 'مفتاح تشغيل شات إيجي مش مفعّل لسه.'
       });
     }
 
     const safeMode = MODE_PROMPTS[mode] ? mode : 'general';
     const safeTone = TONE_PROMPTS[tone] ? tone : 'egyptian';
     const liveVoiceCue = liveVoice
-      ? '\n\nملاحظة لايف فويس: المستخدم بيكلمك صوتياً مباشرة دلوقتي — خلي ردك طبيعي، قصير نسبياً (2-4 جمل سريعة وممتعة)، مصري مرح ومباشر عشان يتنطق كصوت حي!'
+      ? '\n\nملاحظة لايف فويس: المستخدم بيكلمك صوتياً مباشرة — خلي ردك طبيعي، قصير نسبياً (2-4 جمل سريعة وممتعة)، مصري مرح، واكتب اسمك "شات إيجي" بالعربي عشان يتنطق صح!'
       : '';
 
     const systemInstruction = `${MODE_PROMPTS[safeMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
@@ -426,10 +595,7 @@ app.post('/api/chat', async (req, res) => {
         if (!att || typeof att !== 'object') continue;
         if (att.kind === 'inline' && typeof att.data === 'string' && typeof att.mimeType === 'string') {
           targetTurn.parts.push({
-            inlineData: {
-              mimeType: att.mimeType,
-              data: att.data
-            }
+            inlineData: { mimeType: att.mimeType, data: att.data }
           });
         } else if (att.kind === 'text' && typeof att.content === 'string') {
           const safeName = String(att.name || 'file').slice(0, 100);
@@ -445,14 +611,12 @@ app.post('/api/chat', async (req, res) => {
     }
 
     const requestBody = JSON.stringify({
-      system_instruction: {
-        parts: [{ text: systemInstruction }]
-      },
+      system_instruction: { parts: [{ text: systemInstruction }] },
       contents,
       generationConfig: {
         temperature: safeMode === 'coder' || safeMode === 'games' ? 0.45 : 0.78,
         topP: 0.95,
-        maxOutputTokens: safeMode === 'games' ? 8192 : 4096
+        maxOutputTokens: safeMode === 'games' || safeMode === 'tutor' ? 8192 : 4096
       }
     });
 
@@ -478,7 +642,7 @@ app.post('/api/chat', async (req, res) => {
             'x-goog-api-key': apiKey
           },
           body: requestBody,
-          signal: AbortSignal.timeout(30000)
+          signal: AbortSignal.timeout(32000)
         });
         if (!r.ok) {
           const json = await r.json().catch(() => ({}));
@@ -499,45 +663,19 @@ app.post('/api/chat', async (req, res) => {
         cachedWorkingModel = result.modelId;
         break;
       }
-      if (result.status === 401 || result.status === 403) {
-        break;
-      }
-    }
-
-    if (result && !result.ok && result.status !== 401 && result.status !== 403) {
-      const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-        headers: { 'x-goog-api-key': apiKey },
-        signal: AbortSignal.timeout(10000)
-      }).catch(() => null);
-      if (listRes && listRes.ok) {
-        const listData = await listRes.json().catch(() => ({}));
-        const available = (listData.models || [])
-          .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-          .map((m) => String(m.name || '').replace(/^models\//, ''));
-        const preferred =
-          available.find((n) => n.includes('3.5-flash-lite') && !n.includes('tts') && !n.includes('image')) ||
-          available.find((n) => n.includes('3.8-flash') && !n.includes('tts') && !n.includes('image')) ||
-          available.find((n) => n.includes('flash') && !n.includes('tts') && !n.includes('image') && !n.includes('audio')) ||
-          available[0];
-        if (preferred && !candidateModels.includes(preferred)) {
-          result = await openStream(preferred);
-          if (result.ok) {
-            cachedWorkingModel = result.modelId;
-          }
-        }
-      }
+      if (result.status === 401 || result.status === 403) break;
     }
 
     if (!result || !result.ok || !result.response?.body) {
       const rawStatus = result?.status || 502;
-      const status = rawStatus === 400 || rawStatus === 403 ? 401 : rawStatus;
-      return res.status(status).json({
-        code: status === 401 ? 'INVALID_API_KEY' : 'UPSTREAM_ERROR',
-        error: status === 401
-          ? 'مفتاح تشغيل ChatEGY غير صحيح أو منتهي.'
+      const statusCode = rawStatus === 400 || rawStatus === 403 ? 401 : rawStatus;
+      return res.status(statusCode).json({
+        code: statusCode === 401 ? 'INVALID_API_KEY' : 'UPSTREAM_ERROR',
+        error: statusCode === 401
+          ? 'مفتاح تشغيل شات إيجي غير صحيح أو منتهي.'
           : rawStatus === 429
-            ? 'محرك ChatEGY عليه ضغط لحظي دلوقتي، استنى 10 ثواني وجرب تاني.'
-            : 'حصلت مشكلة مؤقتة في محرك ChatEGY. جرب تاني بعد لحظات.'
+            ? 'محرك شات إيجي عليه ضغط لحظي، استنى 10 ثواني وجرب تاني.'
+            : 'حصلت مشكلة مؤقتة في محرك شات إيجي. جرب تاني بعد لحظات.'
       });
     }
 
@@ -580,154 +718,167 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
-    let quotaPayload;
-    if (isGuest) {
-      quotaPayload = sentAnyText ? recordGuestUsage(req) : getGuestStats(req);
-    } else if (unlimited) {
-      quotaPayload = {
-        isGuest: false,
-        isUnlimited: true,
-        messagesRemaining: USER_MSG_LIMIT,
-        messagesLimit: USER_MSG_LIMIT,
-        imagesRemaining: USER_IMG_LIMIT,
-        imagesLimit: USER_IMG_LIMIT,
-        docsRemaining: USER_DOC_LIMIT,
-        docsLimit: USER_DOC_LIMIT
-      };
-    } else {
-      const updated = sentAnyText
-        ? recordUserUsage(user.uid, imgCount, docCount)
-        : getUserRollingStats(user.uid);
-      quotaPayload = { isGuest: false, isUnlimited: false, ...updated };
-    }
-
-    res.write(`data: ${JSON.stringify({ done: true, quota: quotaPayload })}\n\n`);
+    const updatedQuota = sentAnyText ? await chargeCredits(req, user, totalCost) : status;
+    res.write(`data: ${JSON.stringify({ done: true, quota: updatedQuota })}\n\n`);
     return res.end();
   } catch (err) {
     console.error('Chat API error:', err);
     if (!res.headersSent) {
-      return res.status(500).json({
-        error: 'حصل خطأ غير متوقع في السيرفر. جرب تاني بعد لحظات.'
-      });
+      return res.status(500).json({ error: 'حصل خطأ غير متوقع في السيرفر.' });
     }
     res.write(`data: ${JSON.stringify({ error: 'انقطع الاتصال أثناء الكتابة.' })}\n\n`);
     return res.end();
   }
 });
 
-function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
-  const byteRate = sampleRate * channels * (bitsPerSample / 8);
-  const blockAlign = channels * (bitsPerSample / 8);
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0);
-  header.writeUInt32LE(36 + pcmBuffer.length, 4);
-  header.write('WAVE', 8);
-  header.write('fmt ', 12);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(channels, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(byteRate, 28);
-  header.writeUInt16LE(blockAlign, 32);
-  header.writeUInt16LE(bitsPerSample, 34);
-  header.write('data', 36);
-  header.writeUInt32LE(pcmBuffer.length, 40);
-  return Buffer.concat([header, pcmBuffer]);
-}
-
 app.post('/api/tts', async (req, res) => {
   try {
     const { text = '', voice = 'Puck' } = req.body || {};
-    const cleaned = String(text)
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/[*_`#>~]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 900);
-
-    if (!cleaned) {
-      return res.status(400).json({ error: 'النص فاضي.' });
-    }
-
-    const headerKey = typeof req.headers['x-gemini-api-key'] === 'string'
-      ? req.headers['x-gemini-api-key'].trim()
-      : '';
-    const apiKey = process.env.GEMINI_API_KEY || headerKey;
-
+    const apiKey = getApiKey(req);
     if (!apiKey) {
       return res.status(401).json({ code: 'MISSING_API_KEY', error: 'مفتاح التشغيل غير مفعّل.' });
     }
 
-    const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
-    const ttsModels = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
-
-    const buildPayload = (includeLang) =>
-      JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: cleaned }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            ...(includeLang ? { languageCode: 'ar-EG' } : {}),
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: safeVoice }
-            }
-          }
-        }
-      });
-
-    let audioPart = null;
-    for (const modelId of ttsModels) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-      for (const includeLang of [true, false]) {
-        try {
-          const r = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey
-            },
-            body: buildPayload(includeLang),
-            signal: AbortSignal.timeout(22000)
-          });
-          if (!r.ok) {
-            const errJson = await r.json().catch(() => ({}));
-            console.error(`TTS ${modelId} (lang=${includeLang}) failed (${r.status}):`, errJson?.error?.message || 'unknown');
-            if (r.status === 401 || r.status === 403) break;
-            if (r.status === 400 && includeLang) continue;
-            break;
-          }
-          const json = await r.json().catch(() => ({}));
-          const parts = json?.candidates?.[0]?.content?.parts || [];
-          audioPart = parts.find((p) => p?.inlineData?.data);
-          if (audioPart) break;
-        } catch (e) {
-          console.error('TTS fetch error:', modelId, e?.name || e?.message);
-          break;
-        }
-      }
-      if (audioPart) break;
-    }
-
-    if (!audioPart?.inlineData?.data) {
+    const result = await synthesizeTtsBase64(text, voice, apiKey);
+    if (!result) {
       return res.status(503).json({ error: 'تعذر تجهيز الصوت دلوقتي، جرب تاني بعد لحظات.' });
     }
-
-    const rawMime = String(audioPart.inlineData.mimeType || 'audio/wav');
-    let audioBase64 = audioPart.inlineData.data;
-    let outMime = rawMime;
-
-    if (rawMime.toLowerCase().includes('l16') || rawMime.toLowerCase().includes('pcm')) {
-      const rateMatch = rawMime.match(/rate=(\d+)/i);
-      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-      const pcmBuf = Buffer.from(audioBase64, 'base64');
-      audioBase64 = wrapPcmAsWav(pcmBuf, sampleRate).toString('base64');
-      outMime = 'audio/wav';
-    }
-
-    return res.json({ audioBase64, mimeType: outMime });
+    return res.json(result);
   } catch (err) {
     console.error('TTS API error:', err);
     return res.status(500).json({ error: 'حصلت مشكلة أثناء تجهيز الصوت.' });
+  }
+});
+
+app.post('/api/generate-image', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    const { prompt = '', isLessonIllustration = false } = req.body || {};
+    const cleanPrompt = String(prompt || '').trim();
+    if (!cleanPrompt) {
+      return res.status(400).json({ error: 'اكتب وصف الصورة اللي عايز تصنعها.' });
+    }
+
+    const status = await getCreditStatus(req, user);
+    if (!isLessonIllustration && !status.isUnlimited) {
+      if (status.credits < COST_AI_IMAGE) {
+        return res.status(429).json({
+          code: 'INSUFFICIENT_CREDITS',
+          quota: status,
+          error: `صناعة صورة بالذكاء الاصطناعي بتحتاج ${COST_AI_IMAGE} كريدت (رصيدك الحالي ${status.credits}). اشحن باقة كريدت من القائمة!`
+        });
+      }
+    }
+
+    const apiKey = getApiKey(req);
+    const img = await generateImageBuffer(cleanPrompt, apiKey);
+    if (!img) {
+      return res.status(503).json({ error: 'تعذر توليد الصورة دلوقتي، جرب وصف تاني أو بعد لحظات.' });
+    }
+
+    const updatedQuota = isLessonIllustration
+      ? status
+      : await chargeCredits(req, user, COST_AI_IMAGE);
+
+    return res.json({
+      imageUrl: `data:${img.mimeType};base64,${img.base64}`,
+      quota: updatedQuota
+    });
+  } catch (err) {
+    console.error('Image generation error:', err);
+    return res.status(500).json({ error: 'حصلت مشكلة أثناء صناعة الصورة.' });
+  }
+});
+
+app.post('/api/generate-video', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    const { prompt = '', voice = 'Puck' } = req.body || {};
+    const cleanPrompt = String(prompt || '').trim();
+    if (!cleanPrompt) {
+      return res.status(400).json({ error: 'اكتب وصف الفيديو اللي عايز تصنعه.' });
+    }
+
+    const status = await getCreditStatus(req, user);
+    if (!status.isUnlimited && status.credits < COST_AI_VIDEO) {
+      return res.status(429).json({
+        code: 'INSUFFICIENT_CREDITS',
+        quota: status,
+        error: `صناعة فيديو بالذكاء الاصطناعي بتحتاج ${COST_AI_VIDEO} كريدت (رصيدك الحالي ${status.credits}). اشحن باقة كريدت من القائمة!`
+      });
+    }
+
+    const apiKey = getApiKey(req);
+
+    // 1. Try native Gemini Omni video generation if API key has access
+    if (apiKey) {
+      try {
+        const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-omni-1.2-flash:generateContent';
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
+            generationConfig: { responseModalities: ['VIDEO'] }
+          }),
+          signal: AbortSignal.timeout(45000)
+        });
+        if (r.ok) {
+          const json = await r.json().catch(() => ({}));
+          const parts = json?.candidates?.[0]?.content?.parts || [];
+          const vidPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('video/'));
+          if (vidPart) {
+            const updatedQuota = await chargeCredits(req, user, COST_AI_VIDEO);
+            return res.json({
+              type: 'native_video',
+              videoUrl: `data:${vidPart.inlineData.mimeType};base64,${vidPart.inlineData.data}`,
+              quota: updatedQuota
+            });
+          }
+        }
+      } catch {
+        // Fall back to ChatEGY AI Cinematic Video Storyboard Engine
+      }
+    }
+
+    // 2. ChatEGY AI Motion Video Engine: 3 AI cinematic frames + Egyptian narration voiceover
+    const scenePrompts = [
+      `Cinematic wide establishing shot: ${cleanPrompt}, ultra detailed, dramatic volumetric lighting, 4k movie still`,
+      `Cinematic dynamic medium action shot: ${cleanPrompt}, vivid atmosphere, sharp focus, film color grading`,
+      `Cinematic epic finale shot: ${cleanPrompt}, golden hour glow, breathtaking visual composition, 4k`
+    ];
+
+    const narrationText = `أهلاً بيك في استوديو شات إيجي! ده فيديو ذكاء اصطناعي معمول مخصوص لفكرتك: ${cleanPrompt}.`;
+
+    const [img1, img2, img3, audioObj] = await Promise.all([
+      generateImageBuffer(scenePrompts[0], apiKey),
+      generateImageBuffer(scenePrompts[1], apiKey),
+      generateImageBuffer(scenePrompts[2], apiKey),
+      synthesizeTtsBase64(narrationText, voice, apiKey)
+    ]);
+
+    const frames = [img1, img2, img3]
+      .filter(Boolean)
+      .map((img) => `data:${img.mimeType};base64,${img.base64}`);
+
+    if (frames.length === 0) {
+      return res.status(503).json({ error: 'تعذر تجهيز الفيديو دلوقتي، جرب تاني بعد لحظات.' });
+    }
+
+    const updatedQuota = await chargeCredits(req, user, COST_AI_VIDEO);
+    return res.json({
+      type: 'motion_storyboard',
+      frames,
+      caption: cleanPrompt,
+      audioUrl: audioObj ? `data:${audioObj.mimeType};base64,${audioObj.audioBase64}` : null,
+      quota: updatedQuota
+    });
+  } catch (err) {
+    console.error('Video generation error:', err);
+    return res.status(500).json({ error: 'حصلت مشكلة أثناء صناعة الفيديو.' });
   }
 });
 

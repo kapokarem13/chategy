@@ -2,7 +2,7 @@
   "entities": {
     "Conversation": {
       "title": "Conversation",
-      "description": "A saved Kemet AI chat conversation belonging to a signed-in user.",
+      "description": "A saved ChatEGY conversation belonging to a signed-in user.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -17,8 +17,8 @@
         },
         "mode": {
           "type": "string",
-          "description": "Selected Kemet AI assistant mode.",
-          "pattern": "^(general|tutor|coder|marketing|guide)$"
+          "description": "Selected ChatEGY assistant mode.",
+          "pattern": "^(general|tutor|games|media|coder|marketing|guide)$"
         },
         "tone": {
           "type": "string",
@@ -40,12 +40,76 @@
         }
       },
       "required": ["ownerId", "title", "mode", "tone", "messages", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "User credit wallet storing approved paid subscription plan and bonus credits.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "plan": {
+          "type": "string",
+          "pattern": "^(free|starter_50|pro_100|creator_500|vip_1000)$"
+        },
+        "bonusCredits": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "email", "plan", "bonusCredits", "updatedAt"]
+    },
+    "UpgradeRequest": {
+      "title": "UpgradeRequest",
+      "description": "Vodafone Cash or InstaPay subscription request for 50, 100, 500, or 1000 EGP credit packs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 320 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "planId": {
+          "type": "string",
+          "pattern": "^(starter_50|pro_100|creator_500|vip_1000)$"
+        },
+        "amountEgp": { "type": "number" },
+        "credits": { "type": "number" },
+        "paymentMethod": {
+          "type": "string",
+          "pattern": "^(vodafone_cash|instapay)$"
+        },
+        "transferRef": { "type": "string", "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "pattern": "^(pending|approved|rejected)$"
+        },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "ownerId",
+        "userEmail",
+        "userName",
+        "planId",
+        "amountEgp",
+        "credits",
+        "paymentMethod",
+        "transferRef",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/conversations/{conversationId}": {
       "schema": "Conversation",
-      "description": "User-owned Kemet AI conversations."
+      "description": "User-owned ChatEGY conversations."
+    },
+    "/wallets/{userId}": {
+      "schema": "Wallet",
+      "description": "User credit wallets updated only by developer admin."
+    },
+    "/upgradeRequests/{requestId}": {
+      "schema": "UpgradeRequest",
+      "description": "EGP credit top-up and subscription requests."
     }
   }
 }

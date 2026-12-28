@@ -4,23 +4,51 @@ rules_version = '2';
 // Collection conversations (ID: auto-generated) ->
 //   ownerId: string (required, immutable, == request.auth.uid, size 1..128)
 //   title: string (required, size 1..120)
-//   mode: string (required, enum: general | tutor | coder | marketing | guide)
+//   mode: string (required, enum: general | tutor | games | media | coder | marketing | guide)
 //   tone: string (required, enum: egyptian | arabic | bilingual)
 //   messages: list (required, size 0..100)
 //   createdAt: number (required, immutable, > 0)
 //   updatedAt: number (required, >= createdAt)
 //
+// Collection wallets (ID: {userId}) ->
+//   uid: string (required, immutable, == userId, size 1..128)
+//   email: string (required, size 0..320)
+//   plan: string (required, enum: free | starter_50 | pro_100 | creator_500 | vip_1000)
+//   bonusCredits: number (required, 0..1000000)
+//   updatedAt: number (required, > 0)
+//
+// Collection upgradeRequests (ID: auto-generated) ->
+//   ownerId: string (required, immutable, == request.auth.uid, size 1..128)
+//   userEmail: string (required, size 0..320)
+//   userName: string (required, size 1..120)
+//   planId: string (required, enum: starter_50 | pro_100 | creator_500 | vip_1000)
+//   amountEgp: number (required, enum: 50 | 100 | 500 | 1000)
+//   credits: number (required, enum: 1500 | 3500 | 20000 | 50000)
+//   paymentMethod: string (required, enum: vodafone_cash | instapay)
+//   transferRef: string (required, size 3..120)
+//   status: string (required, enum: pending | approved | rejected)
+//   createdAt: number (required, immutable, > 0)
+//   updatedAt: number (required, >= createdAt)
+//
 // Access Matrix:
-// Collection conversations ->
-//   get, list: owner only (resource.data.ownerId == request.auth.uid)
-//   create: authenticated owner (request.resource.data.ownerId == request.auth.uid) with schema validation
-//   update: owner only -> mutable fields: title, mode, tone, messages, updatedAt (ownerId, createdAt immutable)
-//   delete: owner only (resource.data.ownerId == request.auth.uid)
+// - conversations: get/list/create/update/delete -> owner only (ownerId == request.auth.uid)
+// - wallets: get -> owner or admin; list -> admin only; create -> owner (free/0 credits only) or admin; update/delete -> admin only
+// - upgradeRequests: get/list -> owner or admin; create -> owner (status == 'pending' only); update -> admin only; delete -> owner (pending) or admin
 
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'kapokarem13@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
     function hasRequiredFields(data, fields) {
@@ -36,11 +64,22 @@ service cloud.firestore {
     }
 
     function isValidMode(mode) {
-      return mode is string && mode in ['general', 'tutor', 'coder', 'marketing', 'guide'];
+      return mode is string && mode in ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
     }
 
     function isValidTone(tone) {
       return tone is string && tone in ['egyptian', 'arabic', 'bilingual'];
+    }
+
+    function isValidPlan(plan) {
+      return plan is string && plan in ['free', 'starter_50', 'pro_100', 'creator_500', 'vip_1000'];
+    }
+
+    function isValidPaidPlan(planId, amountEgp, credits) {
+      return (planId == 'starter_50' && amountEgp == 50 && credits == 1500)
+        || (planId == 'pro_100' && amountEgp == 100 && credits == 3500)
+        || (planId == 'creator_500' && amountEgp == 500 && credits == 20000)
+        || (planId == 'vip_1000' && amountEgp == 1000 && credits == 50000);
     }
 
     function isValidConversation(data) {
@@ -62,6 +101,57 @@ service cloud.firestore {
         && data.updatedAt >= data.createdAt;
     }
 
+    function isValidWallet(data, userId) {
+      return hasRequiredFields(data, ['uid', 'email', 'plan', 'bonusCredits', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'email', 'plan', 'bonusCredits', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() <= 320
+        && isValidPlan(data.plan)
+        && data.bonusCredits is number
+        && data.bonusCredits >= 0
+        && data.bonusCredits <= 1000000
+        && data.updatedAt is number
+        && data.updatedAt > 0;
+    }
+
+    function isValidUpgradeRequest(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'userEmail', 'userName', 'planId', 'amountEgp',
+          'credits', 'paymentMethod', 'transferRef', 'status', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'userEmail', 'userName', 'planId', 'amountEgp',
+          'credits', 'paymentMethod', 'transferRef', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.userEmail is string
+        && data.userEmail.size() <= 320
+        && data.userName is string
+        && data.userName.size() >= 1
+        && data.userName.size() <= 120
+        && data.planId is string
+        && data.amountEgp is number
+        && data.credits is number
+        && isValidPaidPlan(data.planId, data.amountEgp, data.credits)
+        && data.paymentMethod is string
+        && data.paymentMethod in ['vodafone_cash', 'instapay']
+        && data.transferRef is string
+        && data.transferRef.size() >= 3
+        && data.transferRef.size() <= 120
+        && data.status is string
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.updatedAt is number
+        && data.updatedAt >= data.createdAt;
+    }
+
     match /conversations/{conversationId} {
       allow get, list: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid;
@@ -77,6 +167,42 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /wallets/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidWallet(request.resource.data, userId)
+        && (isAdmin()
+          || (isOwner(userId)
+            && request.resource.data.plan == 'free'
+            && request.resource.data.bonusCredits == 0));
+
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidWallet(request.resource.data, userId);
+
+      allow delete: if isAdmin();
+    }
+
+    match /upgradeRequests/{requestId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && isValidUpgradeRequest(request.resource.data);
+
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['ownerId', 'userEmail', 'planId', 'amountEgp', 'credits', 'createdAt'])
+        && isValidUpgradeRequest(request.resource.data);
+
+      allow delete: if isAdmin()
+        || (isAuthenticated()
+          && resource.data.ownerId == request.auth.uid
+          && resource.data.status == 'pending');
     }
 
     match /{document=**} {

@@ -1769,3 +1769,379 @@ select {
   font-size: 0.84rem;
   line-height: 1.6;
 }
+
+/* Enhanced Whiteboard (Parts, Images, Questions & Exam) */
+.wb-surface-tall {
+  max-height: 410px;
+}
+
+.wb-summary {
+  font-size: 0.84rem;
+  color: #a7f3d0;
+  line-height: 1.6;
+  padding-bottom: 4px;
+}
+
+.wb-part-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-part-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wb-part-pill.active {
+  background: #fde047;
+  color: #091b18;
+  border-color: #fde047;
+}
+
+.wb-img-loading {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  color: #67e8f9;
+}
+
+.wb-lesson-img {
+  margin-top: 10px;
+  width: 100%;
+  max-height: 210px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+}
+
+.wb-check-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(5, 8, 22, 0.45);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-check-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.wb-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.wb-opt {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f1f5f9;
+  font-size: 0.81rem;
+  font-weight: 600;
+  text-align: right;
+  cursor: pointer;
+}
+
+.wb-opt.selected {
+  border-color: #67e8f9;
+  background: rgba(56, 189, 248, 0.2);
+}
+
+.wb-opt.correct {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.22);
+  color: #d1fae5;
+}
+
+.wb-opt.wrong {
+  border-color: #fb7185;
+  background: rgba(251, 113, 133, 0.22);
+  color: #fecdd3;
+}
+
+.wb-explain {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  line-height: 1.55;
+}
+
+.wb-exam-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fde047;
+  font-size: 0.94rem;
+}
+
+.wb-score-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #ecfdf5;
+  flex-wrap: wrap;
+}
+
+.wb-score-card p {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+}
+
+/* AI Generated Media Cards */
+.media-card {
+  margin: 10px 0;
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1px solid var(--border-accent);
+  background: rgba(5, 8, 22, 0.88);
+}
+
+.media-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(17, 25, 54, 0.92);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--cyan-bright);
+}
+
+.media-card-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.media-img,
+.media-video {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  display: block;
+  background: #040712;
+  cursor: pointer;
+}
+
+.game-building-card {
+  margin: 10px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.16));
+  border: 1px solid var(--border-accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cyan-bright);
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+/* Composer Quick Action Bar (Voice Note, Live Voice, AI Image, AI Video right next to input) */
+.composer-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+
+.quick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(17, 25, 54, 0.82);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.quick-pill:hover {
+  border-color: var(--border-accent);
+  color: var(--cyan-bright);
+}
+
+.quick-pill.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.22));
+  border-color: var(--cyan-bright);
+  color: var(--cyan-bright);
+}
+
+/* EGP Pricing Modal */
+.pricing-modal {
+  max-width: 620px;
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+
+.pricing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pricing-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pricing-balance {
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid var(--border-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.86rem;
+}
+
+.pricing-balance small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.pricing-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.plan-card {
+  position: relative;
+  text-align: right;
+  padding: 13px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(17, 25, 54, 0.82);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-card.active {
+  border-color: var(--cyan-bright);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(168, 85, 247, 0.18));
+}
+
+.plan-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-grad);
+  color: #050816;
+}
+
+.plan-price {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--cyan-bright);
+}
+
+.plan-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.plan-credits {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fde047;
+}
+
+.plan-perks {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.checkout-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.checkout-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.pricing-notice {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(52, 211, 153, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #d1fae5;
+  font-size: 0.82rem;
+}
+
+.admin-req-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-req-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(17, 25, 54, 0.84);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 600px) {
+  .plans-grid,
+  .wb-options {
+    grid-template-columns: 1fr;
+  }
+}

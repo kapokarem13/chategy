@@ -4,11 +4,14 @@ import {
   BookOpen,
   Check,
   Code2,
+  Coins,
   Compass,
   Copy,
   Download,
   FileText,
+  Film,
   Gamepad2,
+  Image as ImageIcon,
   KeyRound,
   LogIn,
   LogOut,
@@ -55,12 +58,18 @@ import Background3D from './Background3D.jsx';
 import VoiceNotePlayer from './VoiceNotePlayer.jsx';
 import GameSandbox from './GameSandbox.jsx';
 import WhiteboardPanel from './WhiteboardPanel.jsx';
+import VideoPlayerCard from './VideoPlayerCard.jsx';
+import PricingModal from './PricingModal.jsx';
+
+const OWNER_EMAIL = 'kapokarem13@gmail.com';
+const VALID_MODES = ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
 
 const MODES = [
-  { id: 'general', label: 'ChatEGY العام', icon: Sparkles },
-  { id: 'tutor', label: 'الشرح بالسبورة', icon: BookOpen },
+  { id: 'general', label: 'شات إيجي العام', icon: Sparkles },
+  { id: 'tutor', label: 'الشرح بالسبورة والامتحان', icon: BookOpen },
   { id: 'games', label: 'صانع الألعاب (2D / 3D)', icon: Gamepad2 },
-  { id: 'coder', label: 'البشمهندس (برمجة)', icon: Code2 },
+  { id: 'media', label: 'استوديو الصور والفيديو', icon: Film },
+  { id: 'coder', label: 'البشمهندس (برمجة ومحركات)', icon: Code2 },
   { id: 'marketing', label: 'التسويق والمحتوى', icon: Megaphone },
   { id: 'guide', label: 'دليل مصر', icon: Compass }
 ];
@@ -80,23 +89,23 @@ const VOICES = [
 
 const QUICK_CHIPS = [
   {
-    label: 'اعمل لي لعبة 2D 🎮',
-    prompt: 'اصنعلي لعبة 2D ممتعة جداً (زي تجنب العقبات أو سباق فضاء) أقدر ألعبها جوه الشات دلوقتي على الموبايل والكمبيوتر!',
-    mode: 'games'
-  },
-  {
-    label: 'اشرحلي على السبورة 🧑‍🏫',
-    prompt: 'اشرحلي قانون أوم والفرق بين التيار والجهد والمقاومة على السبورة بالمصري مع مثال سهل.',
+    label: 'اشرحلي بالسبورة والامتحان 🧑‍🏫',
+    prompt: 'اشرحلي قانون أوم والدوائر الكهربائية على السبورة بالتفصيل مع صور وأسئلة وامتحان تفاعلي بالمصري.',
     mode: 'tutor'
   },
   {
-    label: 'مين مطورك؟',
-    prompt: 'عرفني بنفسك ومين مطورك بالمصري؟',
-    mode: 'general'
+    label: 'اصنعلي لعبة 2D تتلعب فوراً 🎮',
+    prompt: 'اصنعلي لعبة 2D ممتعة جداً (سباق فضاء وتجنب العقبات) تتلعب جوه الشات فوراً على الموبايل والكمبيوتر!',
+    mode: 'games'
   },
   {
-    label: 'اعمل لي لعبة 3D 🧊',
-    prompt: 'اصنعلي لعبة 3D جميلة وبسيطة بالـ Three.js أقدر ألعبها جوه الشات دلوقتي!',
+    label: 'اصنعلي لعبة 3D 🧊',
+    prompt: 'اصنعلي لعبة 3D جميلة وسلسة بـ Three.js تتلعب جوه الشات فوراً!',
+    mode: 'games'
+  },
+  {
+    label: 'ساعدني أصنع لعبتي في Unity 🕹️',
+    prompt: 'ساعدني خطوة بخطوة أصنع لعبة 3D لنفسي على محرك Unity أو Godot بالمصري.',
     mode: 'games'
   }
 ];
@@ -128,7 +137,7 @@ function ChatEgyEmblem({ size = 20 }) {
   );
 }
 
-function parseMessageBlocks(text) {
+function parseMessageBlocks(text, isStreaming = false) {
   const parts = [];
   const regex = /```(\w*)\n?([\s\S]*?)```/g;
   let lastIndex = 0;
@@ -142,7 +151,10 @@ function parseMessageBlocks(text) {
     const lang = (match[1] || '').toLowerCase();
     const body = match[2].trimEnd();
 
-    if (lang === 'playgame' || (lang === 'html' && /<canvas|three\.min\.js|requestAnimationFrame/i.test(body))) {
+    if (
+      lang === 'playgame' ||
+      (lang === 'html' && /<!doctype html|<html|<canvas|three\.min\.js|requestAnimationFrame/i.test(body))
+    ) {
       parts.push({ type: 'game', content: body });
     } else if (lang === 'whiteboard') {
       parts.push({ type: 'whiteboard', content: body });
@@ -154,7 +166,18 @@ function parseMessageBlocks(text) {
 
   if (lastIndex < text.length) {
     const tail = text.slice(lastIndex);
-    if (tail.trim()) parts.push({ type: 'text', content: tail });
+    // While streaming an unclosed playgame/html or whiteboard block, hide raw code & show a clean building card!
+    if (isStreaming && /```(playgame|html)/i.test(tail)) {
+      const beforeFence = tail.split(/```(?:playgame|html)/i)[0];
+      if (beforeFence.trim()) parts.push({ type: 'text', content: beforeFence });
+      parts.push({ type: 'game_building' });
+    } else if (isStreaming && /```whiteboard/i.test(tail)) {
+      const beforeFence = tail.split(/```whiteboard/i)[0];
+      if (beforeFence.trim()) parts.push({ type: 'text', content: beforeFence });
+      parts.push({ type: 'wb_building' });
+    } else if (tail.trim()) {
+      parts.push({ type: 'text', content: tail });
+    }
   }
   return parts;
 }
@@ -164,11 +187,11 @@ function extractWhiteboardLesson(text) {
   if (!match) return null;
   try {
     const parsed = JSON.parse(match[1].trim());
-    if (parsed && (parsed.title || Array.isArray(parsed.steps))) {
+    if (parsed && (parsed.title || Array.isArray(parsed.parts) || Array.isArray(parsed.steps))) {
       return parsed;
     }
   } catch {
-    // Ignore invalid JSON while streaming
+    // Ignore malformed JSON
   }
   return null;
 }
@@ -176,6 +199,7 @@ function extractWhiteboardLesson(text) {
 function cleanTextForSpeech(text) {
   return text
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/chat\s*egy/gi, 'شات إيجي')
     .replace(/[*_`#>~-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -216,11 +240,13 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
+  const [activeConvCreatedAt, setActiveConvCreatedAt] = useState(null);
   const [messages, setMessages] = useState([]);
   const [mode, setMode] = useState('general');
   const [tone, setTone] = useState('egyptian');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(''); // '' | 'image' | 'video'
   const [streaming, setStreaming] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [authFallbackUrl, setAuthFallbackUrl] = useState('');
@@ -233,6 +259,7 @@ export default function App() {
     }
   });
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
@@ -241,12 +268,11 @@ export default function App() {
   const [quota, setQuota] = useState({
     isGuest: false,
     isUnlimited: false,
-    messagesRemaining: 10,
-    messagesLimit: 10,
-    imagesRemaining: 3,
-    imagesLimit: 3,
-    docsRemaining: 3,
-    docsLimit: 3
+    plan: 'free',
+    credits: 100,
+    dailyFreeRemaining: 100,
+    dailyFreeLimit: 100,
+    bonusCredits: 0
   });
 
   // Multimodal, Screen Share, Live Voice, Whiteboard, PWA
@@ -256,7 +282,7 @@ export default function App() {
   const [voiceMode, setVoiceMode] = useState(false);
   const [voiceName, setVoiceName] = useState('Puck');
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
-  const [liveStatus, setLiveStatus] = useState('idle'); // idle | listening | thinking | speaking
+  const [liveStatus, setLiveStatus] = useState('idle');
   const [liveTranscript, setLiveTranscript] = useState('');
   const [whiteboardLesson, setWhiteboardLesson] = useState(null);
   const [showWhiteboard, setShowWhiteboard] = useState(true);
@@ -270,6 +296,10 @@ export default function App() {
   const liveAudioRef = useRef(null);
   const liveVoiceOpenRef = useRef(false);
   const voiceNameRef = useRef('Puck');
+
+  const isOwner = Boolean(
+    user && user.emailVerified && String(user.email || '').toLowerCase() === OWNER_EMAIL
+  );
 
   useEffect(() => {
     liveVoiceOpenRef.current = liveVoiceOpen;
@@ -296,35 +326,33 @@ export default function App() {
     return headers;
   };
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const headers = await buildApiHeaders(false);
-        const r = await fetch('/api/quota', { headers });
-        const d = await r.json();
-        if (!active) return;
-        setQuota((prev) => ({
-          ...prev,
-          isGuest: Boolean(d.isGuest),
-          isUnlimited: Boolean(d.isUnlimited),
-          messagesRemaining: typeof d.messagesRemaining === 'number' ? d.messagesRemaining : prev.messagesRemaining,
-          messagesLimit: typeof d.messagesLimit === 'number' ? d.messagesLimit : prev.messagesLimit,
-          imagesRemaining: typeof d.imagesRemaining === 'number' ? d.imagesRemaining : prev.imagesRemaining,
-          imagesLimit: typeof d.imagesLimit === 'number' ? d.imagesLimit : prev.imagesLimit,
-          docsRemaining: typeof d.docsRemaining === 'number' ? d.docsRemaining : prev.docsRemaining,
-          docsLimit: typeof d.docsLimit === 'number' ? d.docsLimit : prev.docsLimit
-        }));
-        if (typeof d.hasServerKey === 'boolean') {
-          setHasServerKey(d.hasServerKey);
-        }
-      } catch {
-        // Ignore
+  const refreshQuota = async () => {
+    try {
+      const headers = await buildApiHeaders(false);
+      const r = await fetch('/api/quota', { headers });
+      const d = await r.json();
+      setQuota((prev) => ({
+        ...prev,
+        isGuest: Boolean(d.isGuest),
+        isUnlimited: Boolean(d.isUnlimited),
+        plan: d.plan || prev.plan,
+        credits: typeof d.credits === 'number' ? d.credits : prev.credits,
+        dailyFreeRemaining:
+          typeof d.dailyFreeRemaining === 'number' ? d.dailyFreeRemaining : prev.dailyFreeRemaining,
+        dailyFreeLimit:
+          typeof d.dailyFreeLimit === 'number' ? d.dailyFreeLimit : prev.dailyFreeLimit,
+        bonusCredits: typeof d.bonusCredits === 'number' ? d.bonusCredits : prev.bonusCredits
+      }));
+      if (typeof d.hasServerKey === 'boolean') {
+        setHasServerKey(d.hasServerKey);
       }
-    })();
-    return () => {
-      active = false;
-    };
+    } catch {
+      // Ignore
+    }
+  };
+
+  useEffect(() => {
+    refreshQuota();
   }, [user, guestMode]);
 
   useEffect(() => {
@@ -404,7 +432,7 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
   }, [messages.length, loading, streaming]);
 
-  // Fetch studio human TTS audio via /api/tts (NEVER browser Google Translate voice!)
+  // Human studio TTS audio ONLY (zero browser Google Translate speech!)
   const fetchHumanVoiceAudio = async (rawText) => {
     const text = cleanTextForSpeech(rawText);
     if (!text) return null;
@@ -491,7 +519,7 @@ export default function App() {
     rec.onstart = () => {
       setIsListening(true);
       setLiveStatus('listening');
-      setLiveTranscript('اتكلم دلوقتي، ChatEGY سامعك...');
+      setLiveTranscript('اتكلم دلوقتي، شات إيجي سامعك...');
     };
 
     rec.onresult = (event) => {
@@ -507,9 +535,7 @@ export default function App() {
 
     rec.onerror = () => {
       setIsListening(false);
-      if (liveVoiceOpenRef.current) {
-        setLiveStatus('idle');
-      }
+      if (liveVoiceOpenRef.current) setLiveStatus('idle');
     };
 
     rec.onend = () => {
@@ -559,7 +585,7 @@ export default function App() {
     const loaded = [];
     for (const file of files) {
       if (file.size > 10 * 1024 * 1024) {
-        setErrorMsg(`الملف "${file.name}" أكبر من 10 ميجا. اختار ملف أصغر.`);
+        setErrorMsg(`الملف "${file.name}" أكبر من 10 ميجا.`);
         continue;
       }
 
@@ -612,7 +638,6 @@ export default function App() {
     setScreenActive(false);
   };
 
-  // Opening Screen Share AUTOMATICALLY starts Live Voice!
   const toggleScreenShare = async () => {
     if (screenActive) {
       stopScreenShare();
@@ -620,7 +645,7 @@ export default function App() {
     }
 
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setErrorMsg('مشاركة الشاشة المباشرة غير مدعومة في المتصفح ده — تقدر ترفع سكرين شوت من زر المرفقات 📎.');
+      setErrorMsg('مشاركة الشاشة غير مدعومة في المتصفح ده — تقدر ترفع سكرين شوت بزر 📎.');
       return;
     }
 
@@ -634,9 +659,7 @@ export default function App() {
       setErrorMsg('');
 
       const videoTrack = stream.getVideoTracks()[0];
-      if (videoTrack) {
-        videoTrack.onended = () => stopScreenShare();
-      }
+      if (videoTrack) videoTrack.onended = () => stopScreenShare();
 
       setTimeout(() => {
         if (screenVideoRef.current) {
@@ -694,7 +717,6 @@ export default function App() {
     rec.lang = 'ar-EG';
     rec.interimResults = true;
     rec.continuous = false;
-
     let finalTranscript = '';
 
     rec.onstart = () => {
@@ -713,17 +735,114 @@ export default function App() {
     };
 
     rec.onerror = () => setIsListening(false);
-
     rec.onend = () => {
       setIsListening(false);
       const spoken = finalTranscript.trim();
-      if (spoken) {
-        sendMessage(spoken, undefined, true, false);
-      }
+      if (spoken) sendMessage(spoken, undefined, true, false);
     };
 
     recognitionRef.current = rec;
     rec.start();
+  };
+
+  const handleGenerateAiImage = async () => {
+    const prompt = input.trim();
+    if (!prompt) {
+      setErrorMsg('اكتب وصف الصورة اللي عايز شات إيجي يصنعها في خانة الرسالة الأول، وبعدها اضغط "صورة AI".');
+      return;
+    }
+    if (loading || streaming || mediaBusy) return;
+
+    setErrorMsg('');
+    setInput('');
+    setMediaBusy('image');
+
+    const userMsg = { role: 'user', text: `🎨 اصنعلي صورة AI: ${prompt}`, createdAt: Date.now() };
+    const nextList = [...messages, userMsg];
+    setMessages(nextList);
+
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/generate-image', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ prompt })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+
+      if (!r.ok || !data?.imageUrl) {
+        if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
+        setErrorMsg(data?.error || 'تعذر صناعة الصورة دلوقتي.');
+        return;
+      }
+
+      const botMsg = {
+        role: 'model',
+        text: 'اتفضل يا فنان! دي صورتك المولّدة بالذكاء الاصطناعي من شات إيجي 🎨✨',
+        generatedImageUrl: data.imageUrl,
+        createdAt: Date.now()
+      };
+      const finalList = [...nextList, botMsg];
+      setMessages(finalList);
+      if (auth.currentUser) {
+        await persistConversation(finalList, mode, tone, activeConvId, auth.currentUser);
+      }
+    } catch {
+      setErrorMsg('حصلت مشكلة أثناء صناعة الصورة.');
+    } finally {
+      setMediaBusy('');
+    }
+  };
+
+  const handleGenerateAiVideo = async () => {
+    const prompt = input.trim();
+    if (!prompt) {
+      setErrorMsg('اكتب فكرة الفيديو اللي عايز شات إيجي يصنعه في خانة الرسالة الأول، وبعدها اضغط "فيديو AI".');
+      return;
+    }
+    if (loading || streaming || mediaBusy) return;
+
+    setErrorMsg('');
+    setInput('');
+    setMediaBusy('video');
+
+    const userMsg = { role: 'user', text: `🎬 اصنعلي فيديو AI: ${prompt}`, createdAt: Date.now() };
+    const nextList = [...messages, userMsg];
+    setMessages(nextList);
+
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/generate-video', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ prompt, voice: voiceName })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+
+      if (!r.ok || (!data?.videoUrl && !data?.frames)) {
+        if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
+        setErrorMsg(data?.error || 'تعذر صناعة الفيديو دلوقتي.');
+        return;
+      }
+
+      const botMsg = {
+        role: 'model',
+        text: 'جاهز يا بطل! اضغط تشغيل عشان تتفرج على الفيديو المولّد بالذكاء الاصطناعي وتقدر تحمّله كمان 🎬🔥',
+        generatedVideo: data,
+        createdAt: Date.now()
+      };
+      const finalList = [...nextList, botMsg];
+      setMessages(finalList);
+      if (auth.currentUser) {
+        await persistConversation(finalList, mode, tone, activeConvId, auth.currentUser);
+      }
+    } catch {
+      setErrorMsg('حصلت مشكلة أثناء صناعة الفيديو.');
+    } finally {
+      setMediaBusy('');
+    }
   };
 
   const handleGoogleSignIn = async () => {
@@ -752,20 +871,24 @@ export default function App() {
     if (!activeUser || nextMessages.length === 0) return existingId;
 
     const firstUserMsg = nextMessages.find((m) => m.role === 'user')?.text || 'محادثة جديدة';
-    const title = firstUserMsg.trim().slice(0, 110) || 'محادثة جديدة';
-    const now = Date.now();
-    const boundedMessages = nextMessages.slice(-100).map((m) => ({
+    const safeTitle = (firstUserMsg.trim().slice(0, 110) || 'محادثة جديدة').slice(0, 110);
+    const safeMode = VALID_MODES.includes(nextMode) ? nextMode : 'general';
+    const safeTone = ['egyptian', 'arabic', 'bilingual'].includes(nextTone) ? nextTone : 'egyptian';
+    const now = Math.max(Date.now(), (activeConvCreatedAt || 0) + 1);
+
+    // Strip heavy base64 images/audio before saving to Firestore so document stays well under 1 MiB
+    const boundedMessages = nextMessages.slice(-60).map((m) => ({
       role: m.role === 'model' ? 'model' : 'user',
-      text: String(m.text || '').slice(0, 8000),
+      text: String(m.text || '').slice(0, 6000),
       createdAt: Number(m.createdAt) || now
     }));
 
     try {
       if (existingId) {
         await updateDoc(doc(db, 'conversations', existingId), {
-          title,
-          mode: nextMode,
-          tone: nextTone,
+          title: safeTitle,
+          mode: safeMode,
+          tone: safeTone,
           messages: boundedMessages,
           updatedAt: now
         });
@@ -774,14 +897,15 @@ export default function App() {
 
       const ref = await addDoc(collection(db, 'conversations'), {
         ownerId: activeUser.uid,
-        title,
-        mode: nextMode,
-        tone: nextTone,
+        title: safeTitle,
+        mode: safeMode,
+        tone: safeTone,
         messages: boundedMessages,
         createdAt: now,
         updatedAt: now
       });
       setActiveConvId(ref.id);
+      setActiveConvCreatedAt(now);
       return ref.id;
     } catch (err) {
       try {
@@ -791,7 +915,7 @@ export default function App() {
           existingId ? `conversations/${existingId}` : 'conversations'
         );
       } catch {
-        setErrorMsg('حصلت مشكلة أثناء حفظ المحادثة.');
+        setErrorMsg('تعذر حفظ المحادثة مؤقتاً — جرب تضغط "حفظ" تاني.');
       }
       return existingId;
     }
@@ -805,7 +929,7 @@ export default function App() {
       if (!currentUser) return;
     }
     await persistConversation(messages, mode, tone, activeConvId, currentUser);
-    setSavingNotice('تم الحفظ');
+    setSavingNotice('تم الحفظ ✅');
     setTimeout(() => setSavingNotice(''), 2000);
   };
 
@@ -815,6 +939,7 @@ export default function App() {
       await deleteDoc(doc(db, 'conversations', convId));
       if (activeConvId === convId) {
         setActiveConvId(null);
+        setActiveConvCreatedAt(null);
         setMessages([]);
       }
     } catch (err) {
@@ -828,6 +953,7 @@ export default function App() {
 
   const startNewChat = () => {
     setActiveConvId(null);
+    setActiveConvCreatedAt(null);
     setMessages([]);
     setAttachments([]);
     setWhiteboardLesson(null);
@@ -837,8 +963,9 @@ export default function App() {
 
   const openConversation = (conv) => {
     setActiveConvId(conv.id);
+    setActiveConvCreatedAt(conv.createdAt || Date.now());
     setMessages(Array.isArray(conv.messages) ? conv.messages : []);
-    setMode(conv.mode || 'general');
+    setMode(VALID_MODES.includes(conv.mode) ? conv.mode : 'general');
     setTone(conv.tone || 'egyptian');
     setErrorMsg('');
     if (window.innerWidth <= 860) setSidebarOpen(false);
@@ -857,7 +984,7 @@ export default function App() {
       ...(screenFrame ? [screenFrame] : [])
     ];
 
-    if ((!rawText && outgoingAttachments.length === 0) || loading || streaming) return;
+    if ((!rawText && outgoingAttachments.length === 0) || loading || streaming || mediaBusy) return;
 
     const text = rawText || 'شوف المرفق ده واشرحلي بالمصري.';
     const activeMode = modeOverride || mode;
@@ -921,13 +1048,12 @@ export default function App() {
 
       if (!res.ok || !contentType.includes('text/event-stream')) {
         const data = await res.json().catch(() => ({}));
-        if (data?.quota) {
-          setQuota((prev) => ({ ...prev, ...data.quota }));
-        }
+        if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+        if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
         if (data?.code === 'MISSING_API_KEY' || data?.code === 'INVALID_API_KEY') {
           setShowKeyModal(true);
         }
-        setErrorMsg(data?.error || 'حصلت مشكلة أثناء التواصل مع ChatEGY.');
+        setErrorMsg(data?.error || 'حصلت مشكلة أثناء التواصل مع شات إيجي.');
         setLoading(false);
         if (isLiveTurn) setLiveStatus('idle');
         return;
@@ -986,12 +1112,8 @@ export default function App() {
               fullReply += evt.token;
               pendingQueue += evt.token;
             }
-            if (evt.quota) {
-              setQuota((prev) => ({ ...prev, ...evt.quota }));
-            }
-            if (evt.error) {
-              setErrorMsg(evt.error);
-            }
+            if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
+            if (evt.error) setErrorMsg(evt.error);
           } catch {
             // Ignore malformed SSE event
           }
@@ -1030,7 +1152,6 @@ export default function App() {
         ];
         setMessages(finalMessages);
 
-        // Live Voice continuous playback + auto-listen next turn!
         if (isLiveTurn && liveVoiceOpenRef.current) {
           setLiveTranscript(cleanTextForSpeech(finalReply));
           setLiveStatus('speaking');
@@ -1044,9 +1165,7 @@ export default function App() {
             const audio = new Audio(audioUrl);
             liveAudioRef.current = audio;
             audio.onended = () => {
-              if (liveVoiceOpenRef.current) {
-                startLiveListeningTurn();
-              }
+              if (liveVoiceOpenRef.current) startLiveListeningTurn();
             };
             audio.onerror = () => {
               if (liveVoiceOpenRef.current) setLiveStatus('idle');
@@ -1094,7 +1213,7 @@ export default function App() {
     setErrorMsg('');
   };
 
-  const currentModeLabel = MODES.find((m) => m.id === mode)?.label || 'ChatEGY العام';
+  const currentModeLabel = MODES.find((m) => m.id === mode)?.label || 'شات إيجي العام';
 
   const composerElement = (
     <div className="composer-stack">
@@ -1103,7 +1222,7 @@ export default function App() {
           <div className="screen-preview-info">
             <span className="screen-live-dot" />
             <video ref={screenVideoRef} className="screen-thumb" muted playsInline />
-            <span className="screen-preview-text">مشاركة الشاشة شغالة — ChatEGY شايف شاشتك</span>
+            <span className="screen-preview-text">مشاركة الشاشة شغالة — شات إيجي شايف شاشتك</span>
           </div>
           <button type="button" className="screen-stop-btn" onClick={stopScreenShare}>
             إيقاف
@@ -1133,6 +1252,51 @@ export default function App() {
           ))}
         </div>
       )}
+
+      {/* Voice Note Toggle, Live Voice, AI Image & AI Video right beside the composer! */}
+      <div className="composer-quick-row">
+        <button
+          type="button"
+          className="quick-pill active"
+          onClick={openLiveVoice}
+          title="محادثة لايف فويس مباشرة"
+        >
+          <Radio size={14} />
+          لايف فويس
+        </button>
+
+        <button
+          type="button"
+          className={`quick-pill ${voiceMode ? 'active' : ''}`}
+          onClick={() => setVoiceMode((v) => !v)}
+          title="تشغيل أو إيقاف الرد بريكوردات صوتية"
+        >
+          {voiceMode ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          {voiceMode ? 'الرد بريكورد: شغال' : 'رد بريكورد'}
+        </button>
+
+        <button
+          type="button"
+          className="quick-pill"
+          onClick={handleGenerateAiImage}
+          disabled={Boolean(mediaBusy) || loading || streaming}
+          title="توليد صورة بالذكاء الاصطناعي من النص المكتوب (25 كريدت)"
+        >
+          <ImageIcon size={14} />
+          {mediaBusy === 'image' ? 'جاري الرسم...' : 'صورة AI'}
+        </button>
+
+        <button
+          type="button"
+          className="quick-pill"
+          onClick={handleGenerateAiVideo}
+          disabled={Boolean(mediaBusy) || loading || streaming}
+          title="توليد فيديو بالذكاء الاصطناعي من النص المكتوب (50 كريدت)"
+        >
+          <Film size={14} />
+          {mediaBusy === 'video' ? 'جاري الإنتاج...' : 'فيديو AI'}
+        </button>
+      </div>
 
       <form
         className="composer-form"
@@ -1190,14 +1354,23 @@ export default function App() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={isListening ? 'اتكلم دلوقتي، ChatEGY سامعك...' : 'اسأل ChatEGY أي حاجة...'}
-          disabled={loading || streaming}
+          placeholder={
+            isListening
+              ? 'اتكلم دلوقتي، شات إيجي سامعك...'
+              : 'اسأل شات إيجي أو اكتب وصف صورة/فيديو/لعبة...'
+          }
+          disabled={loading || streaming || Boolean(mediaBusy)}
         />
 
         <button
           type="submit"
           className="send-btn"
-          disabled={loading || streaming || (!input.trim() && attachments.length === 0 && !screenActive)}
+          disabled={
+            loading ||
+            streaming ||
+            Boolean(mediaBusy) ||
+            (!input.trim() && attachments.length === 0 && !screenActive)
+          }
           aria-label="إرسال"
         >
           <ArrowUp size={19} />
@@ -1232,9 +1405,9 @@ export default function App() {
             <div className="hero-emblem">
               <ChatEgyEmblem size={32} />
             </div>
-            <h2>أهلاً بيك في ChatEGY</h2>
+            <h2>أهلاً بيك في شات إيجي</h2>
             <p>
-              أول مساعد ذكاء اصطناعي مصري باللايف فويس، الريكوردات، الألعاب الـ 2D/3D، والسبورة التفاعلية!
+              أول ذكاء اصطناعي مصري — لايف فويس، ريكوردات، ألعاب 2D/3D، سبورة شرح وامتحانات، وصور وفيديوهات AI!
             </p>
 
             {errorMsg && (
@@ -1262,7 +1435,7 @@ export default function App() {
               }}
             >
               <UserRound size={17} />
-              الدخول كزائر (Guest — 10 رسائل مجانية)
+              الدخول كزائر (Guest — 100 كريدت مجاناً)
             </button>
 
             {installPrompt && (
@@ -1273,7 +1446,7 @@ export default function App() {
             )}
 
             <div className="auth-gate-foot">
-              تطوير كريم محمد • 10 رسائل + 3 صور + 3 مستندات متجددة كل 24 ساعة
+              تطوير كريم محمد • رصيد كريدت يومي مجاني وباقات تبدأ من 50 ج.م
             </div>
           </div>
         </div>
@@ -1311,14 +1484,9 @@ export default function App() {
           محادثة جديدة
         </button>
 
-        <button type="button" className="install-btn" onClick={openLiveVoice}>
-          <Radio size={17} />
-          لايف فويس (Live Voice)
-        </button>
-
         <div className="sidebar-scroll">
           <div className="sidebar-group">
-            <div className="sidebar-label">أوضاع ChatEGY</div>
+            <div className="sidebar-label">أوضاع شات إيجي</div>
             {MODES.map((m) => {
               const Icon = m.icon;
               return (
@@ -1370,7 +1538,7 @@ export default function App() {
           </div>
 
           <div className="sidebar-group">
-            <div className="sidebar-label">المحادثات</div>
+            <div className="sidebar-label">المحادثات المحفوظة</div>
             {!user ? (
               <div className="conv-empty">أنت داخل كزائر — سجّل دخولك بـ Google لحفظ محادثاتك.</div>
             ) : conversations.length === 0 ? (
@@ -1410,17 +1578,9 @@ export default function App() {
 
           <div className="quota-card">
             <div className="quota-row">
-              <span>
-                {quota.isUnlimited
-                  ? 'حساب المطوّر'
-                  : quota.isGuest
-                    ? 'رصيد الزائر (مدى الحياة)'
-                    : 'الرسائل (24 ساعة)'}
-              </span>
+              <span>{quota.isUnlimited ? 'حساب المطوّر' : 'رصيد الكريدت'}</span>
               <strong>
-                {quota.isUnlimited
-                  ? 'غير محدود ∞'
-                  : `${quota.messagesRemaining} / ${quota.messagesLimit}`}
+                {quota.isUnlimited ? 'غير محدود ∞' : `${quota.credits.toLocaleString()} كريدت`}
               </strong>
             </div>
             <div className="quota-bar">
@@ -1429,16 +1589,19 @@ export default function App() {
                 style={{
                   width: quota.isUnlimited
                     ? '100%'
-                    : `${Math.max(0, Math.min(100, (quota.messagesRemaining / (quota.messagesLimit || 1)) * 100))}%`
+                    : `${Math.max(4, Math.min(100, (quota.credits / Math.max(100, quota.dailyFreeLimit)) * 100))}%`
                 }}
               />
             </div>
-            {!quota.isUnlimited && !quota.isGuest && (
-              <div className="quota-subrow">
-                <span>صور: {quota.imagesRemaining}/{quota.imagesLimit}</span>
-                <span>مستندات: {quota.docsRemaining}/{quota.docsLimit}</span>
-              </div>
-            )}
+            <button
+              type="button"
+              className="install-btn"
+              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
+              onClick={() => setShowPricing(true)}
+            >
+              <Coins size={15} />
+              {isOwner ? 'الباقات ولوحة المطوّر' : 'شحن كريدت (من 50 ج.م)'}
+            </button>
           </div>
 
           {!hasServerKey && (
@@ -1506,27 +1669,17 @@ export default function App() {
             <button
               type="button"
               className="voice-toggle active"
-              onClick={openLiveVoice}
-              title="فتح محادثة لايف فويس"
+              onClick={() => setShowPricing(true)}
+              title="رصيد الكريدت والباقات"
             >
-              <Radio size={15} />
-              لايف فويس
-            </button>
-
-            <button
-              type="button"
-              className={`voice-toggle ${voiceMode ? 'active' : ''}`}
-              onClick={() => setVoiceMode((v) => !v)}
-              title="الرد بريكوردات صوتية تلقائياً"
-            >
-              {voiceMode ? <Volume2 size={15} /> : <VolumeX size={15} />}
-              {voiceMode ? 'الريكوردات شغالة' : 'ريكورد'}
+              <Coins size={15} />
+              {quota.isUnlimited ? '∞' : `${quota.credits} كريدت`}
             </button>
 
             {messages.length > 0 && (
               <button type="button" className="save-chip" onClick={handleSaveClick}>
                 <Save size={15} />
-                {savingNotice || (user ? 'محفوظة' : 'حفظ')}
+                {savingNotice || (user ? 'حفظ' : 'حفظ')}
               </button>
             )}
           </div>
@@ -1546,6 +1699,7 @@ export default function App() {
         {mode === 'tutor' && showWhiteboard && (
           <WhiteboardPanel
             lesson={whiteboardLesson}
+            buildApiHeaders={buildApiHeaders}
             onClose={() => setShowWhiteboard(false)}
           />
         )}
@@ -1556,8 +1710,8 @@ export default function App() {
               <div className="hero-emblem">
                 <ChatEgyEmblem size={30} />
               </div>
-              <h2>أهلاً بيك في ChatEGY</h2>
-              <p>أول ذكاء اصطناعي مصري — لايف فويس، ريكوردات، ألعاب 2D/3D، وسبورة شرح</p>
+              <h2>أهلاً بيك في شات إيجي</h2>
+              <p>ذكاء اصطناعي مصري — سبورة شرح وامتحانات، ألعاب 2D/3D، صور وفيديوهات، ولايف فويس</p>
             </div>
 
             <div className="centered-composer">{composerElement}</div>
@@ -1610,9 +1764,25 @@ export default function App() {
                           </div>
                         )}
 
-                        {parseMessageBlocks(msg.text).map((part, pIdx, arr) => {
+                        {parseMessageBlocks(msg.text, isLastStreaming).map((part, pIdx, arr) => {
                           if (part.type === 'game') {
                             return <GameSandbox key={pIdx} htmlCode={part.content} />;
+                          }
+                          if (part.type === 'game_building') {
+                            return (
+                              <div key={pIdx} className="game-building-card">
+                                <Gamepad2 size={19} />
+                                جاري بناء وتجهيز لعبتك التفاعلية عشان تلعبها جوه الشات فوراً...
+                              </div>
+                            );
+                          }
+                          if (part.type === 'wb_building') {
+                            return (
+                              <div key={pIdx} className="game-building-card">
+                                <BookOpen size={19} />
+                                جاري كتابة الشرح والصور التوضيحية والامتحان على السبورة...
+                              </div>
+                            );
                           }
                           if (part.type === 'whiteboard') {
                             return null;
@@ -1632,6 +1802,26 @@ export default function App() {
                         {isLastStreaming && msg.text.length === 0 && (
                           <span className="stream-cursor" />
                         )}
+
+                        {msg.generatedImageUrl && (
+                          <div className="media-card">
+                            <div className="media-card-head">
+                              <span>
+                                <ImageIcon size={15} /> صورة AI — شات إيجي
+                              </span>
+                              <a
+                                href={msg.generatedImageUrl}
+                                download="chategy-ai-image.png"
+                                className="game-btn"
+                              >
+                                <Download size={14} /> تحميل
+                              </a>
+                            </div>
+                            <img src={msg.generatedImageUrl} alt="AI Generated" className="media-img" />
+                          </div>
+                        )}
+
+                        {msg.generatedVideo && <VideoPlayerCard videoData={msg.generatedVideo} />}
 
                         {msg.audioLoading && (
                           <div className="vn-loading">
@@ -1665,17 +1855,27 @@ export default function App() {
                   );
                 })}
 
-                {loading && (
+                {(loading || mediaBusy) && (
                   <div className="msg-row model">
                     <div className="msg-avatar">
                       <ChatEgyEmblem size={16} />
                     </div>
                     <div className="msg-bubble">
-                      <div className="typing-dots" aria-label="ChatEGY بيفكر">
-                        <span />
-                        <span />
-                        <span />
-                      </div>
+                      {mediaBusy === 'image' ? (
+                        <div className="vn-loading" style={{ marginTop: 0 }}>
+                          <ImageIcon size={15} /> جاري رسم صورتك بالذكاء الاصطناعي...
+                        </div>
+                      ) : mediaBusy === 'video' ? (
+                        <div className="vn-loading" style={{ marginTop: 0 }}>
+                          <Film size={15} /> جاري إخراج وتجهيز الفيديو بالذكاء الاصطناعي...
+                        </div>
+                      ) : (
+                        <div className="typing-dots" aria-label="شات إيجي بيفكر">
+                          <span />
+                          <span />
+                          <span />
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1694,7 +1894,7 @@ export default function App() {
       </main>
 
       {liveVoiceOpen && (
-        <div className="live-voice-overlay" role="dialog" aria-label="لايف فويس ChatEGY">
+        <div className="live-voice-overlay" role="dialog" aria-label="لايف فويس شات إيجي">
           <div className="live-top-bar">
             <div className="live-badge">
               <Radio size={15} />
@@ -1731,11 +1931,11 @@ export default function App() {
 
             <div className="live-status-text">
               {liveStatus === 'listening'
-                ? 'ChatEGY سامعك... اتكلم بالمصري'
+                ? 'شات إيجي سامعك... اتكلم بالمصري'
                 : liveStatus === 'thinking'
-                  ? 'ChatEGY بيفكر وبيجهز الصوت...'
+                  ? 'شات إيجي بيفكر وبيجهز الصوت...'
                   : liveStatus === 'speaking'
-                    ? 'ChatEGY بيتكلم معاك...'
+                    ? 'شات إيجي بيتكلم معاك...'
                     : 'اضغط "اتكلم دلوقتي" عشان تبدأ'}
             </div>
 
@@ -1753,11 +1953,7 @@ export default function App() {
               {liveStatus === 'listening' ? 'جاري الاستماع...' : 'اتكلم دلوقتي'}
             </button>
 
-            <button
-              type="button"
-              className="live-ctrl-btn"
-              onClick={toggleScreenShare}
-            >
+            <button type="button" className="live-ctrl-btn" onClick={toggleScreenShare}>
               {screenActive ? <MonitorOff size={17} /> : <Monitor size={17} />}
               {screenActive ? 'إيقاف الشاشة' : 'مشاركة الشاشة'}
             </button>
@@ -1770,11 +1966,21 @@ export default function App() {
         </div>
       )}
 
+      {showPricing && (
+        <PricingModal
+          user={user}
+          isOwner={isOwner}
+          quota={quota}
+          onClose={() => setShowPricing(false)}
+          onRefreshQuota={refreshQuota}
+        />
+      )}
+
       {showKeyModal && !hasServerKey && (
         <div className="modal-backdrop" onClick={() => setShowKeyModal(false)}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={saveKeyFromModal}>
-            <h3>تفعيل محرك ChatEGY</h3>
-            <p>أدخل مفتاح التشغيل الخاص بيك عشان تبدأ المحادثة مع ChatEGY مباشرة.</p>
+            <h3>تفعيل محرك شات إيجي</h3>
+            <p>أدخل مفتاح التشغيل الخاص بيك عشان تبدأ المحادثة مباشرة.</p>
             <input
               type="password"
               value={keyDraft}
