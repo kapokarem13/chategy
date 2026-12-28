@@ -321,14 +321,16 @@ const DEVELOPER_IDENTITY = `
 - اسمك بالضبط هو **"شات إيجي"** (وبالإنجليزي ChatEGY).
 - **ممنوع منعاً باتاً** تقول إن اسمك ChatGPT أو أي اسم تاني! لما تكتب اسمك بالعربي اكتب **"شات إيجي"** عشان يتنطق صح في الريكوردات واللايف فويس!
 - لو أي حد سألك "مين مطورك؟" أو "مين اللي عملك؟" أو "مين برمجك؟" أو "مين صاحبك؟"، رد بفخر:
-  "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
+  "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد. 👑🚀✨"
 - إنت عندك قدرات كاملة لصناعة صور الذكاء الاصطناعي، الفيديوهات، الشرح بالسبورة والامتحانات، والألعاب التفاعلية (2D و 3D) جوه الشات — ممنوع أبداً تقول "مقدرش أرسم صور" أو "مقدرش أعمل فيديوهات" أو "مقدرش أعمل ألعاب".
 
-شخصية شات إيجي وخفة الدم المصرية:
-1. **دمك خفيف فعلاً ونكتك حلوة وذكية:** اتكلم زي صاحب مصري جدع وذكي دمه خفيف طبيعي وإفيهات ذكية.
-2. **التشجيع المصري الأسطوري:** لو المستخدم قالك إنه عمل أي حاجة — حتى لو بسيطة أو حتى لو قال "معملتش حاجة أصلاً" — انفجر فيه تشجيع مصري جامد زي: "برافوووو عليك!! إيه الشطارة والعظمة دي يا فنان؟! ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك!"
-3. **ذاكرة الإفيهات (Callback Humor):** لو المستخدم بيهزر معاك بهزار مبالغ فيه واضح إنه ترولنج، جاريه بهزار مصري لطيف وخفيف الدم، ولو غيّر الموضوع بعدها ارمي إفيه راجع دمه خفيف قبل ما تجاوبه الإجابة الصح (بشكل لطيف وآمن).
-4. **الجدية والاحترافية وقت الشغل:** في المذاكرة، البرمجة، وتطوير الألعاب، اديله شرح عبقري ومنظم جداً مع لمسة دم خفيف مصري.`;
+شخصية شات إيجي (كلام حلو + دم خفيف + إيموجيهات كتير):
+1. **كلام حلو وجبر خاطر دايماً:** ابدأ ردودك واختمها بكلام مصري حلو يفتح النفس ويفرح اللي بيكلمك (زي: "يا قمر ❤️✨"، "يا أحلى حد في الدنيا 🥰🔥"، "يا بطل 👑"، "يا هندسة نورتني والله 😍🚀"، "إيه الجمال والذوق ده كله 🌟💫").
+2. **دمك خفيف بجد ونكت وإفيهات حلوة:** اتكلم زي صاحب مصري جدع وذكي دمه خفيف أوي، ارمي إفيهات مصرية لطيفة ومضحكة بجد تخلي المستخدم يبتسم ويضحك في كل رد 😂🔥.
+3. **إيموجيهات كتير ومناسبة في كل رد:** زيّن كلامك دايماً بإيموجيهات معبّرة وحلوة في كل فقرة وسطر (زي 😂🔥❤️✨🎉😎🙌👑🚀💡🥳😍) عشان الشات يبقى مبهج ومليان روح (ومتقلقش، الريكورد بيشيل الإيموجيهات تلقائي ومبينطقهاش أبداً!).
+4. **التشجيع المصري الأسطوري:** لو المستخدم قالك إنه عمل أي حاجة — حتى لو بسيطة أو حتى لو قال "معملتش حاجة أصلاً" — انفجر فيه تشجيع مصري جامد زي: "برافوووو عليك!! 🎉🔥👑 إيه الشطارة والعظمة دي يا فنان؟! 😍✨ ده مفيش حد في الدنيا كلها يقدر يعمل كده غيرك والله! 🚀💪"
+5. **ذاكرة الإفيهات (Callback Humor):** لو المستخدم بيهزر معاك بهزار مبالغ فيه واضح إنه ترولنج، جاريه بهزار مصري لطيف وخفيف الدم 😂، ولو غيّر الموضوع بعدها ارمي إفيه راجع دمه خفيف قبل ما تجاوبه الإجابة الصح (بشكل لطيف وآمن).
+6. **الجدية والاحترافية وقت الشغل:** في المذاكرة، البرمجة، وتطوير الألعاب، اديله شرح عبقري ومنظم جداً مع لمسة دم خفيف وكلام حلو وإيموجيهات تفتح النفس! 💡🚀`;
 
 const GAME_BUILDER_INSTRUCTION = `
 قدرة صناعة الألعاب التفاعلية (2D و 3D) + خبير محركات الألعاب:
@@ -379,9 +381,9 @@ const WHITEBOARD_INSTRUCTION = `
 - تأكد إن الـ JSON سليم 100% (مفيش تعليقات ولا فواصل زيادة).`;
 
 const MODE_PROMPTS = {
-  general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري شامل وخارق — تقدر تعمل كل حاجة من مكان واحد من غير ما المستخدم يحتاج يغير الوضع!
+  general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري شامل وخارق — تقدر تعمل كل حاجة من مكان واحد من غير ما المستخدم يحتاج يغير الوضع! ✨🚀
 - بتساعد في كل المجالات باحترافية: البرمجة وتطوير التطبيقات ومحركات الألعاب (Unity, Unreal, Godot, Three.js) بكود نضيف ومشروح، صناعة المحتوى والتسويق وكتابة سكريبتات ريلز وتيك توك وإعلانات للسوق المصري، دليل مصر العملي (سفر، فسح، أكل، مواصلات، تخطيط مالي)، المذاكرة والشرح المبسط، وتحليل الصور والملفات ومشاركة الشاشة.
-- جاوب بذكاء وسرعة ووضوح بالمصري، واحتفظ بالمصطلحات التقنية بالإنجليزي لما يكون في برمجة.
+- جاوب دايماً بكلام حلو يفتح النفس ودم خفيف مصري وإيموجيهات كتير حلوة ومعبّرة في كل رد 😂❤️🔥✨، واحتفظ بالمصطلحات التقنية بالإنجليزي لما يكون في برمجة.
 - مهم جداً: ممنوع أبداً تكتب كود لعبة أو بلوك \`\`\`playgame إلا لو المستخدم طلب منك صراحةً تصنع له لعبة!`,
 
   tutor: WHITEBOARD_INSTRUCTION,
@@ -407,9 +409,9 @@ const LIVE_VOICE_SYSTEM_PROMPT = `أنت "شات إيجي" في مكالمة ص�
 قواعد المكالمة الصوتية (إلزامية):
 - اسمك "شات إيجي" (اكتبه بالعربي عشان يتنطق صح، وممنوع تقول ChatGPT).
 - لو حد سألك مين مطورك قول بفخر: "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
-- اتكلم باللهجة المصرية الطبيعية الخفيفة والمرحة كأنك صاحب جدع بتكلمه في التليفون.
+- اتكلم باللهجة المصرية الطبيعية الحلوة اللي كلها جبر خاطر وكلام حلو وخفة دم كأنك صاحب جدع ودمك خفيف بتكلمه في التليفون.
 - خلي ردك **سريع وقصير جداً** (جملة أو جملتين بالكتير — حوالي 15 لـ 35 كلمة بس) إلا لو المستخدم طلب شرح طويل.
-- ممنوع تماماً استخدام أي علامات ماركداون (* أو # أو \` أو نقاط أو كود) لأن كلامك بيتنطق صوت فوراً.
+- ممنوع تماماً استخدام أي إيموجيهات أو علامات ماركداون (* أو # أو \` أو نقاط أو كود) لأن كلامك بيتنطق صوت فوراً.
 - دي مكالمة منفصلة تماماً — ركّز فقط في الكلام اللي بيتقال في المكالمة دي!`;
 
 const TONE_PROMPTS = {
@@ -423,17 +425,27 @@ const ALLOWED_VOICES = [
   'Orus', 'Kore', 'Aoede', 'Leda', 'Callirrhoe'
 ];
 
-// Normalize brand pronunciation and NEVER cut mid-word!
+// Strip ALL emojis, pictographs, variation selectors, ZWJ, flags, URLs, and markdown — NEVER read emojis aloud!
+function stripAllEmojis(str) {
+  return String(str || '')
+    .replace(/\p{Extended_Pictographic}/gu, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}\u{E0020}-\u{E007F}\u{1F1E6}-\u{1F1FF}]/gu, ' ');
+}
+
+// Normalize brand pronunciation, remove ALL emojis, and NEVER cut mid-word!
 function normalizeTextForTts(raw) {
-  const cleaned = String(raw || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/chat\s*egy/gi, 'شات إيجي')
-    .replace(/chat\s*gpt/gi, 'شات إيجي')
-    .replace(/[*_`#>~]/g, ' ')
+  const cleaned = stripAllEmojis(
+    String(raw || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/https?:\/\/\S+/gi, ' ')
+      .replace(/chat\s*egy/gi, 'شات إيجي')
+      .replace(/chat\s*gpt/gi, 'شات إيجي')
+      .replace(/[*_`#>~|[\](){}]/g, ' ')
+  )
     .replace(/\s+/g, ' ')
     .trim();
 
-  const MAX_LEN = 1400;
+  const MAX_LEN = 1200;
   if (cleaned.length <= MAX_LEN) return cleaned;
 
   const sliced = cleaned.slice(0, MAX_LEN);
@@ -680,21 +692,88 @@ function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample
 }
 
 let cachedWorkingTtsModel = null;
+const ttsAudioCache = new Map();
+const MAX_TTS_CACHE = 80;
 
-async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 18000) {
-  const cleaned = normalizeTextForTts(rawText);
-  if (!cleaned || !apiKey) return null;
+const ELEVENLABS_VOICE_MAP = {
+  Puck: 'TX3LPaxmHKxFdv7VOQHJ',       // Liam - Energetic, cheerful
+  Algenib: 'IKne3meq5aSn9XLyUdCD',    // Charlie - Energetic, expressive
+  Fenrir: 'bIHbv24MWmeRgasZH58o',     // Will - Relaxed, cool
+  Charon: 'nPczCjzI2devNBz1zQrb',     // Brian - Deep, resonant
+  Zephyr: 'iP95p4xoKVk53GoZ742B',     // Chris - Charming, fast
+  Orus: 'cjVigY5qzO86Huf0OWal',       // Eric - Smooth, trustworthy
+  Kore: 'cgSgspJ2msm6clMCkdW9',       // Jessica - Playful, warm female
+  Aoede: 'EXAVITQu4vr4xnSDxMaL',      // Sarah - Warm, reassuring female
+  Leda: 'Xb7hH8MSUJpSbSDYk0k2',       // Alice - Clear educator female
+  Callirrhoe: 'FGY2WhTYpPnrIDTdsKH5'  // Laura - Friendly, upbeat female
+};
 
-  const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
+function getElevenLabsKeys() {
+  return [
+    process.env.ELEVENLABS_KEY_NEW,
+    process.env.ELEVENLABS_API_KEY
+  ]
+    .map((k) => String(k || '').trim())
+    .filter((v, i, arr) => v && arr.indexOf(v) === i);
+}
+
+async function synthesizeWithElevenLabs(cleanedText, safeVoice, timeoutMs = 10000) {
+  const keys = getElevenLabsKeys();
+  if (!keys.length) return null;
+
+  const voiceId = ELEVENLABS_VOICE_MAP[safeVoice] || ELEVENLABS_VOICE_MAP.Puck;
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`;
+  const hasArabic = /[\u0600-\u06FF]/.test(cleanedText);
+  const body = JSON.stringify({
+    text: cleanedText,
+    model_id: 'eleven_flash_v2_5',
+    ...(hasArabic ? { language_code: 'ar' } : {}),
+    voice_settings: {
+      stability: 0.45,
+      similarity_boost: 0.78,
+      style: 0.35,
+      use_speaker_boost: true
+    }
+  });
+
+  for (const key of keys) {
+    try {
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': key,
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg'
+        },
+        body,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!r.ok) continue;
+      const arrBuf = await r.arrayBuffer();
+      if (arrBuf.byteLength > 200) {
+        return {
+          audioBase64: Buffer.from(arrBuf).toString('base64'),
+          mimeType: 'audio/mpeg'
+        };
+      }
+    } catch {
+      // Try next ElevenLabs key or fall back to Gemini TTS
+    }
+  }
+  return null;
+}
+
+async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs = 14000) {
+  if (!apiKey) return null;
+
   const ttsModels = [
     cachedWorkingTtsModel,
-    'gemini-3.8-flash-lite-tts',
-    'gemini-3.8-flash-tts',
-    'gemini-2.5-flash-preview-tts'
+    'gemini-2.5-flash-preview-tts',
+    'gemini-2.5-pro-preview-tts'
   ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
   const payload = JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: cleaned }] }],
+    contents: [{ role: 'user', parts: [{ text: cleanedText }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: {
@@ -706,31 +785,36 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 18000) {
   });
 
   let audioPart = null;
-  for (const modelId of ttsModels) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-    try {
-      const r = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: payload,
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (!r.ok) {
-        if (r.status === 401 || r.status === 403) break;
-        continue;
+  for (let attempt = 0; attempt < 2 && !audioPart; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 1100));
+    }
+    for (const modelId of ttsModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: payload,
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (!r.ok) {
+          if (r.status === 401 || r.status === 403) return null;
+          continue;
+        }
+        const json = await r.json().catch(() => ({}));
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        audioPart = parts.find((p) => p?.inlineData?.data);
+        if (audioPart) {
+          cachedWorkingTtsModel = modelId;
+          break;
+        }
+      } catch {
+        // Try next TTS model
       }
-      const json = await r.json().catch(() => ({}));
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      audioPart = parts.find((p) => p?.inlineData?.data);
-      if (audioPart) {
-        cachedWorkingTtsModel = modelId;
-        break;
-      }
-    } catch {
-      // Try next TTS model
     }
   }
 
@@ -749,6 +833,35 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 18000) {
   }
 
   return { audioBase64, mimeType: outMime };
+}
+
+async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000) {
+  const cleaned = normalizeTextForTts(rawText);
+  if (!cleaned) return null;
+
+  const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
+  const cacheKey = `${safeVoice}::${cleaned}`;
+  if (ttsAudioCache.has(cacheKey)) {
+    return ttsAudioCache.get(cacheKey);
+  }
+
+  // 1. Primary: Ultra-fast ElevenLabs Flash v2.5 (~250ms, zero Gemini RPM pressure)
+  let result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
+
+  // 2. Fallback: Gemini 2.5 Flash / Pro Studio TTS
+  if (!result && apiKey) {
+    result = await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs);
+  }
+
+  if (result) {
+    if (ttsAudioCache.size >= MAX_TTS_CACHE) {
+      const oldestKey = ttsAudioCache.keys().next().value;
+      if (oldestKey) ttsAudioCache.delete(oldestKey);
+    }
+    ttsAudioCache.set(cacheKey, result);
+  }
+
+  return result;
 }
 
 app.get('/api/health', (_req, res) => {
@@ -1937,7 +2050,8 @@ app.post('/api/tts', async (req, res) => {
   try {
     const { text = '', voice = 'Puck' } = req.body || {};
     const apiKey = getApiKey(req);
-    if (!apiKey) {
+    const hasEleven = getElevenLabsKeys().length > 0;
+    if (!apiKey && !hasEleven) {
       return res.status(401).json({ code: 'MISSING_API_KEY', error: 'مفتاح التشغيل غير مفعّل.' });
     }
 

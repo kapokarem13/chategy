@@ -226,10 +226,14 @@ function extractWhiteboardLesson(text) {
 }
 
 function cleanTextForSpeech(text) {
-  return text
+  return String(text || '')
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\p{Extended_Pictographic}/gu, ' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}\u{E0020}-\u{E007F}\u{1F1E6}-\u{1F1FF}]/gu, ' ')
     .replace(/chat\s*egy/gi, 'شات إيجي')
-    .replace(/[*_`#>~-]/g, ' ')
+    .replace(/chat\s*gpt/gi, 'شات إيجي')
+    .replace(/[*_`#>~|[\](){}-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -592,18 +596,19 @@ export default function App() {
       prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: true } : m))
     );
     try {
-      let audioUrl = await fetchHumanVoiceAudio(rawText);
-      if (!audioUrl && isAuto) {
-        await new Promise((r) => setTimeout(r, 1500));
+      let audioUrl = null;
+      const delays = [0, 800, 1800];
+      for (let i = 0; i < delays.length; i++) {
+        if (delays[i] > 0) {
+          await new Promise((r) => setTimeout(r, delays[i]));
+        }
         audioUrl = await fetchHumanVoiceAudio(rawText);
+        if (audioUrl) break;
       }
       if (!audioUrl) {
         setMessages((prev) =>
           prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
         );
-        if (!isAuto) {
-          setErrorMsg('محرك الصوت عليه ضغط لحظي، اضغط "ريكورد صوتي" تاني بعد ثواني.');
-        }
         return;
       }
       setMessages((prev) =>
