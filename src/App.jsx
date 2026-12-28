@@ -310,7 +310,8 @@ export default function App() {
   const [attachments, setAttachments] = useState([]);
   const [screenActive, setScreenActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [voiceMode, setVoiceMode] = useState(false);
+  const [autoPlayVoice, setAutoPlayVoice] = useState(true);
+  const autoPlayVoiceRef = useRef(true);
   const [voiceName, setVoiceName] = useState('Puck');
   const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
@@ -543,17 +544,29 @@ export default function App() {
     return `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
   };
 
-  const generateVoiceNote = async (rawText, msgCreatedAt, autoPlay = true) => {
+  useEffect(() => {
+    autoPlayVoiceRef.current = autoPlayVoice;
+  }, [autoPlayVoice]);
+
+  const generateVoiceNote = async (rawText, msgCreatedAt, autoPlay = true, isAuto = false) => {
+    const speakable = cleanTextForSpeech(rawText);
+    if (!speakable) return;
     setMessages((prev) =>
       prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: true } : m))
     );
     try {
-      const audioUrl = await fetchHumanVoiceAudio(rawText);
+      let audioUrl = await fetchHumanVoiceAudio(rawText);
+      if (!audioUrl && isAuto) {
+        await new Promise((r) => setTimeout(r, 1500));
+        audioUrl = await fetchHumanVoiceAudio(rawText);
+      }
       if (!audioUrl) {
         setMessages((prev) =>
           prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
         );
-        setErrorMsg('محرك الصوت عليه ضغط لحظي، اضغط "ريكورد صوتي" تاني بعد ثواني.');
+        if (!isAuto) {
+          setErrorMsg('محرك الصوت عليه ضغط لحظي، اضغط "ريكورد صوتي" تاني بعد ثواني.');
+        }
         return;
       }
       setMessages((prev) =>
@@ -567,7 +580,9 @@ export default function App() {
       setMessages((prev) =>
         prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
       );
-      setErrorMsg('تعذر تجهيز الريكورد دلوقتي، جرب تاني بعد لحظات.');
+      if (!isAuto) {
+        setErrorMsg('تعذر تجهيز الريكورد دلوقتي، جرب تاني بعد لحظات.');
+      }
     }
   };
 
@@ -1526,8 +1541,8 @@ export default function App() {
           } else if (liveVoiceOpenRef.current) {
             setLiveStatus('idle');
           }
-        } else if (voiceMode || autoVoiceNote) {
-          generateVoiceNote(finalReply, botTimestamp, true);
+        } else {
+          generateVoiceNote(finalReply, botTimestamp, autoPlayVoiceRef.current, true);
         }
 
         if (auth.currentUser) {
@@ -1752,7 +1767,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Voice Note Toggle, Live Voice, AI Image & AI Video right beside the composer! */}
+      {/* Live Voice, AI Image & AI Video right beside the composer! */}
       <div className="composer-quick-row">
         <button
           type="button"
@@ -1762,16 +1777,6 @@ export default function App() {
         >
           <Radio size={14} />
           لايف فويس
-        </button>
-
-        <button
-          type="button"
-          className={`quick-pill ${voiceMode ? 'active' : ''}`}
-          onClick={() => setVoiceMode((v) => !v)}
-          title="تشغيل أو إيقاف الرد بريكوردات صوتية"
-        >
-          {voiceMode ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          {voiceMode ? 'الرد بريكورد: شغال' : 'رد بريكورد'}
         </button>
 
         <button
@@ -2054,6 +2059,16 @@ export default function App() {
                     ))}
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  className={`sidebar-mode-btn ${autoPlayVoice ? 'active' : ''}`}
+                  onClick={() => setAutoPlayVoice((v) => !v)}
+                  title="تشغيل الريكورد تلقائياً أول ما يتحمل أو الانتظار لحد ما تدوس تشغيل"
+                >
+                  {autoPlayVoice ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                  {autoPlayVoice ? 'تشغيل الريكورد تلقائياً: شغال' : 'تشغيل الريكورد تلقائياً: مقفول'}
+                </button>
               </div>
             )}
           </div>

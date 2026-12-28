@@ -680,7 +680,7 @@ function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample
 
 let cachedWorkingTtsModel = null;
 
-async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000) {
+async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 18000) {
   const cleaned = normalizeTextForTts(rawText);
   if (!cleaned || !apiKey) return null;
 
@@ -688,7 +688,8 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000) {
   const ttsModels = [
     cachedWorkingTtsModel,
     'gemini-3.8-flash-lite-tts',
-    'gemini-3.8-flash-tts'
+    'gemini-3.8-flash-tts',
+    'gemini-2.5-flash-preview-tts'
   ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
   const payload = JSON.stringify({
