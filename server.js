@@ -405,18 +405,23 @@ async function translatePromptToEnglish(rawPrompt, apiKey) {
   return text;
 }
 
-async function generateImageBuffer(prompt, apiKey) {
+let geminiImageSkipUntil = 0;
+
+async function generateImageBuffer(prompt, apiKey, opts = {}) {
   const rawPrompt = String(prompt || '').trim().slice(0, 800);
   if (!rawPrompt) return null;
-  const cleanPrompt = await translatePromptToEnglish(rawPrompt, apiKey);
+  const cleanPrompt = opts.skipTranslation
+    ? rawPrompt
+    : await translatePromptToEnglish(rawPrompt, apiKey);
 
-  // 1. Try Gemini Native Image models first if API key exists
-  if (apiKey) {
+  // 1. Try Gemini Native Image models first if API key exists and not in cooldown
+  if (apiKey && Date.now() >= geminiImageSkipUntil) {
     const imgModels = [
-      'gemini-3.1-flash-lite-image',
+      'gemini-nano-banana-3',
       'gemini-3.1-flash-image',
-      'gemini-2.5-flash-image'
+      'gemini-3-pro-image'
     ];
+    let allUnavailable = true;
     for (const modelId of imgModels) {
       try {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
@@ -432,12 +437,13 @@ async function generateImageBuffer(prompt, apiKey) {
               responseModalities: ['TEXT', 'IMAGE']
             }
           }),
-          signal: AbortSignal.timeout(22000)
+          signal: AbortSignal.timeout(14000)
         });
         if (!r.ok) {
           if (r.status === 401 || r.status === 403) break;
           continue;
         }
+        allUnavailable = false;
         const json = await r.json().catch(() => ({}));
         const parts = json?.candidates?.[0]?.content?.parts || [];
         const imgPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('image/'));
@@ -451,25 +457,49 @@ async function generateImageBuffer(prompt, apiKey) {
         // Try next image model
       }
     }
+    if (allUnavailable) {
+      // Avoid wasting time on unavailable image tier for 10 minutes
+      geminiImageSkipUntil = Date.now() + 10 * 60 * 1000;
+    }
   }
 
-  // 2. Reliable free AI image generation fallback (Pollinations)
-  try {
-    const seed = Math.floor(Math.random() * 999999);
-    const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=768&height=512&nologo=true&seed=${seed}`;
-    const r = await fetch(pollUrl, { signal: AbortSignal.timeout(25000) });
-    if (r.ok) {
-      const contentType = r.headers.get('content-type') || 'image/jpeg';
-      if (contentType.startsWith('image/')) {
-        const arrBuf = await r.arrayBuffer();
-        return {
-          mimeType: contentType.split(';')[0],
-          base64: Buffer.from(arrBuf).toString('base64')
-        };
+  // 2. Reliable free AI image generation with retry & model fallback (Pollinations)
+  const width = opts.width || 768;
+  const height = opts.height || 512;
+  const attempts = [
+    { model: 'flux', timeout: 18000 },
+    { model: 'turbo', timeout: 18000 },
+    { model: '', timeout: 20000 }
+  ];
+
+  for (let i = 0; i < attempts.length; i++) {
+    const { model, timeout } = attempts[i];
+    try {
+      const seed = Math.floor(Math.random() * 999999);
+      const modelParam = model ? `&model=${model}` : '';
+      const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${width}&height=${height}&nologo=true&seed=${seed}${modelParam}`;
+      const r = await fetch(pollUrl, {
+        headers: { 'User-Agent': 'ChatEGY-Studio/1.0' },
+        signal: AbortSignal.timeout(timeout)
+      });
+      if (r.ok) {
+        const contentType = r.headers.get('content-type') || 'image/jpeg';
+        if (contentType.startsWith('image/')) {
+          const arrBuf = await r.arrayBuffer();
+          if (arrBuf.byteLength > 2000) {
+            return {
+              mimeType: contentType.split(';')[0],
+              base64: Buffer.from(arrBuf).toString('base64')
+            };
+          }
+        }
       }
+    } catch (e) {
+      console.error(`Fallback image attempt ${i + 1} error:`, e?.message || e);
     }
-  } catch (e) {
-    console.error('Fallback image generation error:', e?.message || e);
+    if (i < attempts.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    }
   }
 
   return null;
@@ -603,58 +633,34 @@ function detectMediaIntent(rawText, mode, hasAttachments, liveVoice) {
 }
 
 async function generateVideoData(cleanPrompt, voice, apiKey) {
-  // 1. Try native Gemini Omni video generation if API key has access
-  if (apiKey) {
-    try {
-      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-omni-1.2-flash:generateContent';
-      const r = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
-          generationConfig: { responseModalities: ['VIDEO'] }
-        }),
-        signal: AbortSignal.timeout(22000)
-      });
-      if (r.ok) {
-        const json = await r.json().catch(() => ({}));
-        const parts = json?.candidates?.[0]?.content?.parts || [];
-        const vidPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('video/'));
-        if (vidPart) {
-          return {
-            type: 'native_video',
-            videoUrl: `data:${vidPart.inlineData.mimeType};base64,${vidPart.inlineData.data}`
-          };
-        }
-      }
-    } catch {
-      // Fall back to ChatEGY AI Motion Video Engine
-    }
-  }
-
-  // 2. ChatEGY AI Motion Video Engine: 3 AI cinematic frames + Egyptian narration voiceover
+  // ChatEGY AI Motion Video Engine: 3 distinct 16:9 cinematic AI scenes + Egyptian voiceover
   const englishSceneBase = await translatePromptToEnglish(cleanPrompt, apiKey);
   const scenePrompts = [
-    `Cinematic wide establishing shot: ${englishSceneBase}, ultra detailed, dramatic volumetric lighting, 4k movie still`,
-    `Cinematic dynamic medium action shot: ${englishSceneBase}, vivid atmosphere, sharp focus, film color grading`,
-    `Cinematic epic finale shot: ${englishSceneBase}, golden hour glow, breathtaking visual composition, 4k`
+    `Wide establishing cinematic film shot: ${englishSceneBase}, dramatic volumetric lighting, ultra detailed movie still`,
+    `Dynamic action close-up cinematic shot: ${englishSceneBase}, intense motion, vivid atmosphere, sharp focus`,
+    `Epic dramatic climax wide shot: ${englishSceneBase}, cinematic color grading, breathtaking atmosphere`
   ];
   const narrationText = `أهلاً بيك في استوديو شات إيجي! ده فيديو ذكاء اصطناعي معمول مخصوص لفكرتك: ${cleanPrompt}.`;
 
-  const [img1, img2, img3, audioObj] = await Promise.all([
-    generateImageBuffer(scenePrompts[0], apiKey),
-    generateImageBuffer(scenePrompts[1], apiKey),
-    generateImageBuffer(scenePrompts[2], apiKey),
-    synthesizeTtsBase64(narrationText, voice, apiKey)
-  ]);
+  // Start Egyptian TTS narration in parallel while generating frames sequentially to avoid concurrent IP rate limits
+  const audioPromise = synthesizeTtsBase64(narrationText, voice, apiKey).catch(() => null);
+  const frames = [];
 
-  const frames = [img1, img2, img3]
-    .filter(Boolean)
-    .map((img) => `data:${img.mimeType};base64,${img.base64}`);
+  for (let i = 0; i < scenePrompts.length; i++) {
+    const img = await generateImageBuffer(scenePrompts[i], apiKey, {
+      skipTranslation: true,
+      width: 640,
+      height: 360
+    });
+    if (img) {
+      frames.push(`data:${img.mimeType};base64,${img.base64}`);
+    }
+    if (i < scenePrompts.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
 
+  const audioObj = await audioPromise;
   if (frames.length === 0) return null;
 
   return {

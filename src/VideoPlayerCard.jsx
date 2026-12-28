@@ -4,7 +4,7 @@ import { Download, Film, Pause, Play } from 'lucide-react';
 export default function VideoPlayerCard({ videoData }) {
   const canvasRef = useRef(null);
   const audioRef = useRef(null);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const [exporting, setExporting] = useState(false);
 
   // Native MP4/WebM video returned directly from server
@@ -19,7 +19,7 @@ export default function VideoPlayerCard({ videoData }) {
             <Download size={14} /> تحميل
           </a>
         </div>
-        <video src={videoData.videoUrl} controls className="media-video" playsInline />
+        <video src={videoData.videoUrl} controls autoPlay playsInline className="media-video" />
       </div>
     );
   }
@@ -35,8 +35,23 @@ export default function VideoPlayerCard({ videoData }) {
     let animId = 0;
     let loadedImgs = [];
     let startTs = performance.now();
-    const sceneMs = 3600;
-    const totalMs = frames.length * sceneMs;
+    const sceneMs = 3400;
+    const fadeMs = 600;
+    const totalMs = Math.max(1, frames.length) * sceneMs;
+
+    const drawKenBurns = (img, sceneIdx, localT, alpha) => {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const zoom = 1 + localT * 0.16;
+      const panX = (sceneIdx % 2 === 0 ? -1 : 1) * (localT - 0.5) * 32;
+      const panY = (sceneIdx % 3 === 0 ? -1 : 1) * (localT - 0.5) * 14;
+      const drawW = w * zoom;
+      const drawH = h * zoom;
+      ctx.drawImage(img, (w - drawW) / 2 + panX, (h - drawH) / 2 + panY, drawW, drawH);
+      ctx.restore();
+    };
 
     Promise.all(
       frames.map(
@@ -54,20 +69,22 @@ export default function VideoPlayerCard({ videoData }) {
         if (loadedImgs.length === 0) return;
         const elapsed = playing ? (now - startTs) % totalMs : 0;
         const sceneIdx = Math.min(loadedImgs.length - 1, Math.floor(elapsed / sceneMs));
-        const localT = (elapsed % sceneMs) / sceneMs;
-        const img = loadedImgs[sceneIdx];
+        const sceneElapsed = elapsed % sceneMs;
+        const localT = sceneElapsed / sceneMs;
 
         const w = canvas.width;
         const h = canvas.height;
         ctx.fillStyle = '#050816';
         ctx.fillRect(0, 0, w, h);
 
-        // Smooth Ken-Burns cinematic zoom & pan
-        const zoom = 1 + localT * 0.14;
-        const panX = (sceneIdx % 2 === 0 ? -1 : 1) * localT * 24;
-        const drawW = w * zoom;
-        const drawH = h * zoom;
-        ctx.drawImage(img, (w - drawW) / 2 + panX, (h - drawH) / 2, drawW, drawH);
+        drawKenBurns(loadedImgs[sceneIdx], sceneIdx, localT, 1);
+
+        // Smooth crossfade into the next scene
+        if (loadedImgs.length > 1 && sceneElapsed > sceneMs - fadeMs) {
+          const nextIdx = (sceneIdx + 1) % loadedImgs.length;
+          const fadeAlpha = (sceneElapsed - (sceneMs - fadeMs)) / fadeMs;
+          drawKenBurns(loadedImgs[nextIdx], nextIdx, 0, fadeAlpha);
+        }
 
         // Subtle bottom cinematic caption bar
         const grad = ctx.createLinearGradient(0, h - 76, 0, h);
@@ -79,7 +96,7 @@ export default function VideoPlayerCard({ videoData }) {
         ctx.fillStyle = '#67e8f9';
         ctx.font = 'bold 14px Cairo, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText('ChatEGY AI Studio', w - 16, h - 42);
+        ctx.fillText(`ChatEGY AI Studio • مشهد ${sceneIdx + 1}/${loadedImgs.length}`, w - 16, h - 42);
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = '15px Cairo, sans-serif';
