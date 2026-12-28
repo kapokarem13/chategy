@@ -12,6 +12,7 @@ import {
   FileText,
   Film,
   Gamepad2,
+  Heart,
   Image as ImageIcon,
   KeyRound,
   LogIn,
@@ -64,6 +65,7 @@ import WhiteboardPanel from './WhiteboardPanel.jsx';
 import VideoPlayerCard from './VideoPlayerCard.jsx';
 import PricingModal from './PricingModal.jsx';
 import RewardAdModal from './RewardAdModal.jsx';
+import DonationsModal from './DonationsModal.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
 const VALID_MODES = ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
@@ -286,6 +288,7 @@ export default function App() {
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
   const [showRewardAd, setShowRewardAd] = useState(false);
+  const [showDonations, setShowDonations] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
@@ -2086,6 +2089,15 @@ export default function App() {
               <Coins size={15} />
               {isOwner ? 'الشحن ولوحة المطوّر' : 'شحن كريدت (من 10 ج.م)'}
             </button>
+            <button
+              type="button"
+              className="install-btn donor-cta-btn"
+              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
+              onClick={() => setShowDonations(true)}
+            >
+              <Heart size={15} />
+              تبرعات ولوحة الشرف 🏆
+            </button>
           </div>
 
           {!hasServerKey && (
@@ -2522,6 +2534,15 @@ export default function App() {
           onClose={() => setShowPricing(false)}
           onRefreshQuota={refreshQuota}
           onOpenRewardAd={() => setShowRewardAd(true)}
+          onOpenDonations={() => setShowDonations(true)}
+        />
+      )}
+
+      {showDonations && (
+        <DonationsModal
+          user={user}
+          isOwner={isOwner}
+          onClose={() => setShowDonations(false)}
         />
       )}
 

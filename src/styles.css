@@ -2364,6 +2364,134 @@ select {
   color: var(--cyan-bright);
 }
 
+.donor-cta-btn {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.18), rgba(250, 204, 21, 0.16));
+  color: #fecdd3;
+}
+
+.instapay-card {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(56, 189, 248, 0.18));
+  border: 1px solid var(--border-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.instapay-card strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--cyan-bright);
+  margin-bottom: 6px;
+}
+
+.instapay-number-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.instapay-number {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #fde047;
+}
+
+.donors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.donor-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: rgba(17, 25, 54, 0.72);
+  border: 1px dashed var(--border-accent);
+}
+
+.donor-empty strong {
+  color: #fde047;
+  font-size: 0.96rem;
+}
+
+.donor-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(17, 25, 54, 0.82);
+  border: 1px solid var(--border);
+}
+
+.donor-row.rank-1 {
+  border-color: rgba(250, 204, 21, 0.6);
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(168, 85, 247, 0.14));
+}
+
+.donor-row.rank-2 {
+  border-color: rgba(226, 232, 240, 0.45);
+}
+
+.donor-row.rank-3 {
+  border-color: rgba(251, 146, 60, 0.45);
+}
+
+.donor-rank {
+  font-size: 1.25rem;
+  font-weight: 800;
+  min-width: 34px;
+  text-align: center;
+  color: var(--cyan-bright);
+}
+
+.donor-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.donor-info strong {
+  display: flex;
+  align-items: center;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.donor-info small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.donor-amount {
+  text-align: left;
+  flex-shrink: 0;
+}
+
+.donor-amount strong {
+  display: block;
+  font-size: 0.95rem;
+  color: #fde047;
+}
+
+.donor-amount small {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
 @media (max-width: 600px) {
   .plans-grid,
   .wb-options {

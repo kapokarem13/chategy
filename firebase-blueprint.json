@@ -96,6 +96,40 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DonationRequest": {
+      "title": "DonationRequest",
+      "description": "InstaPay donation verification request submitted by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 320 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "amountEgp": { "type": "number" },
+        "message": { "type": "string", "maxLength": 140 },
+        "paymentMethod": { "type": "string", "pattern": "^instapay$" },
+        "transferRef": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "pattern": "^(pending|approved|rejected)$" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "ownerId", "userEmail", "displayName", "amountEgp", "message",
+        "paymentMethod", "transferRef", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "TopDonor": {
+      "title": "TopDonor",
+      "description": "Public zero-PII Hall of Fame donor record updated only by developer admin.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 80 },
+        "totalAmountEgp": { "type": "number" },
+        "donationsCount": { "type": "number" },
+        "lastMessage": { "type": "string", "maxLength": 140 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["displayName", "totalAmountEgp", "donationsCount", "lastMessage", "updatedAt"]
     }
   },
   "firestore": {
@@ -110,6 +144,14 @@
     "/upgradeRequests/{requestId}": {
       "schema": "UpgradeRequest",
       "description": "EGP credit top-up and subscription requests."
+    },
+    "/donationRequests/{requestId}": {
+      "schema": "DonationRequest",
+      "description": "Private InstaPay donation requests awaiting developer approval."
+    },
+    "/topDonors/{donorId}": {
+      "schema": "TopDonor",
+      "description": "Public Top Donors Hall of Fame leaderboard."
     }
   }
 }

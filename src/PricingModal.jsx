@@ -1,5 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Coins, Crown, Minus, Plus, ShieldCheck, Sparkles, Tv, X } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Coins,
+  Copy,
+  Crown,
+  Heart,
+  Minus,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Tv,
+  X
+} from 'lucide-react';
 import {
   addDoc,
   collection,
@@ -11,6 +24,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase.js';
+import { INSTAPAY_NUMBER } from './DonationsModal.jsx';
 
 export const CREDIT_PLANS = [
   {
@@ -51,16 +65,34 @@ const EXTRA_PRESETS = [
   { units: 5, credits: 500, priceEgp: 50 }
 ];
 
-export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQuota, onOpenRewardAd }) {
+export default function PricingModal({
+  user,
+  isOwner,
+  quota,
+  onClose,
+  onRefreshQuota,
+  onOpenRewardAd,
+  onOpenDonations
+}) {
   const [purchaseType, setPurchaseType] = useState('extra'); // extra (100 credits = 10 EGP) | plans
   const [extraUnits, setExtraUnits] = useState(1); // 1 unit = 100 credits = 10 EGP
   const [selectedPlan, setSelectedPlan] = useState(CREDIT_PLANS[1]);
-  const [paymentMethod, setPaymentMethod] = useState('vodafone_cash');
   const [transferRef, setTransferRef] = useState('');
+  const [copiedNum, setCopiedNum] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
   const [tab, setTab] = useState('shop'); // shop | admin
   const [requests, setRequests] = useState([]);
+
+  const handleCopyInstaPay = async () => {
+    try {
+      await navigator.clipboard.writeText(INSTAPAY_NUMBER);
+      setCopiedNum(true);
+      setTimeout(() => setCopiedNum(false), 1800);
+    } catch {
+      // Ignore
+    }
+  };
 
   const extraCredits = extraUnits * 100;
   const extraPriceEgp = extraUnits * 10;
@@ -103,7 +135,7 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
     }
     const cleanRef = transferRef.trim();
     if (cleanRef.length < 3) {
-      setNotice('اكتب رقم المحفظة أو اسم إنستاباي اللي حوّلت منه.');
+      setNotice('اكتب اسم حساب إنستاباي أو رقم التليفون اللي حوّلت منه على 01149893734.');
       return;
     }
 
@@ -118,7 +150,7 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
         planId: activeOrder.id,
         amountEgp: activeOrder.priceEgp,
         credits: activeOrder.credits,
-        paymentMethod,
+        paymentMethod: 'instapay',
         transferRef: cleanRef.slice(0, 110),
         status: 'pending',
         createdAt: now,
@@ -318,25 +350,24 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
             )}
 
             <form className="checkout-box" onSubmit={handleRequestSubmit}>
-              <div className="checkout-row">
-                <label>
-                  طريقة الدفع:
-                  <select
-                    className="sidebar-tone-select"
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                  >
-                    <option value="vodafone_cash">فودافون كاش (Vodafone Cash)</option>
-                    <option value="instapay">إنستاباي (InstaPay)</option>
-                  </select>
-                </label>
+              <div className="instapay-card">
+                <div>
+                  <strong>التحويل عبر إنستاباي (InstaPay) فقط على الرقم:</strong>
+                  <div className="instapay-number-row">
+                    <span className="instapay-number" dir="ltr">{INSTAPAY_NUMBER}</span>
+                    <button type="button" className="game-btn" onClick={handleCopyInstaPay}>
+                      {copiedNum ? <Check size={13} /> : <Copy size={13} />}
+                      {copiedNum ? 'اتنسخ!' : 'نسخ الرقم'}
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <input
                 type="text"
                 value={transferRef}
                 onChange={(e) => setTransferRef(e.target.value)}
-                placeholder="اكتب رقمك اللي حوّلت منه أو حساب إنستاباي للتأكيد..."
+                placeholder="اكتب حساب إنستاباي أو رقمك اللي حوّلت منه للتأكيد..."
                 style={{ direction: 'rtl' }}
               />
 
@@ -346,7 +377,19 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
                 <Sparkles size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
                 {submitting
                   ? 'جاري إرسال الطلب...'
-                  : `طلب شحن ${activeOrder.credits.toLocaleString()} كريدت (${activeOrder.priceEgp} ج.م)`}
+                  : `تأكيد شحن ${activeOrder.credits.toLocaleString()} كريدت (${activeOrder.priceEgp} ج.م عبر إنستاباي)`}
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  onClose?.();
+                  onOpenDonations?.();
+                }}
+              >
+                <Heart size={14} color="#fb7185" style={{ verticalAlign: 'middle', marginLeft: 6 }} />
+                عايز تتبرع وتدخل لوحة شرف المتبرعين؟ 🏆
               </button>
             </form>
           </>
