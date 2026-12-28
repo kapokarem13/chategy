@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Coins, Crown, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Coins, Crown, Minus, Plus, ShieldCheck, Sparkles, Tv, X } from 'lucide-react';
 import {
   addDoc,
   collection,
@@ -7,9 +7,8 @@ import {
   getDoc,
   onSnapshot,
   query,
-  setDoc,
-  updateDoc,
-  where
+  where,
+  writeBatch
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase.js';
 
@@ -45,14 +44,31 @@ export const CREDIT_PLANS = [
   }
 ];
 
-export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQuota }) {
+const EXTRA_PRESETS = [
+  { units: 1, credits: 100, priceEgp: 10 },
+  { units: 2, credits: 200, priceEgp: 20 },
+  { units: 3, credits: 300, priceEgp: 30 },
+  { units: 5, credits: 500, priceEgp: 50 }
+];
+
+export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQuota, onOpenRewardAd }) {
+  const [purchaseType, setPurchaseType] = useState('extra'); // extra (100 credits = 10 EGP) | plans
+  const [extraUnits, setExtraUnits] = useState(1); // 1 unit = 100 credits = 10 EGP
   const [selectedPlan, setSelectedPlan] = useState(CREDIT_PLANS[1]);
   const [paymentMethod, setPaymentMethod] = useState('vodafone_cash');
   const [transferRef, setTransferRef] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState('plans'); // plans | admin
+  const [tab, setTab] = useState('shop'); // shop | admin
   const [requests, setRequests] = useState([]);
+
+  const extraCredits = extraUnits * 100;
+  const extraPriceEgp = extraUnits * 10;
+
+  const activeOrder =
+    purchaseType === 'extra'
+      ? { id: 'extra_credits', credits: extraCredits, priceEgp: extraPriceEgp, label: 'كريدت زيادة' }
+      : { id: selectedPlan.id, credits: selectedPlan.credits, priceEgp: selectedPlan.priceEgp, label: selectedPlan.name };
 
   useEffect(() => {
     if (!user) return;
@@ -99,9 +115,9 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
         ownerId: user.uid,
         userEmail: user.email || '',
         userName: (user.displayName || 'مستخدم').slice(0, 110),
-        planId: selectedPlan.id,
-        amountEgp: selectedPlan.priceEgp,
-        credits: selectedPlan.credits,
+        planId: activeOrder.id,
+        amountEgp: activeOrder.priceEgp,
+        credits: activeOrder.credits,
         paymentMethod,
         transferRef: cleanRef.slice(0, 110),
         status: 'pending',
@@ -124,23 +140,28 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
   const handleApproveRequest = async (reqItem) => {
     if (!isOwner) return;
     try {
-      const now = Date.now();
+      const now = Math.max(Date.now(), Number(reqItem.createdAt || 0));
       const walletRef = doc(db, 'wallets', reqItem.ownerId);
+      const reqRef = doc(db, 'upgradeRequests', reqItem.id);
       const snap = await getDoc(walletRef);
-      const currentBonus = snap.exists() ? Number(snap.data()?.bonusCredits || 0) : 0;
+      const currentBonus = snap.exists() ? Math.trunc(Number(snap.data()?.bonusCredits || 0)) : 0;
+      const existingPlan = snap.exists() ? snap.data()?.plan || 'free' : 'free';
+      const nextPlan = reqItem.planId === 'extra_credits' ? existingPlan : reqItem.planId;
+      const addedCredits = Math.trunc(Number(reqItem.credits || 0));
 
-      await setDoc(walletRef, {
+      const batch = writeBatch(db);
+      batch.set(walletRef, {
         uid: reqItem.ownerId,
         email: reqItem.userEmail || '',
-        plan: reqItem.planId,
-        bonusCredits: Math.min(1000000, currentBonus + Number(reqItem.credits || 0)),
+        plan: nextPlan,
+        bonusCredits: Math.min(1000000, Math.max(0, currentBonus + addedCredits)),
         updatedAt: now
       });
-
-      await updateDoc(doc(db, 'upgradeRequests', reqItem.id), {
+      batch.update(reqRef, {
         status: 'approved',
         updatedAt: now
       });
+      await batch.commit();
       onRefreshQuota?.();
     } catch (err) {
       try {
@@ -157,7 +178,7 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
         <div className="pricing-head">
           <div className="pricing-title">
             <Coins size={20} color="#67e8f9" />
-            <h3>باقات الكريدت — شات إيجي</h3>
+            <h3>شحن الكريدت والإعلانات — شات إيجي</h3>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
             <X size={18} />
@@ -172,14 +193,37 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
           <small>الرسالة = 10 كريدت • صورة AI = 25 كريدت • فيديو AI = 50 كريدت</small>
         </div>
 
+        {/* Rewarded Video Ad Banner */}
+        <div className="reward-ad-banner">
+          <div>
+            <strong>🎬 كريدت مجاني بمشاهدة فيديو إعلاني</strong>
+            <small>
+              شاهد فيديو قصير واحصل فوراً على <strong>+10 كريدت</strong> مجاناً
+              {typeof quota?.adsWatchedToday === 'number' && typeof quota?.adsDailyLimit === 'number'
+                ? ` (شاهدت ${quota.adsWatchedToday}/${quota.adsDailyLimit} اليوم)`
+                : ''}
+            </small>
+          </div>
+          <button
+            type="button"
+            className="wb-next-btn"
+            onClick={() => {
+              onClose?.();
+              onOpenRewardAd?.();
+            }}
+          >
+            <Tv size={14} /> شاهد فيديو (+10)
+          </button>
+        </div>
+
         {isOwner && (
           <div className="pricing-tabs">
             <button
               type="button"
-              className={`wb-btn ${tab === 'plans' ? 'active' : ''}`}
-              onClick={() => setTab('plans')}
+              className={`wb-btn ${tab === 'shop' ? 'active' : ''}`}
+              onClick={() => setTab('shop')}
             >
-              <Crown size={14} /> الباقات
+              <Crown size={14} /> الكريدت والباقات
             </button>
             <button
               type="button"
@@ -191,24 +235,87 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
           </div>
         )}
 
-        {tab === 'plans' ? (
+        {tab === 'shop' ? (
           <>
-            <div className="plans-grid">
-              {CREDIT_PLANS.map((plan) => (
-                <button
-                  key={plan.id}
-                  type="button"
-                  className={`plan-card ${selectedPlan.id === plan.id ? 'active' : ''}`}
-                  onClick={() => setSelectedPlan(plan)}
-                >
-                  {plan.popular && <span className="plan-tag">الأكثر طلباً</span>}
-                  <div className="plan-price">{plan.priceEgp} ج.م</div>
-                  <div className="plan-name">{plan.name}</div>
-                  <div className="plan-credits">+{plan.credits.toLocaleString()} كريدت</div>
-                  <div className="plan-perks">{plan.perks}</div>
-                </button>
-              ))}
+            <div className="pricing-tabs">
+              <button
+                type="button"
+                className={`wb-btn ${purchaseType === 'extra' ? 'active' : ''}`}
+                onClick={() => setPurchaseType('extra')}
+              >
+                <Coins size={14} /> كريدت زيادة (100 بـ 10 ج.م)
+              </button>
+              <button
+                type="button"
+                className={`wb-btn ${purchaseType === 'plans' ? 'active' : ''}`}
+                onClick={() => setPurchaseType('plans')}
+              >
+                <Crown size={14} /> الباقات الكبيرة (50 – 1000 ج.م)
+              </button>
             </div>
+
+            {purchaseType === 'extra' ? (
+              <div className="extra-credits-box">
+                <div className="extra-credits-head">
+                  <strong>شراء كريدت زيادة مباشرة (بدون اشتراك أو باقة)</strong>
+                  <span>كل 100 كريدت = 10 جنيه مصري فقط • بيتضافوا فوق رصيدك فوراً!</span>
+                </div>
+
+                <div className="extra-presets">
+                  {EXTRA_PRESETS.map((p) => (
+                    <button
+                      key={p.units}
+                      type="button"
+                      className={`extra-preset-btn ${extraUnits === p.units ? 'active' : ''}`}
+                      onClick={() => setExtraUnits(p.units)}
+                    >
+                      <strong>+{p.credits} كريدت</strong>
+                      <span>{p.priceEgp} ج.م</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="extra-stepper">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setExtraUnits((u) => Math.max(1, u - 1))}
+                    aria-label="تقليل 100 كريدت"
+                  >
+                    <Minus size={16} />
+                  </button>
+                  <div className="extra-stepper-val">
+                    <strong>+{extraCredits.toLocaleString()} كريدت زيادة</strong>
+                    <span>الإجمالي: {extraPriceEgp.toLocaleString()} ج.م</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setExtraUnits((u) => Math.min(100, u + 1))}
+                    aria-label="زيادة 100 كريدت"
+                  >
+                    <Plus size={16} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="plans-grid">
+                {CREDIT_PLANS.map((plan) => (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    className={`plan-card ${selectedPlan.id === plan.id ? 'active' : ''}`}
+                    onClick={() => setSelectedPlan(plan)}
+                  >
+                    {plan.popular && <span className="plan-tag">الأكثر طلباً</span>}
+                    <div className="plan-price">{plan.priceEgp} ج.م</div>
+                    <div className="plan-name">{plan.name}</div>
+                    <div className="plan-credits">+{plan.credits.toLocaleString()} كريدت</div>
+                    <div className="plan-perks">{plan.perks}</div>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <form className="checkout-box" onSubmit={handleRequestSubmit}>
               <div className="checkout-row">
@@ -239,7 +346,7 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
                 <Sparkles size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
                 {submitting
                   ? 'جاري إرسال الطلب...'
-                  : `طلب شحن ${selectedPlan.credits.toLocaleString()} كريدت (${selectedPlan.priceEgp} ج.م)`}
+                  : `طلب شحن ${activeOrder.credits.toLocaleString()} كريدت (${activeOrder.priceEgp} ج.م)`}
               </button>
             </form>
           </>
@@ -252,7 +359,8 @@ export default function PricingModal({ user, isOwner, quota, onClose, onRefreshQ
                 <div key={r.id} className="admin-req-item">
                   <div>
                     <strong>
-                      {r.userName} ({r.amountEgp} ج.م → +{r.credits} كريدت)
+                      {r.userName} ({r.amountEgp} ج.م → +{r.credits} كريدت{' '}
+                      {r.planId === 'extra_credits' ? '• كريدت زيادة' : ''})
                     </strong>
                     <div className="user-email">
                       {r.userEmail} • {r.paymentMethod === 'instapay' ? 'إنستاباي' : 'فودافون كاش'}: {r.transferRef}

@@ -2150,9 +2150,226 @@ select {
   font-size: 0.82rem;
 }
 
+.reward-ad-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.18));
+  border: 1px solid var(--border-accent);
+  flex-wrap: wrap;
+}
+
+.reward-ad-banner strong {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--cyan-bright);
+}
+
+.reward-ad-banner small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.extra-credits-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px;
+  border-radius: 14px;
+  background: rgba(17, 25, 54, 0.82);
+  border: 1px solid var(--border-accent);
+}
+
+.extra-credits-head strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.extra-credits-head span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.extra-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.extra-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: rgba(9, 14, 34, 0.85);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.extra-preset-btn strong {
+  font-size: 0.78rem;
+  color: #fde047;
+}
+
+.extra-preset-btn span {
+  font-size: 0.76rem;
+  color: var(--cyan-bright);
+  font-weight: 700;
+}
+
+.extra-preset-btn.active {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.16);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+}
+
+.extra-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(5, 8, 22, 0.72);
+  border: 1px solid var(--border);
+}
+
+.extra-stepper-val {
+  text-align: center;
+}
+
+.extra-stepper-val strong {
+  display: block;
+  font-size: 0.94rem;
+  color: #fde047;
+}
+
+.extra-stepper-val span {
+  font-size: 0.78rem;
+  color: var(--cyan-bright);
+  font-weight: 700;
+}
+
+.reward-ad-modal {
+  max-width: 480px;
+}
+
+.reward-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0;
+}
+
+.reward-badge-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(250, 204, 21, 0.2));
+  border: 1px solid var(--border-accent);
+  color: #fde047;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.reward-video-box {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border-accent);
+  background: #040712;
+  display: grid;
+  place-items: center;
+}
+
+.reward-video-el {
+  width: 100%;
+  height: 100%;
+  border: none;
+  object-fit: cover;
+}
+
+.reward-ad-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  text-align: center;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.16), rgba(5, 8, 22, 0.95));
+}
+
+.reward-ad-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: var(--cyan-bright);
+  border: 1px solid var(--border-accent);
+}
+
+.reward-ad-placeholder strong {
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.reward-ad-placeholder span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.reward-progress-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reward-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.reward-progress-fill {
+  height: 100%;
+  background: var(--accent-grad);
+  transition: width 0.3s linear;
+}
+
+.reward-timer-text {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--cyan-bright);
+}
+
 @media (max-width: 600px) {
   .plans-grid,
   .wb-options {
     grid-template-columns: 1fr;
+  }
+  .extra-presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

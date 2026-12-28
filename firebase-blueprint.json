@@ -67,7 +67,7 @@
         "userName": { "type": "string", "maxLength": 120 },
         "planId": {
           "type": "string",
-          "pattern": "^(starter_50|pro_100|creator_500|vip_1000)$"
+          "pattern": "^(starter_50|pro_100|creator_500|vip_1000|extra_credits)$"
         },
         "amountEgp": { "type": "number" },
         "credits": { "type": "number" },

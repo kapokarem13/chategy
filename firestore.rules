@@ -21,9 +21,9 @@ rules_version = '2';
 //   ownerId: string (required, immutable, == request.auth.uid, size 1..128)
 //   userEmail: string (required, size 0..320)
 //   userName: string (required, size 1..120)
-//   planId: string (required, enum: starter_50 | pro_100 | creator_500 | vip_1000)
-//   amountEgp: number (required, enum: 50 | 100 | 500 | 1000)
-//   credits: number (required, enum: 1500 | 3500 | 20000 | 50000)
+//   planId: string (required, enum: starter_50 | pro_100 | creator_500 | vip_1000 | extra_credits)
+//   amountEgp: number (required, enum: 50 | 100 | 500 | 1000 or multiples of 10 in 10..10000 for extra_credits)
+//   credits: number (required, 1500 | 3500 | 20000 | 50000 or amountEgp * 10 for extra_credits)
 //   paymentMethod: string (required, enum: vodafone_cash | instapay)
 //   transferRef: string (required, size 3..120)
 //   status: string (required, enum: pending | approved | rejected)
@@ -47,8 +47,15 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated()
-        && request.auth.token.email == 'kapokarem13@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.get('email', '') == 'kapokarem13@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function hasVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.get('email', '').size() > 0;
     }
 
     function hasRequiredFields(data, fields) {
@@ -79,7 +86,12 @@ service cloud.firestore {
       return (planId == 'starter_50' && amountEgp == 50 && credits == 1500)
         || (planId == 'pro_100' && amountEgp == 100 && credits == 3500)
         || (planId == 'creator_500' && amountEgp == 500 && credits == 20000)
-        || (planId == 'vip_1000' && amountEgp == 1000 && credits == 50000);
+        || (planId == 'vip_1000' && amountEgp == 1000 && credits == 50000)
+        || (planId == 'extra_credits'
+            && amountEgp >= 10
+            && amountEgp <= 10000
+            && amountEgp % 10 == 0
+            && credits == amountEgp * 10);
     }
 
     function isValidConversation(data) {
@@ -95,9 +107,9 @@ service cloud.firestore {
         && isValidTone(data.tone)
         && data.messages is list
         && data.messages.size() <= 100
-        && data.createdAt is number
+        && data.createdAt is int
         && data.createdAt > 0
-        && data.updatedAt is number
+        && data.updatedAt is int
         && data.updatedAt >= data.createdAt;
     }
 
@@ -111,10 +123,10 @@ service cloud.firestore {
         && data.email is string
         && data.email.size() <= 320
         && isValidPlan(data.plan)
-        && data.bonusCredits is number
+        && data.bonusCredits is int
         && data.bonusCredits >= 0
         && data.bonusCredits <= 1000000
-        && data.updatedAt is number
+        && data.updatedAt is int
         && data.updatedAt > 0;
     }
 
@@ -136,8 +148,8 @@ service cloud.firestore {
         && data.userName.size() >= 1
         && data.userName.size() <= 120
         && data.planId is string
-        && data.amountEgp is number
-        && data.credits is number
+        && data.amountEgp is int
+        && data.credits is int
         && isValidPaidPlan(data.planId, data.amountEgp, data.credits)
         && data.paymentMethod is string
         && data.paymentMethod in ['vodafone_cash', 'instapay']
@@ -146,9 +158,9 @@ service cloud.firestore {
         && data.transferRef.size() <= 120
         && data.status is string
         && data.status in ['pending', 'approved', 'rejected']
-        && data.createdAt is number
+        && data.createdAt is int
         && data.createdAt > 0
-        && data.updatedAt is number
+        && data.updatedAt is int
         && data.updatedAt >= data.createdAt;
     }
 
@@ -157,13 +169,13 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
 
       allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidConversation(request.resource.data);
+        && isValidConversation(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
 
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
-        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
-        && isValidConversation(request.resource.data);
+        && isValidConversation(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
 
       allow delete: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid;
@@ -176,12 +188,14 @@ service cloud.firestore {
       allow create: if isValidWallet(request.resource.data, userId)
         && (isAdmin()
           || (isOwner(userId)
+            && hasVerifiedEmail()
+            && request.resource.data.email == request.auth.token.get('email', '')
             && request.resource.data.plan == 'free'
             && request.resource.data.bonusCredits == 0));
 
       allow update: if isAdmin()
-        && areImmutableFieldsUnchanged(['uid'])
-        && isValidWallet(request.resource.data, userId);
+        && isValidWallet(request.resource.data, userId)
+        && areImmutableFieldsUnchanged(['uid']);
 
       allow delete: if isAdmin();
     }
@@ -190,14 +204,20 @@ service cloud.firestore {
       allow get, list: if isAuthenticated()
         && (resource.data.ownerId == request.auth.uid || isAdmin());
 
-      allow create: if isAuthenticated()
+      allow create: if hasVerifiedEmail()
+        && isValidUpgradeRequest(request.resource.data)
         && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.get('email', '')
         && request.resource.data.status == 'pending'
-        && isValidUpgradeRequest(request.resource.data);
+        && request.resource.data.createdAt <= request.time.toMillis() + 60000
+        && request.resource.data.createdAt >= request.time.toMillis() - 300000
+        && request.resource.data.updatedAt == request.resource.data.createdAt;
 
       allow update: if isAdmin()
-        && areImmutableFieldsUnchanged(['ownerId', 'userEmail', 'planId', 'amountEgp', 'credits', 'createdAt'])
-        && isValidUpgradeRequest(request.resource.data);
+        && isValidUpgradeRequest(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected'];
 
       allow delete: if isAdmin()
         || (isAuthenticated()

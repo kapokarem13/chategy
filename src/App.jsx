@@ -31,6 +31,7 @@ import {
   Save,
   Sparkles,
   Trash2,
+  Tv,
   UserRound,
   Volume2,
   VolumeX,
@@ -62,6 +63,7 @@ import GameSandbox from './GameSandbox.jsx';
 import WhiteboardPanel from './WhiteboardPanel.jsx';
 import VideoPlayerCard from './VideoPlayerCard.jsx';
 import PricingModal from './PricingModal.jsx';
+import RewardAdModal from './RewardAdModal.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
 const VALID_MODES = ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
@@ -283,6 +285,7 @@ export default function App() {
   });
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
+  const [showRewardAd, setShowRewardAd] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
@@ -405,7 +408,11 @@ export default function App() {
           typeof d.dailyFreeRemaining === 'number' ? d.dailyFreeRemaining : prev.dailyFreeRemaining,
         dailyFreeLimit:
           typeof d.dailyFreeLimit === 'number' ? d.dailyFreeLimit : prev.dailyFreeLimit,
-        bonusCredits: typeof d.bonusCredits === 'number' ? d.bonusCredits : prev.bonusCredits
+        bonusCredits: typeof d.bonusCredits === 'number' ? d.bonusCredits : prev.bonusCredits,
+        adsWatchedToday:
+          typeof d.adsWatchedToday === 'number' ? d.adsWatchedToday : prev.adsWatchedToday,
+        adsDailyLimit:
+          typeof d.adsDailyLimit === 'number' ? d.adsDailyLimit : prev.adsDailyLimit
       }));
       if (typeof d.hasServerKey === 'boolean') {
         setHasServerKey(d.hasServerKey);
@@ -2065,10 +2072,19 @@ export default function App() {
               type="button"
               className="install-btn"
               style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
+              onClick={() => setShowRewardAd(true)}
+            >
+              <Tv size={15} />
+              شاهد فيديو (+10 كريدت)
+            </button>
+            <button
+              type="button"
+              className="install-btn"
+              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
               onClick={() => setShowPricing(true)}
             >
               <Coins size={15} />
-              {isOwner ? 'الباقات ولوحة المطوّر' : 'شحن كريدت (من 50 ج.م)'}
+              {isOwner ? 'الشحن ولوحة المطوّر' : 'شحن كريدت (من 10 ج.م)'}
             </button>
           </div>
 
@@ -2505,6 +2521,18 @@ export default function App() {
           quota={quota}
           onClose={() => setShowPricing(false)}
           onRefreshQuota={refreshQuota}
+          onOpenRewardAd={() => setShowRewardAd(true)}
+        />
+      )}
+
+      {showRewardAd && (
+        <RewardAdModal
+          buildApiHeaders={buildApiHeaders}
+          onRewardClaimed={(nextQuota) => {
+            if (nextQuota) setQuota((prev) => ({ ...prev, ...nextQuota }));
+            else refreshQuota();
+          }}
+          onClose={() => setShowRewardAd(false)}
         />
       )}
 

@@ -21,10 +21,14 @@ const COST_MESSAGE = 10;
 const COST_ATTACHMENT = 5;
 const COST_AI_IMAGE = 25;
 const COST_AI_VIDEO = 50;
+const AD_REWARD_CREDITS = 10;
+const MAX_ADS_PER_DAY = 15;
+const MIN_AD_INTERVAL_MS = 10000;
 
 const rollingSpendByUid = new Map(); // uid -> [{ ts, cost }]
 const bonusSpentByUid = new Map();   // uid -> number spent from bonus wallet in runtime
 const guestSpentMap = new Map();     // guestKey -> total lifetime credits spent
+const adRewardsByKey = new Map();    // userKey -> [{ ts, credits }]
 let cachedWorkingModel = null;
 
 // Google public x509 cert cache for cryptographic Firebase ID token verification
@@ -134,11 +138,27 @@ function isOwnerUnlimited(user) {
   return Boolean(user && user.emailVerified && user.email === UNLIMITED_OWNER_EMAIL);
 }
 
+function getAdRewardKey(req, user) {
+  return user?.uid ? `u:${user.uid}` : getGuestKey(req);
+}
+
+function getAdRewardEntries(key) {
+  const now = Date.now();
+  const list = (adRewardsByKey.get(key) || []).filter((e) => now - e.ts < WINDOW_MS);
+  if (list.length === 0) adRewardsByKey.delete(key);
+  else adRewardsByKey.set(key, list);
+  return list;
+}
+
 async function getCreditStatus(req, user) {
+  const adKey = getAdRewardKey(req, user);
+  const adList = getAdRewardEntries(adKey);
+  const adEarnedTotal = adList.reduce((sum, e) => sum + e.credits, 0);
+
   if (!user) {
     const key = getGuestKey(req);
     const spent = guestSpentMap.get(key) || 0;
-    const remaining = Math.max(0, GUEST_LIFETIME_CREDITS - spent);
+    const remaining = Math.max(0, GUEST_LIFETIME_CREDITS + adEarnedTotal - spent);
     return {
       isGuest: true,
       isUnlimited: false,
@@ -146,7 +166,9 @@ async function getCreditStatus(req, user) {
       credits: remaining,
       dailyFreeRemaining: remaining,
       dailyFreeLimit: GUEST_LIFETIME_CREDITS,
-      bonusCredits: 0,
+      bonusCredits: adEarnedTotal,
+      adsWatchedToday: adList.length,
+      adsDailyLimit: MAX_ADS_PER_DAY,
       nextResetMs: 0
     };
   }
@@ -160,6 +182,8 @@ async function getCreditStatus(req, user) {
       dailyFreeRemaining: FREE_DAILY_CREDITS,
       dailyFreeLimit: FREE_DAILY_CREDITS,
       bonusCredits: 999999,
+      adsWatchedToday: adList.length,
+      adsDailyLimit: MAX_ADS_PER_DAY,
       nextResetMs: 0
     };
   }
@@ -176,7 +200,7 @@ async function getCreditStatus(req, user) {
 
   const wallet = await fetchUserWalletFromFirestore(user);
   const localBonusUsed = bonusSpentByUid.get(user.uid) || 0;
-  const bonusRemaining = Math.max(0, wallet.bonusCredits - localBonusUsed);
+  const bonusRemaining = Math.max(0, wallet.bonusCredits + adEarnedTotal - localBonusUsed);
 
   return {
     isGuest: false,
@@ -186,6 +210,8 @@ async function getCreditStatus(req, user) {
     dailyFreeRemaining,
     dailyFreeLimit: FREE_DAILY_CREDITS,
     bonusCredits: bonusRemaining,
+    adsWatchedToday: adList.length,
+    adsDailyLimit: MAX_ADS_PER_DAY,
     nextResetMs
   };
 }
@@ -622,6 +648,46 @@ app.get('/api/quota', async (req, res) => {
     },
     hasServerKey: Boolean(process.env.GEMINI_API_KEY)
   });
+});
+
+app.post('/api/reward-ad', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    const adKey = getAdRewardKey(req, user);
+    const list = getAdRewardEntries(adKey);
+    const now = Date.now();
+
+    if (list.length >= MAX_ADS_PER_DAY) {
+      const status = await getCreditStatus(req, user);
+      return res.status(429).json({
+        quota: status,
+        error: `وصلت للحد اليومي لمشاهدة الإعلانات (${MAX_ADS_PER_DAY} إعلان / 24 ساعة). تقدر تشحن 100 كريدت بـ 10 ج.م أو تجرب بكرة!`
+      });
+    }
+
+    const lastClaim = list[list.length - 1]?.ts || 0;
+    if (now - lastClaim < MIN_AD_INTERVAL_MS) {
+      const status = await getCreditStatus(req, user);
+      return res.status(429).json({
+        quota: status,
+        error: 'استنى لحظات بسيطة قبل ما تشوف إعلان تاني.'
+      });
+    }
+
+    list.push({ ts: now, credits: AD_REWARD_CREDITS });
+    adRewardsByKey.set(adKey, list);
+
+    const updatedQuota = await getCreditStatus(req, user);
+    return res.json({
+      ok: true,
+      added: AD_REWARD_CREDITS,
+      message: `مبروك! اتضافلك +${AD_REWARD_CREDITS} كريدت مجاناً على رصيدك (شاهدت ${list.length}/${MAX_ADS_PER_DAY} اليوم) 🎉`,
+      quota: updatedQuota
+    });
+  } catch (err) {
+    console.error('Reward ad error:', err);
+    return res.status(500).json({ error: 'تعذر إضافة مكافأة الإعلان دلوقتي.' });
+  }
 });
 
 function classifyUserIntent(rawText, mode, hasAttachments, liveVoice) {
