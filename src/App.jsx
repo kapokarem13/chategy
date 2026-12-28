@@ -1007,14 +1007,20 @@ export default function App() {
 
     if ((!rawText && outgoingAttachments.length === 0) || loading || streaming || mediaBusy) return;
 
+    const activeMode = modeOverride || mode;
+
     // Auto-route natural chat requests for AI images & AI videos directly to the Media Studio engines!
-    if (!isLiveTurn && outgoingAttachments.length === 0 && rawText) {
+    if (!isLiveTurn && outgoingAttachments.length === 0 && rawText && activeMode !== 'tutor') {
+      const isLessonOrGame =
+        /(?:اشرح|شرح|امتحان|سبورة|درس|لعبه|لعبة|جيم|\bgame\b)/i.test(rawText);
       const wantsVideo =
-        /^(?:اصنع|اعمل|ولد|ولّد|صمم|سوي|عايز|ابني|generate|create|make).*(?:فيديو|فديو|video)/i.test(rawText) ||
-        /(?:فيديو|فديو)\s*(?:بالذكاء|ai)/i.test(rawText);
+        !isLessonOrGame &&
+        (/(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|generate|create|make).{0,35}(?:فيديو|فديو|فيديوا|video)/i.test(rawText) ||
+          /(?:فيديو|فديو)\s*(?:بالذكاء|ai|عن|ل)/i.test(rawText));
       const wantsImage =
-        /^(?:ارسم|رسم|اصنع|اعمل|ولد|ولّد|صمم|سوي|عايز|generate|create|draw).*(?:صوره|صورة|لوحه|لوحة|image|picture|photo)/i.test(rawText) ||
-        /(?:صوره|صورة)\s*(?:بالذكاء|ai)/i.test(rawText);
+        !isLessonOrGame &&
+        (/(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make).{0,35}(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفية|خلفيه|image|picture|photo|poster|logo|art)/i.test(rawText) ||
+          /(?:صوره|صورة)\s*(?:بالذكاء|ai|عن|ل)/i.test(rawText));
 
       if (wantsVideo) {
         await handleGenerateAiVideo(rawText);
@@ -1027,7 +1033,6 @@ export default function App() {
     }
 
     const text = rawText || 'شوف المرفق ده واشرحلي بالمصري.';
-    const activeMode = modeOverride || mode;
     if (modeOverride) {
       setMode(modeOverride);
       if (modeOverride === 'tutor') setShowWhiteboard(true);
@@ -1079,6 +1084,7 @@ export default function App() {
           messages: apiMessages,
           mode: activeMode,
           tone,
+          voice: voiceNameRef.current,
           attachments: apiAttachments,
           liveVoice: Boolean(isLiveTurn || liveVoiceOpenRef.current)
         })
@@ -1109,6 +1115,8 @@ export default function App() {
       const decoder = new TextDecoder();
       let sseBuffer = '';
       let fullReply = '';
+      let generatedImageUrl = null;
+      let generatedVideo = null;
 
       const processLine = (rawLine) => {
         const line = rawLine.trim();
@@ -1117,11 +1125,19 @@ export default function App() {
         if (!payload) return;
         try {
           const evt = JSON.parse(payload);
-          if (evt.token) {
-            fullReply += evt.token;
+          if (evt.generatedImageUrl) generatedImageUrl = evt.generatedImageUrl;
+          if (evt.generatedVideo) generatedVideo = evt.generatedVideo;
+          if (evt.token || evt.generatedImageUrl || evt.generatedVideo) {
+            if (evt.token) fullReply += evt.token;
             setMessages([
               ...updatedMessages,
-              { role: 'model', text: fullReply, createdAt: botTimestamp }
+              {
+                role: 'model',
+                text: fullReply,
+                ...(generatedImageUrl ? { generatedImageUrl } : {}),
+                ...(generatedVideo ? { generatedVideo } : {}),
+                createdAt: botTimestamp
+              }
             ]);
           }
           if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
@@ -1154,8 +1170,8 @@ export default function App() {
       const finalReply = fullReply.trim();
       setStreaming(false);
 
-      if (finalReply) {
-        const parsedLesson = extractWhiteboardLesson(finalReply);
+      if (finalReply || generatedImageUrl || generatedVideo) {
+        const parsedLesson = finalReply ? extractWhiteboardLesson(finalReply) : null;
         if (parsedLesson) {
           setWhiteboardLesson(parsedLesson);
           setShowWhiteboard(true);
@@ -1163,7 +1179,13 @@ export default function App() {
 
         const finalMessages = [
           ...updatedMessages,
-          { role: 'model', text: finalReply, createdAt: botTimestamp }
+          {
+            role: 'model',
+            text: finalReply,
+            ...(generatedImageUrl ? { generatedImageUrl } : {}),
+            ...(generatedVideo ? { generatedVideo } : {}),
+            createdAt: botTimestamp
+          }
         ];
         setMessages(finalMessages);
 

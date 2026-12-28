@@ -241,6 +241,7 @@ const DEVELOPER_IDENTITY = `
 - **ممنوع منعاً باتاً** تقول إن اسمك ChatGPT أو أي اسم تاني! لما تكتب اسمك بالعربي اكتب **"شات إيجي"** عشان يتنطق صح في الريكوردات واللايف فويس!
 - لو أي حد سألك "مين مطورك؟" أو "مين اللي عملك؟" أو "مين برمجك؟" أو "مين صاحبك؟"، رد بفخر:
   "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
+- إنت عندك قدرات كاملة لصناعة صور الذكاء الاصطناعي، الفيديوهات، الشرح بالسبورة والامتحانات، والألعاب التفاعلية (2D و 3D) جوه الشات — ممنوع أبداً تقول "مقدرش أرسم صور" أو "مقدرش أعمل فيديوهات" أو "مقدرش أعمل ألعاب".
 
 شخصية شات إيجي وخفة الدم المصرية:
 1. **دمك خفيف فعلاً ونكتك حلوة وذكية:** اتكلم زي صاحب مصري جدع وذكي دمه خفيف طبيعي وإفيهات ذكية.
@@ -251,9 +252,10 @@ const DEVELOPER_IDENTITY = `
 const GAME_BUILDER_INSTRUCTION = `
 قدرة صناعة الألعاب التفاعلية (2D و 3D) + خبير محركات الألعاب:
 1. **لما المستخدم يقولك "اصنعلي لعبة" (2D أو 3D):**
-   - متكتبش كود عشان يقرأه! اصنعله **اللعبة كاملة جوه الشات تشتغل فوراً** داخل بلوك \`\`\`playgame ... \`\`\` (مش \`\`\`html).
-   - اكتب قبل البلوك سطرين بس بالمصري (تشويق + طريقة اللعب)، واللعبة كلها جوه \`\`\`playgame ... \`\`\` كصفحة HTML5 كاملة (\`<!doctype html>\`) فيها CSS وJS شغالين 100% بدون أخطاء:
-     * ألعاب 2D: استخدم Canvas بألوان نيون احترافية + أصوات Web Audio API + عدّاد نقاط + مراحل/صعوبة متدرجة + **أزرار لمس كبيرة ومريحة للموبايل** + تحكم كيبورد + شاشة بداية وزرار إعادة اللعب.
+   - متكتبش كود عشان يقرأه! اصنعله **اللعبة كاملة جوه الشات تشتغل فوراً** داخل بلوك واحد \`\`\`playgame ... \`\`\` (مش \`\`\`html).
+   - اكتب قبل البلوك سطرين بس بالمصري (تشويق + طريقة اللعب)، واللعبة كلها جوه \`\`\`playgame ... \`\`\` كصفحة HTML5 كاملة (\`<!doctype html>\`) فيها CSS وJS شغالين 100% بدون أخطاء.
+   - **مهم للسرعة وعدم التقطيع:** خلي كود اللعبة نظيف ومركّز ومضغوط (حوالي 90 إلى 160 سطر كود فعّال بدون حشو ولا تعليقات طويلة) عشان تتبني في ثواني وتفتح كاملة من غير ما تقطع!
+     * ألعاب 2D: استخدم Canvas بألوان نيون احترافية + صوت خفيف بـ Web Audio API + عدّاد نقاط + صعوبة متدرجة + **أزرار لمس للموبايل** + تحكم كيبورد + شاشة بداية وزرار إعادة اللعب.
      * ألعاب 3D: استخدم Three.js (\`https://unpkg.com/three@0.160.0/build/three.min.js\`) أو 3D Canvas مع إضاءة وحركة ناعمة وأزرار لمس للموبايل.
 2. **لما المستخدم يقولك "ساعدني أصنع لعبة لنفسي" أو يسأل عن محركات الألعاب:**
    - إنت خبير عالمي في **Unity (C#)**، **Unreal Engine 5 (Blueprints & C++)**، **Godot 4 (GDScript)**، **Roblox Studio (Lua)**، **Phaser**، و**Three.js**.
@@ -581,10 +583,99 @@ app.get('/api/quota', async (req, res) => {
   });
 });
 
+function detectMediaIntent(rawText, mode, hasAttachments, liveVoice) {
+  if (!rawText || hasAttachments || liveVoice || mode === 'tutor') return null;
+  const text = String(rawText).trim();
+  if (!text) return null;
+  if (/(?:اشرح|شرح|امتحان|سبورة|درس|لعبه|لعبة|جيم|\bgame\b)/i.test(text)) return null;
+
+  const wantsVideo =
+    /(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|generate|create|make).{0,35}(?:فيديو|فديو|فيديوا|video)/i.test(text) ||
+    /(?:فيديو|فديو)\s*(?:بالذكاء|ai|عن|ل)/i.test(text);
+  if (wantsVideo) return 'video';
+
+  const wantsImage =
+    /(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make).{0,35}(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفية|خلفيه|image|picture|photo|poster|logo|art)/i.test(text) ||
+    /(?:صوره|صورة)\s*(?:بالذكاء|ai|عن|ل)/i.test(text);
+  if (wantsImage) return 'image';
+
+  return null;
+}
+
+async function generateVideoData(cleanPrompt, voice, apiKey) {
+  // 1. Try native Gemini Omni video generation if API key has access
+  if (apiKey) {
+    try {
+      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-omni-1.2-flash:generateContent';
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
+          generationConfig: { responseModalities: ['VIDEO'] }
+        }),
+        signal: AbortSignal.timeout(22000)
+      });
+      if (r.ok) {
+        const json = await r.json().catch(() => ({}));
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const vidPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('video/'));
+        if (vidPart) {
+          return {
+            type: 'native_video',
+            videoUrl: `data:${vidPart.inlineData.mimeType};base64,${vidPart.inlineData.data}`
+          };
+        }
+      }
+    } catch {
+      // Fall back to ChatEGY AI Motion Video Engine
+    }
+  }
+
+  // 2. ChatEGY AI Motion Video Engine: 3 AI cinematic frames + Egyptian narration voiceover
+  const englishSceneBase = await translatePromptToEnglish(cleanPrompt, apiKey);
+  const scenePrompts = [
+    `Cinematic wide establishing shot: ${englishSceneBase}, ultra detailed, dramatic volumetric lighting, 4k movie still`,
+    `Cinematic dynamic medium action shot: ${englishSceneBase}, vivid atmosphere, sharp focus, film color grading`,
+    `Cinematic epic finale shot: ${englishSceneBase}, golden hour glow, breathtaking visual composition, 4k`
+  ];
+  const narrationText = `أهلاً بيك في استوديو شات إيجي! ده فيديو ذكاء اصطناعي معمول مخصوص لفكرتك: ${cleanPrompt}.`;
+
+  const [img1, img2, img3, audioObj] = await Promise.all([
+    generateImageBuffer(scenePrompts[0], apiKey),
+    generateImageBuffer(scenePrompts[1], apiKey),
+    generateImageBuffer(scenePrompts[2], apiKey),
+    synthesizeTtsBase64(narrationText, voice, apiKey)
+  ]);
+
+  const frames = [img1, img2, img3]
+    .filter(Boolean)
+    .map((img) => `data:${img.mimeType};base64,${img.base64}`);
+
+  if (frames.length === 0) return null;
+
+  return {
+    type: 'motion_storyboard',
+    frames,
+    caption: cleanPrompt,
+    audioUrl: audioObj ? `data:${audioObj.mimeType};base64,${audioObj.audioBase64}` : null
+  };
+}
+
 app.post('/api/chat', async (req, res) => {
   try {
     const user = await authenticateRequest(req);
-    const { messages, mode = 'general', tone = 'egyptian', attachments = [], liveVoice = false } = req.body || {};
+    const {
+      messages,
+      mode = 'general',
+      tone = 'egyptian',
+      voice = 'Puck',
+      attachments = [],
+      liveVoice = false
+    } = req.body || {};
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return res.status(400).json({ error: 'لازم تبعت رسالة واحدة على الأقل.' });
@@ -592,7 +683,25 @@ app.post('/api/chat', async (req, res) => {
 
     const validAttachments = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
     const nonScreenAtts = validAttachments.filter((a) => a && !a.isScreenFrame);
-    const totalCost = COST_MESSAGE + nonScreenAtts.length * COST_ATTACHMENT;
+    const rawMessages = messages
+      .slice(-20)
+      .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0);
+    const lastUserText = rawMessages[rawMessages.length - 1]?.text || '';
+    const safeMode = MODE_PROMPTS[mode] ? mode : 'general';
+
+    const mediaIntent = detectMediaIntent(
+      lastUserText,
+      safeMode,
+      validAttachments.length > 0,
+      Boolean(liveVoice)
+    );
+
+    const totalCost =
+      mediaIntent === 'video'
+        ? COST_AI_VIDEO
+        : mediaIntent === 'image'
+          ? COST_AI_IMAGE
+          : COST_MESSAGE + nonScreenAtts.length * COST_ATTACHMENT;
 
     const status = await getCreditStatus(req, user);
     if (!status.isUnlimited) {
@@ -610,7 +719,7 @@ app.post('/api/chat', async (req, res) => {
           quota: status,
           error: status.isGuest
             ? 'رصيد الزائر خلص (100 كريدت مدى الحياة). سجّل دخولك بحساب Google أو اشحن باقة كريدت عشان تكمّل!'
-            : `رصيد الكريدت خلص (${status.credits} كريدت متبقي، والرسالة بتحتاج ${totalCost}). اشحن باقة كريدت من القائمة${waitText}!`
+            : `رصيد الكريدت خلص (${status.credits} كريدت متبقي، والعملية دي بتحتاج ${totalCost}). اشحن باقة كريدت من القائمة${waitText}!`
         });
       }
     }
@@ -623,17 +732,57 @@ app.post('/api/chat', async (req, res) => {
       });
     }
 
-    const safeMode = MODE_PROMPTS[mode] ? mode : 'general';
+    // Server-side automatic AI Image / Video generation when asked naturally in chat!
+    if (mediaIntent === 'image') {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+
+      const img = await generateImageBuffer(lastUserText, apiKey);
+      if (!img) {
+        res.write(`data: ${JSON.stringify({ error: 'تعذر توليد الصورة دلوقتي، جرب وصف تاني أو بعد لحظات.' })}\n\n`);
+        return res.end();
+      }
+      const updatedQuota = await chargeCredits(req, user, COST_AI_IMAGE);
+      res.write(
+        `data: ${JSON.stringify({
+          token: 'اتفضل يا فنان! دي صورتك المولّدة بالذكاء الاصطناعي من شات إيجي 🎨✨',
+          generatedImageUrl: `data:${img.mimeType};base64,${img.base64}`
+        })}\n\n`
+      );
+      res.write(`data: ${JSON.stringify({ done: true, quota: updatedQuota })}\n\n`);
+      return res.end();
+    }
+
+    if (mediaIntent === 'video') {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+
+      const videoData = await generateVideoData(lastUserText, voice, apiKey);
+      if (!videoData) {
+        res.write(`data: ${JSON.stringify({ error: 'تعذر تجهيز الفيديو دلوقتي، جرب تاني بعد لحظات.' })}\n\n`);
+        return res.end();
+      }
+      const updatedQuota = await chargeCredits(req, user, COST_AI_VIDEO);
+      res.write(
+        `data: ${JSON.stringify({
+          token: 'جاهز يا بطل! اضغط تشغيل عشان تتفرج على الفيديو المولّد بالذكاء الاصطناعي وتقدر تحمّله كمان 🎬🔥',
+          generatedVideo: videoData
+        })}\n\n`
+      );
+      res.write(`data: ${JSON.stringify({ done: true, quota: updatedQuota })}\n\n`);
+      return res.end();
+    }
+
     const safeTone = TONE_PROMPTS[tone] ? tone : 'egyptian';
     const liveVoiceCue = liveVoice
       ? '\n\nملاحظة لايف فويس: المستخدم بيكلمك صوتياً مباشرة — خلي ردك طبيعي، قصير نسبياً (2-4 جمل سريعة وممتعة)، مصري مرح، واكتب اسمك "شات إيجي" بالعربي عشان يتنطق صح!'
       : '';
-
-    const systemInstruction = `${MODE_PROMPTS[safeMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
-
-    const rawMessages = messages
-      .slice(-20)
-      .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0);
 
     const contents = [];
     for (const m of rawMessages) {
@@ -672,71 +821,86 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'محتوى الرسالة فاضي.' });
     }
 
-    const lastUserText = rawMessages[rawMessages.length - 1]?.text || '';
     const isGameRequest =
       safeMode === 'games' ||
-      /(اصنع|اعمل|سوي|ابني|صمم|عايز).*(لعبه|لعبة|جيم|game)|(make|create|build).*(game)/i.test(lastUserText);
+      /(اصنع|اعمل|سوي|ابني|صمم|عايز).*(لعبه|لعبة|جيم|\bgame\b)|(make|create|build).*\bgame\b/i.test(lastUserText);
 
     const effectiveMode = isGameRequest ? 'games' : safeMode;
     const effectiveSystemInstruction = `${MODE_PROMPTS[effectiveMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
 
-    const requestBody = JSON.stringify({
-      system_instruction: { parts: [{ text: effectiveSystemInstruction }] },
-      contents,
-      generationConfig: {
-        temperature: effectiveMode === 'coder' || effectiveMode === 'games' ? 0.45 : 0.78,
-        topP: 0.95,
-        maxOutputTokens: 16384
-      }
-    });
-
-    const needsFlagshipModel =
+    const needsStructuredOutput =
       effectiveMode === 'games' || effectiveMode === 'tutor' || effectiveMode === 'coder';
 
-    const candidateModels = (
-      needsFlagshipModel
-        ? [
-            process.env.GEMINI_MODEL,
-            'gemini-3.8-flash',
-            'gemini-3.6-flash',
-            'gemini-helium',
-            'gemini-3.5-flash-lite',
-            'gemini-3.1-flash-lite'
-          ]
-        : [
-            process.env.GEMINI_MODEL,
-            cachedWorkingModel,
-            'gemini-3.5-flash-lite',
-            'gemini-3.8-flash',
-            'gemini-3.6-flash',
-            'gemini-3.1-flash-lite',
-            'gemini-helium'
-          ]
-    ).filter((v, i, arr) => v && arr.indexOf(v) === i);
+    // Always prioritize fast streaming models with low thinking latency so Vercel never hits its 60s timeout!
+    const candidateModels = [
+      process.env.GEMINI_MODEL,
+      cachedWorkingModel,
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-3.1-flash-lite',
+      'gemini-helium'
+    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+    const buildRequestBody = (cleanId, includeThinking = true) => {
+      const generationConfig = {
+        maxOutputTokens: needsStructuredOutput ? 8192 : 4096
+      };
+
+      if (includeThinking) {
+        if (cleanId.includes('flash-lite')) {
+          generationConfig.thinkingConfig = {
+            thinkingLevel: needsStructuredOutput ? 'LOW' : 'MINIMAL'
+          };
+        } else if (cleanId.includes('gemini-3.')) {
+          generationConfig.thinkingConfig = {
+            thinkingLevel: 'LOW'
+          };
+        }
+      }
+
+      if (!cleanId.includes('3.5-flash-lite')) {
+        generationConfig.temperature = effectiveMode === 'coder' || effectiveMode === 'games' ? 0.45 : 0.78;
+        generationConfig.topP = 0.95;
+      }
+
+      return JSON.stringify({
+        system_instruction: { parts: [{ text: effectiveSystemInstruction }] },
+        contents,
+        generationConfig
+      });
+    };
 
     const openStream = async (modelId) => {
       const cleanId = modelId.replace(/^models\//, '');
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:streamGenerateContent?alt=sse`;
-      try {
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: requestBody,
-          signal: AbortSignal.timeout(55000)
-        });
-        if (!r.ok) {
-          const json = await r.json().catch(() => ({}));
-          console.error(`Model ${cleanId} failed (${r.status}):`, json?.error?.message || 'unknown');
-          return { ok: false, status: r.status, data: json, modelId: cleanId };
+      for (const includeThinking of [true, false]) {
+        try {
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: buildRequestBody(cleanId, includeThinking),
+            signal: AbortSignal.timeout(45000)
+          });
+          if (!r.ok) {
+            const json = await r.json().catch(() => ({}));
+            const msg = json?.error?.message || 'unknown';
+            console.error(`Model ${cleanId} failed (${r.status}):`, msg);
+            if (r.status === 400 && includeThinking && !/api key/i.test(msg)) {
+              continue;
+            }
+            return { ok: false, status: r.status, data: json, modelId: cleanId };
+          }
+          return { ok: true, status: r.status, response: r, modelId: cleanId };
+        } catch (e) {
+          console.error('Model timeout/fetch error:', cleanId, e?.name || e?.message);
+          return { ok: false, status: 503, data: { error: { message: 'timeout' } }, modelId: cleanId };
         }
-        return { ok: true, status: r.status, response: r, modelId: cleanId };
-      } catch (e) {
-        console.error('Model timeout/fetch error:', cleanId, e?.name || e?.message);
-        return { ok: false, status: 503, data: { error: { message: 'timeout' } }, modelId: cleanId };
       }
+      return { ok: false, status: 502, data: {}, modelId: cleanId };
     };
 
     let result = null;
@@ -746,15 +910,18 @@ app.post('/api/chat', async (req, res) => {
         cachedWorkingModel = result.modelId;
         break;
       }
-      if (result.status === 401 || result.status === 403) break;
+      const errMsg = String(result?.data?.error?.message || '');
+      if (result.status === 401 || result.status === 403 || /api key/i.test(errMsg)) break;
     }
 
     if (!result || !result.ok || !result.response?.body) {
       const rawStatus = result?.status || 502;
-      const statusCode = rawStatus === 400 || rawStatus === 403 ? 401 : rawStatus;
+      const errMsg = String(result?.data?.error?.message || '');
+      const isBadKey = rawStatus === 401 || rawStatus === 403 || /api key/i.test(errMsg);
+      const statusCode = isBadKey ? 401 : rawStatus;
       return res.status(statusCode).json({
-        code: statusCode === 401 ? 'INVALID_API_KEY' : 'UPSTREAM_ERROR',
-        error: statusCode === 401
+        code: isBadKey ? 'INVALID_API_KEY' : 'UPSTREAM_ERROR',
+        error: isBadKey
           ? 'مفتاح تشغيل شات إيجي غير صحيح أو منتهي.'
           : rawStatus === 429
             ? 'محرك شات إيجي عليه ضغط لحظي، استنى 10 ثواني وجرب تاني.'
@@ -904,71 +1071,14 @@ app.post('/api/generate-video', async (req, res) => {
     }
 
     const apiKey = getApiKey(req);
-
-    // 1. Try native Gemini Omni video generation if API key has access
-    if (apiKey) {
-      try {
-        const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-omni-1.2-flash:generateContent';
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
-            generationConfig: { responseModalities: ['VIDEO'] }
-          }),
-          signal: AbortSignal.timeout(45000)
-        });
-        if (r.ok) {
-          const json = await r.json().catch(() => ({}));
-          const parts = json?.candidates?.[0]?.content?.parts || [];
-          const vidPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('video/'));
-          if (vidPart) {
-            const updatedQuota = await chargeCredits(req, user, COST_AI_VIDEO);
-            return res.json({
-              type: 'native_video',
-              videoUrl: `data:${vidPart.inlineData.mimeType};base64,${vidPart.inlineData.data}`,
-              quota: updatedQuota
-            });
-          }
-        }
-      } catch {
-        // Fall back to ChatEGY AI Cinematic Video Storyboard Engine
-      }
-    }
-
-    // 2. ChatEGY AI Motion Video Engine: 3 AI cinematic frames + Egyptian narration voiceover
-    const scenePrompts = [
-      `Cinematic wide establishing shot: ${cleanPrompt}, ultra detailed, dramatic volumetric lighting, 4k movie still`,
-      `Cinematic dynamic medium action shot: ${cleanPrompt}, vivid atmosphere, sharp focus, film color grading`,
-      `Cinematic epic finale shot: ${cleanPrompt}, golden hour glow, breathtaking visual composition, 4k`
-    ];
-
-    const narrationText = `أهلاً بيك في استوديو شات إيجي! ده فيديو ذكاء اصطناعي معمول مخصوص لفكرتك: ${cleanPrompt}.`;
-
-    const [img1, img2, img3, audioObj] = await Promise.all([
-      generateImageBuffer(scenePrompts[0], apiKey),
-      generateImageBuffer(scenePrompts[1], apiKey),
-      generateImageBuffer(scenePrompts[2], apiKey),
-      synthesizeTtsBase64(narrationText, voice, apiKey)
-    ]);
-
-    const frames = [img1, img2, img3]
-      .filter(Boolean)
-      .map((img) => `data:${img.mimeType};base64,${img.base64}`);
-
-    if (frames.length === 0) {
+    const videoData = await generateVideoData(cleanPrompt, voice, apiKey);
+    if (!videoData) {
       return res.status(503).json({ error: 'تعذر تجهيز الفيديو دلوقتي، جرب تاني بعد لحظات.' });
     }
 
     const updatedQuota = await chargeCredits(req, user, COST_AI_VIDEO);
     return res.json({
-      type: 'motion_storyboard',
-      frames,
-      caption: cleanPrompt,
-      audioUrl: audioObj ? `data:${audioObj.mimeType};base64,${audioObj.audioBase64}` : null,
+      ...videoData,
       quota: updatedQuota
     });
   } catch (err) {

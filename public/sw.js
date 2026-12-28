@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chategy-v3';
+const CACHE_NAME = 'chategy-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
