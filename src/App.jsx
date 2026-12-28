@@ -8,6 +8,7 @@ import {
   Compass,
   Copy,
   Download,
+  FastForward,
   FileText,
   Film,
   Gamepad2,
@@ -26,6 +27,7 @@ import {
   Paperclip,
   PhoneOff,
   Radio,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
@@ -1000,7 +1002,7 @@ export default function App() {
     rec.start();
   };
 
-  const handleGenerateAiImage = async (promptOverride) => {
+  const handleGenerateAiImage = async (promptOverride, baseHistoryOverride = null) => {
     const prompt = (typeof promptOverride === 'string' ? promptOverride : input).trim();
     if (!prompt) {
       setErrorMsg('اكتب وصف الصورة اللي عايز شات إيجي يصنعها في خانة الرسالة الأول، وبعدها اضغط "صورة AI".');
@@ -1008,12 +1010,13 @@ export default function App() {
     }
     if (loading || streaming || mediaBusy) return;
 
+    const baseList = Array.isArray(baseHistoryOverride) ? baseHistoryOverride : messages;
     setErrorMsg('');
     setInput('');
     setMediaBusy('image');
 
     const userMsg = { role: 'user', text: `🎨 ${prompt}`, createdAt: Date.now() };
-    const nextList = [...messages, userMsg];
+    const nextList = [...baseList, userMsg];
     setMessages(nextList);
 
     try {
@@ -1050,7 +1053,7 @@ export default function App() {
     }
   };
 
-  const handleGenerateAiVideo = async (promptOverride) => {
+  const handleGenerateAiVideo = async (promptOverride, baseHistoryOverride = null) => {
     const prompt = (typeof promptOverride === 'string' ? promptOverride : input).trim();
     if (!prompt) {
       setErrorMsg('اكتب فكرة الفيديو اللي عايز شات إيجي يصنعه في خانة الرسالة الأول، وبعدها اضغط "فيديو AI".');
@@ -1058,12 +1061,13 @@ export default function App() {
     }
     if (loading || streaming || mediaBusy) return;
 
+    const baseList = Array.isArray(baseHistoryOverride) ? baseHistoryOverride : messages;
     setErrorMsg('');
     setInput('');
     setMediaBusy('video');
 
     const userMsg = { role: 'user', text: `🎬 ${prompt}`, createdAt: Date.now() };
-    const nextList = [...messages, userMsg];
+    const nextList = [...baseList, userMsg];
     setMessages(nextList);
 
     try {
@@ -1230,8 +1234,10 @@ export default function App() {
     textOverride,
     modeOverride,
     autoVoiceNote = false,
-    isLiveTurn = false
+    isLiveTurn = false,
+    baseMessagesOverride = null
   ) => {
+    const baseMessages = Array.isArray(baseMessagesOverride) ? baseMessagesOverride : messages;
     const rawText = (textOverride ?? input).trim();
     const screenFrame = captureScreenFrame();
     const outgoingAttachments = [
@@ -1263,10 +1269,12 @@ export default function App() {
           /(?:صوره|صورة)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(rawText);
 
         if (wantsVideo) {
+          if (Array.isArray(baseMessagesOverride)) setMessages(baseMessages);
           await handleGenerateAiVideo(rawText);
           return;
         }
         if (wantsImage || activeMode === 'media') {
+          if (Array.isArray(baseMessagesOverride)) setMessages(baseMessages);
           await handleGenerateAiImage(rawText);
           return;
         }
@@ -1277,9 +1285,9 @@ export default function App() {
             rawText
           ) && rawText.length <= 220;
 
-        if (looksLikeEditFollowUp && messages.length >= 2) {
-          const lastBotMsg = [...messages].reverse().find((m) => m.role === 'model');
-          const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user');
+        if (looksLikeEditFollowUp && baseMessages.length >= 2) {
+          const lastBotMsg = [...baseMessages].reverse().find((m) => m.role === 'model');
+          const lastUserMsg = [...baseMessages].reverse().find((m) => m.role === 'user');
           if (lastBotMsg?.generatedImageUrl || lastUserMsg?.text?.startsWith('🎨')) {
             const basePrompt = String(lastUserMsg?.text || '').replace(/^🎨\s*/, '').trim();
             await handleGenerateAiImage(`${basePrompt} — مع التعديل ده: ${rawText}`);
@@ -1315,7 +1323,7 @@ export default function App() {
       attachments: uiAttachments,
       createdAt: Date.now()
     };
-    const updatedMessages = [...messages, userMsg];
+    const updatedMessages = [...baseMessages, userMsg];
     setMessages(updatedMessages);
     setLoading(true);
 
@@ -1501,6 +1509,155 @@ export default function App() {
       setStreaming(false);
       if (isLiveTurn) setLiveStatus('idle');
     }
+  };
+
+  // Continue an interrupted / cut-off AI reply directly in-place from the last word
+  const handleContinueReply = async (msgIdx) => {
+    if (loading || streaming || mediaBusy) return;
+    const targetMsg = messages[msgIdx];
+    if (!targetMsg || targetMsg.role !== 'model') return;
+
+    setErrorMsg('');
+    setStreaming(true);
+
+    const historySlice = messages.slice(0, msgIdx + 1);
+    const apiMessages = [
+      ...historySlice.map((m) => ({ role: m.role, text: m.text })),
+      {
+        role: 'user',
+        text: 'كمّل الرد بتاعك بالظبط من آخر حرف وقفت عنده بدون ما تعيد الكلام اللي فات.'
+      }
+    ];
+
+    const baseText = targetMsg.text || '';
+    let appended = '';
+
+    try {
+      const headers = await buildApiHeaders(true);
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          messages: apiMessages,
+          mode,
+          tone,
+          voice: voiceNameRef.current,
+          attachments: [],
+          liveVoice: false
+        })
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('text/event-stream')) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+        if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
+        setErrorMsg(data?.error || 'تعذر إكمال الرد دلوقتي، جرب "إعادة المحاولة".');
+        setStreaming(false);
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = '';
+
+      const applyText = (combined) => {
+        setMessages((prev) =>
+          prev.map((m, i) => (i === msgIdx ? { ...m, text: combined } : m))
+        );
+      };
+
+      const processLine = (rawLine) => {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload) return;
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.replaceText) {
+            appended = evt.replaceText;
+            applyText(`${baseText}${baseText.endsWith(' ') || appended.startsWith(' ') ? '' : ' '}${appended}`);
+          } else if (evt.token) {
+            appended += evt.token;
+            applyText(`${baseText}${appended}`);
+          }
+          if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
+          if (evt.error) setErrorMsg(evt.error);
+        } catch {
+          // Ignore malformed SSE event
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split('\n');
+        sseBuffer = lines.pop() || '';
+        for (const rawLine of lines) processLine(rawLine);
+      }
+
+      sseBuffer += decoder.decode();
+      if (sseBuffer.trim()) {
+        for (const rawLine of sseBuffer.split('\n')) processLine(rawLine);
+      }
+
+      setStreaming(false);
+      const mergedText = `${baseText}${appended}`.trim();
+      if (mergedText) {
+        const parsedLesson = extractWhiteboardLesson(mergedText);
+        if (parsedLesson) {
+          setWhiteboardLesson(parsedLesson);
+          setShowWhiteboard(true);
+        }
+        const nextAll = messages.map((m, i) => (i === msgIdx ? { ...m, text: mergedText } : m));
+        setMessages(nextAll);
+        if (auth.currentUser) {
+          await persistConversation(nextAll, mode, tone, activeConvId, auth.currentUser);
+        }
+      }
+    } catch {
+      setErrorMsg('تعذر الاتصال أثناء إكمال الرد، جرب تاني.');
+      setStreaming(false);
+    }
+  };
+
+  // Retry / Regenerate from any model reply or failed last user message
+  const handleRetryAt = async (msgIdx) => {
+    if (loading || streaming || mediaBusy || messages.length === 0) return;
+    const safeIdx = typeof msgIdx === 'number' ? msgIdx : messages.length - 1;
+    const target = messages[safeIdx];
+    if (!target) return;
+
+    let userIdx = safeIdx;
+    if (target.role === 'model') {
+      userIdx = -1;
+      for (let i = safeIdx - 1; i >= 0; i--) {
+        if (messages[i]?.role === 'user') {
+          userIdx = i;
+          break;
+        }
+      }
+    }
+    if (userIdx < 0) return;
+
+    const userMsg = messages[userIdx];
+    const cleanPrompt = String(userMsg.text || '').replace(/^[🎨🎬]\s*/, '').trim();
+    if (!cleanPrompt) return;
+
+    const priorHistory = messages.slice(0, userIdx);
+    setErrorMsg('');
+
+    if (userMsg.text.startsWith('🎨')) {
+      await handleGenerateAiImage(cleanPrompt, priorHistory);
+      return;
+    }
+    if (userMsg.text.startsWith('🎬')) {
+      await handleGenerateAiVideo(cleanPrompt, priorHistory);
+      return;
+    }
+
+    await sendMessage(cleanPrompt, undefined, false, false, priorHistory);
   };
 
   const handleKeyDown = (e) => {
@@ -1999,11 +2156,23 @@ export default function App() {
         {errorMsg && (
           <div className="banner error" role="alert">
             <span>{errorMsg}</span>
-            {authFallbackUrl && (
-              <a href={authFallbackUrl} target="_blank" rel="noopener noreferrer">
-                Open in Browser to Sign In
-              </a>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {messages.length > 0 && !loading && !streaming && !mediaBusy && (
+                <button
+                  type="button"
+                  onClick={() => handleRetryAt(messages.length - 1)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <RotateCcw size={13} />
+                  إعادة المحاولة
+                </button>
+              )}
+              {authFallbackUrl && (
+                <a href={authFallbackUrl} target="_blank" rel="noopener noreferrer">
+                  Open in Browser to Sign In
+                </a>
+              )}
+            </div>
           </div>
         )}
 
@@ -2168,6 +2337,32 @@ export default function App() {
                                 </>
                               )}
                             </button>
+
+                            {msg.role === 'model' && !msg.generatedImageUrl && !msg.generatedVideo && (
+                              <button
+                                type="button"
+                                className="msg-action-btn"
+                                disabled={loading || streaming || Boolean(mediaBusy)}
+                                onClick={() => handleContinueReply(idx)}
+                                title="كمّل الرد لو وقف قبل ما يخلص"
+                              >
+                                <FastForward size={13} />
+                                أكمل الرد
+                              </button>
+                            )}
+
+                            {(msg.role === 'model' || idx === messages.length - 1) && (
+                              <button
+                                type="button"
+                                className="msg-action-btn"
+                                disabled={loading || streaming || Boolean(mediaBusy)}
+                                onClick={() => handleRetryAt(idx)}
+                                title="إعادة المحاولة وتوليد رد جديد"
+                              >
+                                <RotateCcw size={13} />
+                                إعادة المحاولة
+                              </button>
+                            )}
 
                             {msg.role === 'model' && !msg.audioUrl && !msg.audioLoading && (
                               <button
