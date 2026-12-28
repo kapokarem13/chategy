@@ -308,6 +308,32 @@ export default function App() {
   const [whiteboardLesson, setWhiteboardLesson] = useState(null);
   const [showWhiteboard, setShowWhiteboard] = useState(true);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [copiedMsgKey, setCopiedMsgKey] = useState('');
+
+  const handleCopyMessage = async (text, msgKey) => {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(cleanText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = cleanText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedMsgKey(msgKey);
+      setTimeout(() => {
+        setCopiedMsgKey((curr) => (curr === msgKey ? '' : curr));
+      }, 1800);
+    } catch {
+      // Clipboard blocked
+    }
+  };
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -1871,12 +1897,31 @@ export default function App() {
                           <VoiceNotePlayer src={msg.audioUrl} autoPlay={Boolean(msg.autoPlayAudio)} />
                         )}
 
-                        {msg.role === 'model' &&
-                          !isLastStreaming &&
-                          msg.text &&
-                          !msg.audioUrl &&
-                          !msg.audioLoading && (
-                            <div className="msg-actions">
+                        {!isLastStreaming && msg.text && (
+                          <div className="msg-actions">
+                            <button
+                              type="button"
+                              className={`msg-action-btn ${
+                                copiedMsgKey === `${msg.createdAt}-${idx}` ? 'copied' : ''
+                              }`}
+                              onClick={() => handleCopyMessage(msg.text, `${msg.createdAt}-${idx}`)}
+                              aria-label="نسخ الرسالة"
+                              title="نسخ الرسالة"
+                            >
+                              {copiedMsgKey === `${msg.createdAt}-${idx}` ? (
+                                <>
+                                  <Check size={13} />
+                                  تم النسخ
+                                </>
+                              ) : (
+                                <>
+                                  <Copy size={13} />
+                                  نسخ
+                                </>
+                              )}
+                            </button>
+
+                            {msg.role === 'model' && !msg.audioUrl && !msg.audioLoading && (
                               <button
                                 type="button"
                                 className="msg-action-btn"
@@ -1885,8 +1930,9 @@ export default function App() {
                                 <Mic size={13} />
                                 ريكورد صوتي
                               </button>
-                            </div>
-                          )}
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

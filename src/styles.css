@@ -650,6 +650,17 @@ select {
   margin-bottom: 0;
 }
 
+.msg-row.user .msg-actions {
+  margin-top: 8px;
+  justify-content: flex-end;
+}
+
+.msg-action-btn.copied {
+  border-color: var(--cyan);
+  color: var(--cyan-bright);
+  background: rgba(56, 189, 248, 0.14);
+}
+
 .stream-cursor {
   display: inline-block;
   width: 7px;
