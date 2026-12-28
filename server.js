@@ -890,6 +890,32 @@ async function synthesizeWithAzureEgyptian(cleanedText, safeVoice, timeoutMs = 1
   return null;
 }
 
+// Zero-key Microsoft Edge Egyptian Neural TTS (ar-EG-ShakirNeural / ar-EG-SalmaNeural)
+async function synthesizeWithEdgeEgyptian(cleanedText, safeVoice, timeoutMs = 7500) {
+  const voiceName = safeVoice === 'Kore' ? 'ar-EG-SalmaNeural' : 'ar-EG-ShakirNeural';
+  const run = async () => {
+    const { EdgeTTS } = await import('edge-tts-universal');
+    const tts = new EdgeTTS(cleanedText, voiceName, { rate: '+5%' });
+    const result = await tts.synthesize();
+    const arrBuf = await result.audio.arrayBuffer();
+    if (arrBuf.byteLength > 200) {
+      return {
+        audioBase64: Buffer.from(arrBuf).toString('base64'),
+        mimeType: 'audio/mpeg'
+      };
+    }
+    return null;
+  };
+  try {
+    return await Promise.race([
+      run(),
+      new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+    ]);
+  } catch {
+    return null;
+  }
+}
+
 async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, allowElevenLabs = false) {
   const cleaned = normalizeTextForTts(rawText);
   if (!cleaned) return null;
@@ -908,7 +934,12 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, al
     result = await synthesizeWithAzureEgyptian(cleaned, safeVoice, Math.min(timeoutMs, 10000));
   }
 
-  // 3. Fallback (Owner & Paid users only): ElevenLabs Flash v2.5
+  // 3. Free Zero-Key Egyptian Neural Fallback (ar-EG-ShakirNeural / ar-EG-SalmaNeural): Edge Neural TTS
+  if (!result) {
+    result = await synthesizeWithEdgeEgyptian(cleaned, safeVoice, Math.min(timeoutMs, 7500));
+  }
+
+  // 4. Fallback (Owner & Paid users only): ElevenLabs Flash v2.5
   if (!result && allowElevenLabs) {
     result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 9000));
   }
