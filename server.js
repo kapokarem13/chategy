@@ -1123,6 +1123,320 @@ app.post('/api/telegram-webhook', async (req, res) => {
   }
 });
 
+// ==================== Direct Visa / Mastercard / Meeza (Paymob Egypt) ====================
+function getPaymobConfig() {
+  const secretKey = (process.env.PAYMOB_SECRET_KEY || '').trim();
+  const publicKey = (process.env.PAYMOB_PUBLIC_KEY || '').trim();
+  const integrationId = Number((process.env.PAYMOB_INTEGRATION_ID || '').trim() || 0);
+  const hmacSecret = (process.env.PAYMOB_HMAC_SECRET || '').trim();
+  const enabled = Boolean(secretKey && publicKey && integrationId > 0);
+  return { enabled, secretKey, publicKey, integrationId, hmacSecret };
+}
+
+function signOrderPayload(obj) {
+  const secret = process.env.PAYMOB_HMAC_SECRET || process.env.GEMINI_API_KEY || 'chategy-order-secret';
+  const body = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifyOrderPayload(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  if (!body || !sig) return null;
+  const secret = process.env.PAYMOB_HMAC_SECRET || process.env.GEMINI_API_KEY || 'chategy-order-secret';
+  const expected = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    return JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// Official Paymob HMAC-SHA512 verification (works for both redirect query params and webhook obj)
+function verifyPaymobHmac(params, hmacSecret) {
+  if (!hmacSecret || !params || !params.hmac) return false;
+  const pick = (flatKey, nestedPath) => {
+    if (params[flatKey] !== undefined && params[flatKey] !== null) return String(params[flatKey]);
+    if (nestedPath) {
+      let cur = params;
+      for (const seg of nestedPath) {
+        if (cur == null) return '';
+        cur = cur[seg];
+      }
+      if (cur !== undefined && cur !== null) return String(cur);
+    }
+    return '';
+  };
+
+  const concatenated = [
+    pick('amount_cents', ['amount_cents']),
+    pick('created_at', ['created_at']),
+    pick('currency', ['currency']),
+    pick('error_occured', ['error_occured']),
+    pick('has_parent_transaction', ['has_parent_transaction']),
+    pick('id', ['id']),
+    pick('integration_id', ['integration_id']),
+    pick('is_3d_secure', ['is_3d_secure']),
+    pick('is_auth', ['is_auth']),
+    pick('is_capture', ['is_capture']),
+    pick('is_refunded', ['is_refunded']),
+    pick('is_standalone_payment', ['is_standalone_payment']),
+    pick('is_voided', ['is_voided']),
+    pick('order', ['order', 'id']),
+    pick('owner', ['owner']),
+    pick('pending', ['pending']),
+    pick('source_data.pan', ['source_data', 'pan']),
+    pick('source_data.sub_type', ['source_data', 'sub_type']),
+    pick('source_data.type', ['source_data', 'type']),
+    pick('success', ['success'])
+  ].join('');
+
+  const computed = crypto.createHmac('sha512', hmacSecret).update(concatenated).digest('hex');
+  const received = String(params.hmac).toLowerCase();
+  if (computed.length !== received.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(computed), Buffer.from(received));
+}
+
+app.get('/api/payments/config', (_req, res) => {
+  const pm = getPaymobConfig();
+  return res.json({
+    cardEnabled: pm.enabled,
+    provider: 'paymob'
+  });
+});
+
+app.post('/api/paymob/create-checkout', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({ error: 'لازم تسجّل دخولك بحساب Google الأول عشان تدفع بالفيزا.' });
+    }
+
+    const pm = getPaymobConfig();
+    if (!pm.enabled) {
+      return res.status(503).json({
+        code: 'CARD_NOT_CONFIGURED',
+        error: 'الدفع المباشر بالفيزا (Paymob) لسه مش مفعّل بمفاتيح الحساب. استخدم إنستاباي حالياً أو فعّل مفاتيح Paymob في Vercel.'
+      });
+    }
+
+    const {
+      kind = 'credits',
+      planId = 'extra_credits',
+      amountEgp = 10,
+      displayName = '',
+      message = ''
+    } = req.body || {};
+
+    const cleanAmt = Math.trunc(Number(amountEgp) || 0);
+    const credits = kind === 'credits' ? resolveCreditsForOrder(planId, cleanAmt) : 0;
+    if (kind === 'credits' && credits <= 0) {
+      return res.status(400).json({ error: 'الباقة أو المبلغ المختار غير صالح.' });
+    }
+    if (kind === 'donation' && (cleanAmt < 5 || cleanAmt > 100000)) {
+      return res.status(400).json({ error: 'أقل مبلغ للتبرع بالفيزا هو 5 ج.م.' });
+    }
+
+    const amountCents = cleanAmt * 100;
+    const proto = (req.headers['x-forwarded-proto'] || 'https').toString().split(',')[0];
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || 'chategy.vercel.app').toString().split(',')[0];
+    const origin = `${proto}://${host}`;
+
+    const orderToken = signOrderPayload({
+      uid: user.uid,
+      email: user.email || '',
+      kind,
+      planId,
+      amountEgp: cleanAmt,
+      credits,
+      displayName: String(displayName || user.displayName || '').slice(0, 80),
+      message: String(message || '').slice(0, 140),
+      iat: Date.now()
+    });
+
+    const fullName = String(displayName || user.displayName || 'ChatEGY User').trim();
+    const [firstName, ...restName] = fullName.split(/\s+/);
+    const lastName = restName.join(' ') || 'User';
+
+    const itemName =
+      kind === 'donation'
+        ? `تبرع لدعم شات إيجي (${cleanAmt} ج.م)`
+        : `شحن +${credits.toLocaleString()} كريدت — شات إيجي`;
+
+    const intentionRes = await fetch('https://accept.paymob.com/v1/intention/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Token ${pm.secretKey}`
+      },
+      body: JSON.stringify({
+        amount: amountCents,
+        currency: 'EGP',
+        payment_methods: [pm.integrationId],
+        items: [
+          {
+            name: itemName.slice(0, 50),
+            amount: amountCents,
+            description: itemName.slice(0, 120),
+            quantity: 1
+          }
+        ],
+        billing_data: {
+          first_name: firstName.slice(0, 40) || 'ChatEGY',
+          last_name: lastName.slice(0, 40) || 'User',
+          email: user.email || 'user@chategy.app',
+          phone_number: '+201000000000',
+          country: 'EG',
+          city: 'Cairo',
+          street: 'NA',
+          building: 'NA',
+          floor: 'NA',
+          apartment: 'NA'
+        },
+        special_reference: `chategy_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+        notification_url: `${origin}/api/paymob/webhook`,
+        redirection_url: `${origin}/?paymob_return=1&order=${encodeURIComponent(orderToken)}`,
+        extras: {
+          uid: user.uid,
+          email: user.email || '',
+          kind,
+          planId,
+          credits,
+          amountEgp: cleanAmt
+        }
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+
+    const data = await intentionRes.json().catch(() => ({}));
+    if (!intentionRes.ok || !data?.client_secret) {
+      console.error('Paymob intention error:', intentionRes.status, data);
+      return res.status(502).json({
+        error: 'تعذر فتح صفحة الدفع بالفيزا دلوقتي. تأكد من إعدادات Paymob أو استخدم إنستاباي.'
+      });
+    }
+
+    const checkoutUrl = `https://accept.paymob.com/unifiedcheckout/?publicKey=${encodeURIComponent(pm.publicKey)}&clientSecret=${encodeURIComponent(data.client_secret)}`;
+    return res.json({ checkoutUrl, intentionId: data.id || '' });
+  } catch (err) {
+    console.error('Paymob create-checkout error:', err);
+    return res.status(500).json({ error: 'حصلت مشكلة أثناء تجهيز الدفع بالفيزا.' });
+  }
+});
+
+app.post('/api/paymob/verify-return', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({ verified: false, error: 'سجّل دخولك بنفس حساب Google لتأكيد العملية.' });
+    }
+
+    const pm = getPaymobConfig();
+    const { orderToken = '', params = {} } = req.body || {};
+    const order = verifyOrderPayload(orderToken);
+    if (!order || order.uid !== user.uid) {
+      return res.status(400).json({ verified: false, error: 'بيانات الطلب غير صالحة.' });
+    }
+
+    const isSuccess = String(params.success).toLowerCase() === 'true';
+    if (!isSuccess) {
+      return res.status(400).json({ verified: false, error: 'لم تكتمل عملية الدفع بالفيزا. لم يتم خصم أي مبلغ.' });
+    }
+
+    if (pm.hmacSecret && !verifyPaymobHmac(params, pm.hmacSecret)) {
+      return res.status(403).json({ verified: false, error: 'فشل التحقق الأمني من توقيع Paymob (HMAC).' });
+    }
+
+    const txnId = String(params.id || '').trim();
+    const paidCents = Number(params.amount_cents || 0);
+    if (!txnId || paidCents < order.amountEgp * 100) {
+      return res.status(400).json({ verified: false, error: 'المبلغ المدفوع لا يطابق قيمة الطلب.' });
+    }
+
+    const dedupeKey = `paymob:${txnId}`;
+    const existingSignedWallet = getRequestWalletPayload(req, user);
+    if (usedReceiptRefs.has(dedupeKey) || (existingSignedWallet?.refs || []).includes(dedupeKey)) {
+      const currentQuota = await getCreditStatus(req, user);
+      return res.json({
+        verified: true,
+        alreadyProcessed: true,
+        kind: order.kind,
+        amountEgp: order.amountEgp,
+        creditsGranted: order.credits,
+        quota: currentQuota,
+        message: 'تم تفعيل عملية الفيزا دي بالفعل على حسابك ✅'
+      });
+    }
+
+    usedReceiptRefs.add(dedupeKey);
+    let nextQuota = null;
+    if (order.kind === 'credits' && order.credits > 0) {
+      const nextSigned = {
+        uid: user.uid,
+        credits: (existingSignedWallet?.credits || 0) + order.credits,
+        refs: [...(existingSignedWallet?.refs || []).slice(-25), dedupeKey]
+      };
+      nextQuota = await getCreditStatus(req, user, nextSigned);
+    } else {
+      nextQuota = await getCreditStatus(req, user);
+    }
+
+    const cardBrand = String(params['source_data.sub_type'] || 'Visa/Card');
+    const tgCaption =
+      order.kind === 'donation'
+        ? `💳❤️ <b>تبرع مباشر بالفيزا (Paymob)!</b>\n👤 الاسم: ${order.displayName || user.email}\n💰 المبلغ: <b>${order.amountEgp} ج.م</b> (${cardBrand})\n🧾 رقم العملية: <code>${txnId}</code>\n💬 الرسالة: ${order.message || 'بدون'}`
+        : `💳⚡ <b>شحن فوري بالفيزا (Paymob)!</b>\n👤 الإيميل: ${user.email}\n💰 المبلغ: <b>${order.amountEgp} ج.م</b> (${cardBrand}) ← <b>+${order.credits.toLocaleString()} كريدت</b>\n🧾 رقم العملية: <code>${txnId}</code>\n✅ تم التفعيل تلقائياً 100%!`;
+
+    await sendTelegramAlert({ caption: tgCaption });
+
+    return res.json({
+      verified: true,
+      kind: order.kind,
+      amountEgp: order.amountEgp,
+      creditsGranted: order.credits,
+      displayName: order.displayName || user.displayName || '',
+      messageText: order.message || '',
+      txnId,
+      quota: nextQuota,
+      message:
+        order.kind === 'donation'
+          ? `شكراً يا بطل! تم استلام تبرعك بالفيزا (${order.amountEgp} ج.م) بنجاح! ❤️`
+          : `تم الدفع بالفيزا (${order.amountEgp} ج.م) وتنزيل +${order.credits.toLocaleString()} كريدت على حسابك فوراً! 🎉💳`
+    });
+  } catch (err) {
+    console.error('Paymob verify-return error:', err);
+    return res.status(500).json({ verified: false, error: 'حصلت مشكلة أثناء تأكيد عملية الفيزا.' });
+  }
+});
+
+app.post('/api/paymob/webhook', async (req, res) => {
+  try {
+    const pm = getPaymobConfig();
+    const obj = req.body?.obj || {};
+    const hmac = req.query?.hmac || req.body?.hmac || '';
+    if (pm.hmacSecret && !verifyPaymobHmac({ ...obj, hmac }, pm.hmacSecret)) {
+      return res.status(403).json({ ok: false });
+    }
+    if (obj.success === true) {
+      const egp = Math.round(Number(obj.amount_cents || 0) / 100);
+      const txnId = String(obj.id || '');
+      const email = obj?.order?.shipping_data?.email || obj?.payment_key_claims?.billing_data?.email || '';
+      if (txnId && !usedReceiptRefs.has(`paymob_wh:${txnId}`)) {
+        usedReceiptRefs.add(`paymob_wh:${txnId}`);
+        await sendTelegramAlert({
+          caption: `💳✅ <b>تأكيد بنك (Paymob Webhook)</b>\n💰 المبلغ: <b>${egp} ج.م</b>\n👤 الإيميل: ${email || 'مستخدم'}\n🧾 رقم العملية: <code>${txnId}</code>`
+        });
+      }
+    }
+    return res.json({ ok: true });
+  } catch {
+    return res.json({ ok: true });
+  }
+});
+
 function classifyUserIntent(rawText, mode, hasAttachments, liveVoice) {
   if (!rawText || hasAttachments || liveVoice) return 'chat';
   const text = String(rawText).trim();

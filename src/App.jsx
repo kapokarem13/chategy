@@ -525,6 +525,42 @@ export default function App() {
     };
   }, []);
 
+  // Automatically verify Paymob Visa/Mastercard/Meeza return redirect and grant credits immediately
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('paymob_return') !== '1') return;
+    const orderToken = sp.get('order') || '';
+    const paramsObj = {};
+    sp.forEach((val, key) => {
+      if (key !== 'paymob_return' && key !== 'order') paramsObj[key] = val;
+    });
+
+    // Clean URL immediately so refresh never re-triggers
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    (async () => {
+      try {
+        const headers = await buildApiHeaders(true);
+        const r = await fetch('/api/paymob/verify-return', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ orderToken, params: paramsObj })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data?.verified) {
+          setErrorMsg(data?.error || 'لم تكتمل عملية الدفع بالفيزا.');
+          return;
+        }
+        if (data?.quota) applyQuotaUpdate(data.quota);
+        setSavingNotice(data.message || 'تم الدفع بالفيزا وتفعيل رصيدك بنجاح! 💳🎉');
+        setTimeout(() => setSavingNotice(''), 7000);
+      } catch {
+        setErrorMsg('تعذر تأكيد عملية الفيزا تلقائياً، تواصل مع المطوّر برقم العملية.');
+      }
+    })();
+  }, [user]);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
   }, [messages.length, loading, streaming]);

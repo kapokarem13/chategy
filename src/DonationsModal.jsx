@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   Crown,
   Heart,
   PlusCircle,
@@ -94,6 +95,8 @@ export default function DonationsModal({ user, isOwner, buildApiHeaders, onClose
     return () => unsub();
   }, [user, isOwner]);
 
+  const [cardBusy, setCardBusy] = useState(false);
+
   const handleCopyNumber = async () => {
     try {
       await navigator.clipboard.writeText(INSTAPAY_NUMBER);
@@ -101,6 +104,43 @@ export default function DonationsModal({ user, isOwner, buildApiHeaders, onClose
       setTimeout(() => setCopiedNum(false), 1800);
     } catch {
       // Ignore
+    }
+  };
+
+  const handleVisaDonation = async () => {
+    if (!user || !buildApiHeaders) {
+      setNotice('لازم تسجّل دخولك بحساب Google الأول عشان نسجّل تبرعك بالفيزا في لوحة الشرف.');
+      return;
+    }
+    const parsedAmount = Math.trunc(Number(amountEgp) || 0);
+    if (parsedAmount < 5) {
+      setNotice('أقل مبلغ للتبرع بالفيزا هو 5 ج.م.');
+      return;
+    }
+    setCardBusy(true);
+    setNotice('💳 جاري فتح بوابة الدفع الآمنة بالفيزا...');
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/paymob/create-checkout', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          kind: 'donation',
+          amountEgp: parsedAmount,
+          displayName: (displayName || user.displayName || 'داعم شات إيجي').trim(),
+          message: message.trim()
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data?.checkoutUrl) {
+        setNotice(data?.error || 'بوابة الفيزا قيد التفعيل — تقدر تتبرع فوراً عبر إنستاباي على 01149893734!');
+        return;
+      }
+      window.location.href = data.checkoutUrl;
+    } catch {
+      setNotice('تعذر الاتصال ببوابة الدفع، جرب تاني.');
+    } finally {
+      setCardBusy(false);
     }
   };
 
@@ -472,9 +512,21 @@ export default function DonationsModal({ user, isOwner, buildApiHeaders, onClose
 
             {notice && <div className="pricing-notice">{notice}</div>}
 
-            <button type="submit" className="btn-primary" disabled={submitting}>
+            <button
+              type="button"
+              className="btn-primary ai-verify-btn"
+              disabled={cardBusy}
+              onClick={handleVisaDonation}
+            >
+              <CreditCard size={15} />
+              {cardBusy
+                ? 'جاري فتح بوابة الفيزا...'
+                : `تبرّع مباشر بالفيزا / ميزة (${amountEgp || 0} ج.م) 💳`}
+            </button>
+
+            <button type="submit" className="btn-secondary" disabled={submitting}>
               <Heart size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
-              {submitting ? 'جاري تسجيل التبرع...' : `تأكيد تبرع بـ ${amountEgp || 0} ج.م عبر إنستاباي`}
+              {submitting ? 'جاري تسجيل التبرع...' : `أو تأكيد تبرع بـ ${amountEgp || 0} ج.م عبر إنستاباي`}
             </button>
           </form>
         )}

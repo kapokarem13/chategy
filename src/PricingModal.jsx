@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Coins,
   Copy,
+  CreditCard,
   Crown,
   Heart,
+  Lock,
   Minus,
   Plus,
   ShieldCheck,
@@ -85,11 +87,21 @@ export default function PricingModal({
   const [submitting, setSubmitting] = useState(false);
   const [verifyingReceipt, setVerifyingReceipt] = useState(false);
   const [receiptPreview, setReceiptPreview] = useState('');
+  const [payMethod, setPayMethod] = useState('card'); // card (Visa/MC/Meeza) | instapay
+  const [cardEnabled, setCardEnabled] = useState(null);
+  const [cardBusy, setCardBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [noticeError, setNoticeError] = useState(false);
   const [tab, setTab] = useState('shop'); // shop | admin
   const [requests, setRequests] = useState([]);
   const receiptInputRef = useRef(null);
+
+  useEffect(() => {
+    fetch('/api/payments/config')
+      .then((r) => r.json())
+      .then((d) => setCardEnabled(Boolean(d?.cardEnabled)))
+      .catch(() => setCardEnabled(false));
+  }, []);
 
   const handleCopyInstaPay = async () => {
     try {
@@ -108,6 +120,41 @@ export default function PricingModal({
     purchaseType === 'extra'
       ? { id: 'extra_credits', credits: extraCredits, priceEgp: extraPriceEgp, label: 'كريدت زيادة' }
       : { id: selectedPlan.id, credits: selectedPlan.credits, priceEgp: selectedPlan.priceEgp, label: selectedPlan.name };
+
+  const handleVisaCheckout = async () => {
+    if (!user) {
+      setNoticeError(true);
+      setNotice('لازم تسجّل دخولك بحساب Google الأول عشان الكريدت ينزل على حسابك فور الدفع.');
+      return;
+    }
+    setCardBusy(true);
+    setNoticeError(false);
+    setNotice('💳 جاري فتح بوابة الدفع الآمنة (فيزا / ماستركارد / ميزة)...');
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/paymob/create-checkout', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          kind: 'credits',
+          planId: activeOrder.id,
+          amountEgp: activeOrder.priceEgp
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data?.checkoutUrl) {
+        setNoticeError(true);
+        setNotice(data?.error || 'تعذر فتح بوابة الفيزا حالياً — تقدر تدفع فوراً بإنستاباي!');
+        return;
+      }
+      window.location.href = data.checkoutUrl;
+    } catch {
+      setNoticeError(true);
+      setNotice('تعذر الاتصال ببوابة الدفع، جرب تاني بعد ثواني.');
+    } finally {
+      setCardBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -457,10 +504,92 @@ export default function PricingModal({
               </div>
             )}
 
+            <div className="pricing-tabs" style={{ marginBottom: 4 }}>
+              <button
+                type="button"
+                className={`wb-btn ${payMethod === 'card' ? 'active' : ''}`}
+                onClick={() => {
+                  setPayMethod('card');
+                  setNotice('');
+                }}
+              >
+                <CreditCard size={14} /> فيزا / ماستركارد / ميزة (دفع مباشر)
+              </button>
+              <button
+                type="button"
+                className={`wb-btn ${payMethod === 'instapay' ? 'active' : ''}`}
+                onClick={() => {
+                  setPayMethod('instapay');
+                  setNotice('');
+                }}
+              >
+                📱 إنستاباي ({INSTAPAY_NUMBER})
+              </button>
+            </div>
+
+            {payMethod === 'card' ? (
+              <div className="checkout-box">
+                <div className="ai-verify-box" style={{ gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text)' }}>
+                      <CreditCard size={17} color="#38bdf8" />
+                      الدفع المباشر بالفيزا / ماستركارد / ميزة
+                    </strong>
+                    <span style={{ fontSize: '0.78rem', color: '#4ade80', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Lock size={13} /> بوابة Paymob مصر المشفّرة 100%
+                    </span>
+                  </div>
+                  <small style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                    هتتحول فوراً لصفحة الدفع البنكية الآمنة (3D Secure)، وبمجرد الدفع بيتضاف{' '}
+                    <strong>+{activeOrder.credits.toLocaleString()} كريدت</strong> على حسابك تلقائياً في نفس الثانية!
+                  </small>
+
+                  <button
+                    type="button"
+                    className="btn-primary ai-verify-btn"
+                    disabled={cardBusy || cardEnabled === false}
+                    onClick={handleVisaCheckout}
+                  >
+                    <CreditCard size={16} />
+                    {cardBusy
+                      ? 'جاري فتح بوابة الفيزا...'
+                      : cardEnabled === false
+                        ? 'بوابة الفيزا قيد التفعيل (استخدم إنستاباي الآن)'
+                        : `ادفع ${activeOrder.priceEgp.toLocaleString()} ج.م بالفيزا الآن ⚡`}
+                  </button>
+
+                  {cardEnabled === false && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setPayMethod('instapay')}
+                    >
+                      التبديل للدفع الفوري بإنستاباي ({INSTAPAY_NUMBER})
+                    </button>
+                  )}
+                </div>
+
+                {notice && (
+                  <div className={`pricing-notice ${noticeError ? 'error' : ''}`}>{notice}</div>
+                )}
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    onClose?.();
+                    onOpenDonations?.();
+                  }}
+                >
+                  <Heart size={14} color="#fb7185" style={{ verticalAlign: 'middle', marginLeft: 6 }} />
+                  عايز تتبرع وتدخل لوحة شرف المتبرعين؟ 🏆
+                </button>
+              </div>
+            ) : (
             <form className="checkout-box" onSubmit={handleRequestSubmit}>
               <div className="instapay-card">
                 <div>
-                  <strong>التحويل عبر إنستاباي (InstaPay) فقط على الرقم:</strong>
+                  <strong>التحويل عبر إنستاباي (InstaPay) على الرقم:</strong>
                   <div className="instapay-number-row">
                     <span className="instapay-number" dir="ltr">{INSTAPAY_NUMBER}</span>
                     <button type="button" className="game-btn" onClick={handleCopyInstaPay}>
@@ -530,6 +659,7 @@ export default function PricingModal({
                 عايز تتبرع وتدخل لوحة شرف المتبرعين؟ 🏆
               </button>
             </form>
+            )}
           </>
         ) : (
           <div className="admin-req-list">
