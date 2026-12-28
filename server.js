@@ -358,9 +358,55 @@ function normalizeTextForTts(raw) {
   return (lastSpace > 0 ? sliced.slice(0, lastSpace) : sliced).trim();
 }
 
+async function translatePromptToEnglish(rawPrompt, apiKey) {
+  const text = String(rawPrompt || '').trim();
+  if (!text) return '';
+  // If already mostly Latin/English, return as-is
+  if (!/[\u0600-\u06FF]/.test(text)) return text;
+  if (!apiKey) return text;
+
+  try {
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Translate and expand this Arabic image/video prompt into one concise, vivid English visual generation prompt (max 35 words, output ONLY the English prompt, no quotes, no explanation): ${text}`
+              }
+            ]
+          }
+        ],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 120 }
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (r.ok) {
+      const json = await r.json().catch(() => ({}));
+      const out = json?.candidates?.[0]?.content?.parts
+        ?.filter((p) => !p.thought && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('')
+        .trim();
+      if (out) return out;
+    }
+  } catch {
+    // Fallback to raw prompt
+  }
+  return text;
+}
+
 async function generateImageBuffer(prompt, apiKey) {
-  const cleanPrompt = String(prompt || '').trim().slice(0, 800);
-  if (!cleanPrompt) return null;
+  const rawPrompt = String(prompt || '').trim().slice(0, 800);
+  if (!rawPrompt) return null;
+  const cleanPrompt = await translatePromptToEnglish(rawPrompt, apiKey);
 
   // 1. Try Gemini Native Image models first if API key exists
   if (apiKey) {
@@ -405,7 +451,7 @@ async function generateImageBuffer(prompt, apiKey) {
     }
   }
 
-  // 2. Reliable free AI image generation fallback (Pollinations Flux) so free users ALWAYS get crisp AI images
+  // 2. Reliable free AI image generation fallback (Pollinations)
   try {
     const seed = Math.floor(Math.random() * 999999);
     const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=768&height=512&nologo=true&seed=${seed}`;
@@ -626,26 +672,47 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'محتوى الرسالة فاضي.' });
     }
 
+    const lastUserText = rawMessages[rawMessages.length - 1]?.text || '';
+    const isGameRequest =
+      safeMode === 'games' ||
+      /(اصنع|اعمل|سوي|ابني|صمم|عايز).*(لعبه|لعبة|جيم|game)|(make|create|build).*(game)/i.test(lastUserText);
+
+    const effectiveMode = isGameRequest ? 'games' : safeMode;
+    const effectiveSystemInstruction = `${MODE_PROMPTS[effectiveMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
+
     const requestBody = JSON.stringify({
-      system_instruction: { parts: [{ text: systemInstruction }] },
+      system_instruction: { parts: [{ text: effectiveSystemInstruction }] },
       contents,
       generationConfig: {
-        temperature: safeMode === 'coder' || safeMode === 'games' ? 0.45 : 0.78,
+        temperature: effectiveMode === 'coder' || effectiveMode === 'games' ? 0.45 : 0.78,
         topP: 0.95,
         maxOutputTokens: 16384
       }
     });
 
-    const candidateModels = [
-      process.env.GEMINI_MODEL,
-      cachedWorkingModel,
-      'gemini-3.5-flash-lite',
-      'gemini-3.1-flash-lite',
-      'gemini-3.6-flash',
-      'gemini-3.8-flash',
-      'gemini-helium',
-      'gemini-3.5-flash'
-    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const needsFlagshipModel =
+      effectiveMode === 'games' || effectiveMode === 'tutor' || effectiveMode === 'coder';
+
+    const candidateModels = (
+      needsFlagshipModel
+        ? [
+            process.env.GEMINI_MODEL,
+            'gemini-3.8-flash',
+            'gemini-3.6-flash',
+            'gemini-helium',
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite'
+          ]
+        : [
+            process.env.GEMINI_MODEL,
+            cachedWorkingModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
+            'gemini-3.6-flash',
+            'gemini-3.1-flash-lite',
+            'gemini-helium'
+          ]
+    ).filter((v, i, arr) => v && arr.indexOf(v) === i);
 
     const openStream = async (modelId) => {
       const cleanId = modelId.replace(/^models\//, '');

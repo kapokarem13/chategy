@@ -139,7 +139,7 @@ function ChatEgyEmblem({ size = 20 }) {
 
 function parseMessageBlocks(text, isStreaming = false) {
   const parts = [];
-  const regex = /```(\w*)\n?([\s\S]*?)```/g;
+  const regex = /```([^\n`]*)\n?([\s\S]*?)```/g;
   let lastIndex = 0;
   let match;
 
@@ -148,13 +148,15 @@ function parseMessageBlocks(text, isStreaming = false) {
       const before = text.slice(lastIndex, match.index);
       if (before.trim()) parts.push({ type: 'text', content: before });
     }
-    const lang = (match[1] || '').toLowerCase();
+    const lang = (match[1] || '').trim().toLowerCase().split(/\s+/)[0];
     const body = match[2].trimEnd();
 
-    if (
+    const looksLikePlayableHtml =
       lang === 'playgame' ||
-      (lang === 'html' && /<!doctype html|<html|<canvas|three\.min\.js|requestAnimationFrame/i.test(body))
-    ) {
+      ((lang === 'html' || lang === 'htm' || lang === 'html5' || lang === '') &&
+        (/<!doctype html|<html|<canvas|<script|three\.min\.js|requestAnimationFrame/i.test(body)));
+
+    if (looksLikePlayableHtml) {
       parts.push({ type: 'game', content: body });
     } else if (lang === 'whiteboard') {
       parts.push({ type: 'whiteboard', content: body });
@@ -166,9 +168,8 @@ function parseMessageBlocks(text, isStreaming = false) {
 
   if (lastIndex < text.length) {
     const tail = text.slice(lastIndex);
-    // While streaming an unclosed playgame/html or whiteboard block, hide raw code & show a clean building card!
-    if (isStreaming && /```(playgame|html)/i.test(tail)) {
-      const beforeFence = tail.split(/```(?:playgame|html)/i)[0];
+    if (isStreaming && /```(playgame|html|htm|html5)/i.test(tail)) {
+      const beforeFence = tail.split(/```(?:playgame|html|htm|html5)/i)[0];
       if (beforeFence.trim()) parts.push({ type: 'text', content: beforeFence });
       parts.push({ type: 'game_building' });
     } else if (isStreaming && /```whiteboard/i.test(tail)) {
@@ -179,6 +180,26 @@ function parseMessageBlocks(text, isStreaming = false) {
       parts.push({ type: 'text', content: tail });
     }
   }
+
+  // If the AI split a web game into separate html + css + js blocks, stitch them into one playable game!
+  if (!isStreaming && !parts.some((p) => p.type === 'game')) {
+    const htmlBlocks = parts.filter((p) => p.type === 'code' && ['html', 'htm', 'html5'].includes(p.lang));
+    const cssBlocks = parts.filter((p) => p.type === 'code' && p.lang === 'css');
+    const jsBlocks = parts.filter((p) => p.type === 'code' && ['js', 'javascript'].includes(p.lang));
+    if (htmlBlocks.length > 0 && jsBlocks.length > 0) {
+      const stitchedHtml = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#050816;color:#fff;font-family:sans-serif;overflow:hidden;}${cssBlocks.map((b) => b.content).join('\n')}</style></head>
+<body>${htmlBlocks.map((b) => b.content).join('\n')}<script>${jsBlocks.map((b) => b.content).join('\n')}<\/script></body>
+</html>`;
+      const filtered = parts.filter(
+        (p) => !(p.type === 'code' && ['html', 'htm', 'html5', 'css', 'js', 'javascript'].includes(p.lang))
+      );
+      filtered.push({ type: 'game', content: stitchedHtml });
+      return filtered;
+    }
+  }
+
   return parts;
 }
 
@@ -745,8 +766,8 @@ export default function App() {
     rec.start();
   };
 
-  const handleGenerateAiImage = async () => {
-    const prompt = input.trim();
+  const handleGenerateAiImage = async (promptOverride) => {
+    const prompt = (typeof promptOverride === 'string' ? promptOverride : input).trim();
     if (!prompt) {
       setErrorMsg('اكتب وصف الصورة اللي عايز شات إيجي يصنعها في خانة الرسالة الأول، وبعدها اضغط "صورة AI".');
       return;
@@ -757,7 +778,7 @@ export default function App() {
     setInput('');
     setMediaBusy('image');
 
-    const userMsg = { role: 'user', text: `🎨 اصنعلي صورة AI: ${prompt}`, createdAt: Date.now() };
+    const userMsg = { role: 'user', text: `🎨 ${prompt}`, createdAt: Date.now() };
     const nextList = [...messages, userMsg];
     setMessages(nextList);
 
@@ -795,8 +816,8 @@ export default function App() {
     }
   };
 
-  const handleGenerateAiVideo = async () => {
-    const prompt = input.trim();
+  const handleGenerateAiVideo = async (promptOverride) => {
+    const prompt = (typeof promptOverride === 'string' ? promptOverride : input).trim();
     if (!prompt) {
       setErrorMsg('اكتب فكرة الفيديو اللي عايز شات إيجي يصنعه في خانة الرسالة الأول، وبعدها اضغط "فيديو AI".');
       return;
@@ -807,7 +828,7 @@ export default function App() {
     setInput('');
     setMediaBusy('video');
 
-    const userMsg = { role: 'user', text: `🎬 اصنعلي فيديو AI: ${prompt}`, createdAt: Date.now() };
+    const userMsg = { role: 'user', text: `🎬 ${prompt}`, createdAt: Date.now() };
     const nextList = [...messages, userMsg];
     setMessages(nextList);
 
@@ -985,6 +1006,25 @@ export default function App() {
     ];
 
     if ((!rawText && outgoingAttachments.length === 0) || loading || streaming || mediaBusy) return;
+
+    // Auto-route natural chat requests for AI images & AI videos directly to the Media Studio engines!
+    if (!isLiveTurn && outgoingAttachments.length === 0 && rawText) {
+      const wantsVideo =
+        /^(?:اصنع|اعمل|ولد|ولّد|صمم|سوي|عايز|ابني|generate|create|make).*(?:فيديو|فديو|video)/i.test(rawText) ||
+        /(?:فيديو|فديو)\s*(?:بالذكاء|ai)/i.test(rawText);
+      const wantsImage =
+        /^(?:ارسم|رسم|اصنع|اعمل|ولد|ولّد|صمم|سوي|عايز|generate|create|draw).*(?:صوره|صورة|لوحه|لوحة|image|picture|photo)/i.test(rawText) ||
+        /(?:صوره|صورة)\s*(?:بالذكاء|ai)/i.test(rawText);
+
+      if (wantsVideo) {
+        await handleGenerateAiVideo(rawText);
+        return;
+      }
+      if (wantsImage) {
+        await handleGenerateAiImage(rawText);
+        return;
+      }
+    }
 
     const text = rawText || 'شوف المرفق ده واشرحلي بالمصري.';
     const activeMode = modeOverride || mode;
