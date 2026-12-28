@@ -754,10 +754,25 @@ async function synthesizeWithElevenLabs(cleanedText, safeVoice, timeoutMs = 1000
   return null;
 }
 
-let geminiTtsCooldownUntil = 0;
+function getGeminiKeys(primaryKey) {
+  const rawList = [
+    primaryKey,
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEY_4,
+    ...(String(process.env.GEMINI_API_KEYS || '').split(','))
+  ];
+  return rawList
+    .map((k) => String(k || '').trim())
+    .filter((v, i, arr) => v && arr.indexOf(v) === i);
+}
 
-async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs = 9000) {
-  if (!apiKey || Date.now() < geminiTtsCooldownUntil) return null;
+const geminiKeyCooldowns = new Map();
+
+async function synthesizeWithGeminiTts(cleanedText, safeVoice, primaryApiKey, timeoutMs = 12000) {
+  const keys = getGeminiKeys(primaryApiKey);
+  if (!keys.length) return null;
 
   const ttsModels = [
     cachedWorkingTtsModel,
@@ -780,43 +795,46 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs
   });
 
   let audioPart = null;
-  let sawQuotaLimit = false;
-  for (const modelId of ttsModels) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-    try {
-      const r = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: payload,
-        signal: AbortSignal.timeout(Math.min(timeoutMs, 7000))
-      });
-      if (!r.ok) {
-        if (r.status === 429) sawQuotaLimit = true;
-        if (r.status === 401 || r.status === 403) return null;
-        continue;
+  for (const apiKey of keys) {
+    const cooledUntil = geminiKeyCooldowns.get(apiKey) || 0;
+    if (Date.now() < cooledUntil) continue;
+
+    let sawQuotaLimit = false;
+    for (const modelId of ttsModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: payload,
+          signal: AbortSignal.timeout(Math.min(timeoutMs, 9000))
+        });
+        if (!r.ok) {
+          if (r.status === 429) sawQuotaLimit = true;
+          if (r.status === 401 || r.status === 403) break;
+          continue;
+        }
+        const json = await r.json().catch(() => ({}));
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        audioPart = parts.find((p) => p?.inlineData?.data);
+        if (audioPart) {
+          cachedWorkingTtsModel = modelId;
+          break;
+        }
+      } catch {
+        // Try next TTS model
       }
-      const json = await r.json().catch(() => ({}));
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      audioPart = parts.find((p) => p?.inlineData?.data);
-      if (audioPart) {
-        cachedWorkingTtsModel = modelId;
-        break;
-      }
-    } catch {
-      // Try next TTS model
+    }
+    if (audioPart) break;
+    if (sawQuotaLimit) {
+      geminiKeyCooldowns.set(apiKey, Date.now() + 3 * 60 * 1000);
     }
   }
 
-  if (!audioPart?.inlineData?.data) {
-    if (sawQuotaLimit) {
-      // Avoid wasting 4s per request while Gemini free daily TTS quota is cooling down
-      geminiTtsCooldownUntil = Date.now() + 5 * 60 * 1000;
-    }
-    return null;
-  }
+  if (!audioPart?.inlineData?.data) return null;
 
   const rawMime = String(audioPart.inlineData.mimeType || 'audio/wav');
   let audioBase64 = audioPart.inlineData.data;
@@ -833,40 +851,41 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs
   return { audioBase64, mimeType: outMime };
 }
 
-// Fast, free, high-quality Amazon Polly Neural Arabic fallback (Zayd male / Hala female) — never Google Translate!
-async function synthesizeWithPollyNeural(cleanedText, safeVoice, timeoutMs = 9000) {
-  const speakers = safeVoice === 'Kore' ? ['Hala', 'Zeina'] : ['Zayd', 'Hala'];
-  const trimmed = cleanedText.length > 900 ? cleanedText.slice(0, 900) : cleanedText;
+// Genuine Egyptian Arabic Neural Studio Voices (ar-EG-ShakirNeural / ar-EG-SalmaNeural) — Azure Speech F0 (500k chars/mo FREE)
+async function synthesizeWithAzureEgyptian(cleanedText, safeVoice, timeoutMs = 10000) {
+  const key = String(process.env.AZURE_SPEECH_KEY || '').trim();
+  const region = String(process.env.AZURE_SPEECH_REGION || 'eastus').trim();
+  if (!key) return null;
 
-  for (const speaker of speakers) {
-    try {
-      const r = await fetch('https://ttsmp3.com/makemp3_new.php', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          Referer: 'https://ttsmp3.com/',
-          Origin: 'https://ttsmp3.com',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        },
-        body: new URLSearchParams({ msg: trimmed, lang: speaker, source: 'ttsmp3' }),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (!r.ok) continue;
-      const json = await r.json().catch(() => ({}));
-      if (json?.Error === 0 && json?.URL) {
-        const audioRes = await fetch(json.URL, { signal: AbortSignal.timeout(timeoutMs) });
-        if (!audioRes.ok) continue;
-        const arrBuf = await audioRes.arrayBuffer();
-        if (arrBuf.byteLength > 200) {
-          return {
-            audioBase64: Buffer.from(arrBuf).toString('base64'),
-            mimeType: 'audio/mpeg'
-          };
-        }
-      }
-    } catch {
-      // Try next Polly Neural speaker
+  const voiceName = safeVoice === 'Kore' ? 'ar-EG-SalmaNeural' : 'ar-EG-ShakirNeural';
+  const escaped = cleanedText
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const ssml = `<speak version='1.0' xml:lang='ar-EG'><voice xml:lang='ar-EG' name='${voiceName}'><prosody rate='+4%'>${escaped}</prosody></voice></speak>`;
+
+  try {
+    const r = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST',
+      headers: {
+        'Ocp-Apim-Subscription-Key': key,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+        'User-Agent': 'ChatEGY'
+      },
+      body: ssml,
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!r.ok) return null;
+    const arrBuf = await r.arrayBuffer();
+    if (arrBuf.byteLength > 200) {
+      return {
+        audioBase64: Buffer.from(arrBuf).toString('base64'),
+        mimeType: 'audio/mpeg'
+      };
     }
+  } catch {
+    // Fall through
   }
   return null;
 }
@@ -881,15 +900,15 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, al
     return ttsAudioCache.get(cacheKey);
   }
 
-  // 1. Primary (Original Charismatic Egyptian Puck / Kore): Gemini 3.8 / 2.5 Studio TTS (FREE!)
-  let result = apiKey ? await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs) : null;
+  // 1. Primary (Original Charismatic Egyptian Puck / Kore): Gemini 3.8 / 2.5 Studio TTS (supports multi-key rotation!)
+  let result = await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs);
 
-  // 2. Instant Zero-Cost Fallback (~0.6s!): Amazon Polly Neural Arabic (Zayd male / Hala female)
+  // 2. Fallback (Genuine Egyptian Cairo Neural Voices — Shakir / Salma): Azure Speech F0
   if (!result) {
-    result = await synthesizeWithPollyNeural(cleaned, safeVoice, Math.min(timeoutMs, 9000));
+    result = await synthesizeWithAzureEgyptian(cleaned, safeVoice, Math.min(timeoutMs, 10000));
   }
 
-  // 3. Secondary Fallback (Owner & Paid users only if both above fail): ElevenLabs Flash v2.5
+  // 3. Fallback (Owner & Paid users only): ElevenLabs Flash v2.5
   if (!result && allowElevenLabs) {
     result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 9000));
   }
