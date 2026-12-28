@@ -524,55 +524,58 @@ function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample
   return Buffer.concat([header, pcmBuffer]);
 }
 
-async function synthesizeTtsBase64(rawText, voice, apiKey) {
+let cachedWorkingTtsModel = null;
+
+async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000) {
   const cleaned = normalizeTextForTts(rawText);
   if (!cleaned || !apiKey) return null;
 
   const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
-  const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
+  const ttsModels = [
+    cachedWorkingTtsModel,
+    'gemini-3.8-flash-lite-tts',
+    'gemini-3.8-flash-tts'
+  ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
-  const buildPayload = (includeLang) =>
-    JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: cleaned }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          ...(includeLang ? { languageCode: 'ar-EG' } : {}),
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: safeVoice }
-          }
+  const payload = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: cleaned }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName: safeVoice }
         }
       }
-    });
+    }
+  });
 
   let audioPart = null;
   for (const modelId of ttsModels) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-    for (const includeLang of [true, false]) {
-      try {
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: buildPayload(includeLang),
-          signal: AbortSignal.timeout(45000)
-        });
-        if (!r.ok) {
-          if (r.status === 401 || r.status === 403) break;
-          if (r.status === 400 && includeLang) continue;
-          break;
-        }
-        const json = await r.json().catch(() => ({}));
-        const parts = json?.candidates?.[0]?.content?.parts || [];
-        audioPart = parts.find((p) => p?.inlineData?.data);
-        if (audioPart) break;
-      } catch {
+    try {
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: payload,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) break;
+        continue;
+      }
+      const json = await r.json().catch(() => ({}));
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      audioPart = parts.find((p) => p?.inlineData?.data);
+      if (audioPart) {
+        cachedWorkingTtsModel = modelId;
         break;
       }
+    } catch {
+      // Try next TTS model
     }
-    if (audioPart) break;
   }
 
   if (!audioPart?.inlineData?.data) return null;
@@ -651,7 +654,7 @@ async function generateVideoData(cleanPrompt, voice, apiKey) {
       width: 896,
       height: 512
     }),
-    synthesizeTtsBase64(narrationText, voice, apiKey).catch(() => null)
+    synthesizeTtsBase64(narrationText, voice, apiKey, 8000).catch(() => null)
   ]);
 
   const frameUrl = resolveImageUrl(img);
