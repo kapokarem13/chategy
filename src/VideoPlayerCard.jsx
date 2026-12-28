@@ -35,31 +35,77 @@ export default function VideoPlayerCard({ videoData }) {
     let animId = 0;
     let loadedImgs = [];
     let startTs = performance.now();
+    const sceneCount = Math.max(3, frames.length);
     const sceneMs = 3400;
-    const fadeMs = 600;
-    const totalMs = Math.max(1, frames.length) * sceneMs;
+    const fadeMs = 550;
+    const totalMs = sceneCount * sceneMs;
 
-    const drawKenBurns = (img, sceneIdx, localT, alpha) => {
+    // Pre-generate subtle cinematic motion particles
+    const particles = Array.from({ length: 24 }, (_, idx) => ({
+      x: ((idx * 97) % 100) / 100,
+      y: ((idx * 53) % 100) / 100,
+      r: 1.2 + (idx % 3) * 0.9,
+      speed: 0.04 + (idx % 5) * 0.015
+    }));
+
+    const drawCameraCut = (img, cutIdx, localT, alpha) => {
       const w = canvas.width;
       const h = canvas.height;
       ctx.save();
       ctx.globalAlpha = alpha;
-      const zoom = 1 + localT * 0.16;
-      const panX = (sceneIdx % 2 === 0 ? -1 : 1) * (localT - 0.5) * 32;
-      const panY = (sceneIdx % 3 === 0 ? -1 : 1) * (localT - 0.5) * 14;
+      let zoom = 1.06 + localT * 0.16;
+      let panX = 0;
+      let panY = 0;
+      if (cutIdx % 3 === 0) {
+        // Cut 1: Wide establishing push-in
+        zoom = 1.04 + localT * 0.16;
+        panX = (localT - 0.5) * -28;
+        panY = (localT - 0.5) * -10;
+      } else if (cutIdx % 3 === 1) {
+        // Cut 2: Dramatic close-up action pan
+        zoom = 1.28 - localT * 0.1;
+        panX = (localT - 0.5) * 56;
+        panY = -12 + localT * 20;
+      } else {
+        // Cut 3: Epic climax slow pull-back
+        zoom = 1.22 - localT * 0.18;
+        panX = (0.5 - localT) * 34;
+        panY = 8 - localT * 14;
+      }
       const drawW = w * zoom;
       const drawH = h * zoom;
       ctx.drawImage(img, (w - drawW) / 2 + panX, (h - drawH) / 2 + panY, drawW, drawH);
       ctx.restore();
     };
 
+    // Draw loading frame immediately while remote image loads
+    ctx.fillStyle = '#070c1e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#67e8f9';
+    ctx.font = 'bold 16px Cairo, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('جاري تحضير مشاهد الفيديو السينمائي...', canvas.width / 2, canvas.height / 2);
+
     Promise.all(
       frames.map(
         (src) =>
           new Promise((resolve) => {
             const img = new Image();
+            if (!String(src).startsWith('data:')) {
+              img.crossOrigin = 'anonymous';
+            }
             img.onload = () => resolve(img);
-            img.onerror = () => resolve(null);
+            img.onerror = () => {
+              // Retry without crossOrigin if CORS header absent
+              if (img.crossOrigin) {
+                const retryImg = new Image();
+                retryImg.onload = () => resolve(retryImg);
+                retryImg.onerror = () => resolve(null);
+                retryImg.src = src;
+              } else {
+                resolve(null);
+              }
+            };
             img.src = src;
           })
       )
@@ -68,7 +114,7 @@ export default function VideoPlayerCard({ videoData }) {
       const render = (now) => {
         if (loadedImgs.length === 0) return;
         const elapsed = playing ? (now - startTs) % totalMs : 0;
-        const sceneIdx = Math.min(loadedImgs.length - 1, Math.floor(elapsed / sceneMs));
+        const cutIdx = Math.min(sceneCount - 1, Math.floor(elapsed / sceneMs));
         const sceneElapsed = elapsed % sceneMs;
         const localT = sceneElapsed / sceneMs;
 
@@ -77,26 +123,41 @@ export default function VideoPlayerCard({ videoData }) {
         ctx.fillStyle = '#050816';
         ctx.fillRect(0, 0, w, h);
 
-        drawKenBurns(loadedImgs[sceneIdx], sceneIdx, localT, 1);
+        const imgCur = loadedImgs[cutIdx % loadedImgs.length];
+        drawCameraCut(imgCur, cutIdx, localT, 1);
 
-        // Smooth crossfade into the next scene
-        if (loadedImgs.length > 1 && sceneElapsed > sceneMs - fadeMs) {
-          const nextIdx = (sceneIdx + 1) % loadedImgs.length;
+        // Smooth crossfade into next camera cut / scene
+        if (sceneElapsed > sceneMs - fadeMs) {
+          const nextCut = (cutIdx + 1) % sceneCount;
+          const imgNext = loadedImgs[nextCut % loadedImgs.length];
           const fadeAlpha = (sceneElapsed - (sceneMs - fadeMs)) / fadeMs;
-          drawKenBurns(loadedImgs[nextIdx], nextIdx, 0, fadeAlpha);
+          drawCameraCut(imgNext, nextCut, 0, fadeAlpha);
         }
 
-        // Subtle bottom cinematic caption bar
-        const grad = ctx.createLinearGradient(0, h - 76, 0, h);
+        // Subtle animated atmospheric particles
+        const sec = elapsed / 1000;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        for (const p of particles) {
+          const px = ((p.x + sec * p.speed) % 1) * w;
+          const py = ((p.y - sec * p.speed * 0.4 + 10) % 1) * h;
+          ctx.beginPath();
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Cinematic letterbox bars + bottom caption overlay
+        ctx.fillStyle = 'rgba(2, 6, 18, 0.72)';
+        ctx.fillRect(0, 0, w, 24);
+        const grad = ctx.createLinearGradient(0, h - 78, 0, h);
         grad.addColorStop(0, 'rgba(5,8,22,0)');
-        grad.addColorStop(1, 'rgba(5,8,22,0.86)');
+        grad.addColorStop(1, 'rgba(5,8,22,0.88)');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, h - 76, w, 76);
+        ctx.fillRect(0, h - 78, w, 78);
 
         ctx.fillStyle = '#67e8f9';
-        ctx.font = 'bold 14px Cairo, sans-serif';
+        ctx.font = 'bold 13px Cairo, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText(`ChatEGY AI Studio • مشهد ${sceneIdx + 1}/${loadedImgs.length}`, w - 16, h - 42);
+        ctx.fillText(`ChatEGY AI Cinema • لقطة ${cutIdx + 1}/${sceneCount}`, w - 16, h - 42);
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = '15px Cairo, sans-serif';

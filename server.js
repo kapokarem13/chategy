@@ -463,46 +463,45 @@ async function generateImageBuffer(prompt, apiKey, opts = {}) {
     }
   }
 
-  // 2. Reliable free AI image generation with retry & model fallback (Pollinations)
+  // 2. Reliable free AI image generation (Pollinations, optional POLLINATIONS_API_KEY for unlimited)
   const width = opts.width || 768;
   const height = opts.height || 512;
-  const attempts = [
-    { model: 'flux', timeout: 18000 },
-    { model: 'turbo', timeout: 18000 },
-    { model: '', timeout: 20000 }
-  ];
+  const seed = Math.floor(Math.random() * 999999);
+  const pollKey = process.env.POLLINATIONS_API_KEY || '';
+  const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${width}&height=${height}&nologo=true&seed=${seed}`;
+  const pollHeaders = {
+    'User-Agent': 'ChatEGY-Studio/1.0',
+    ...(pollKey ? { Authorization: `Bearer ${pollKey}` } : {})
+  };
 
-  for (let i = 0; i < attempts.length; i++) {
-    const { model, timeout } = attempts[i];
-    try {
-      const seed = Math.floor(Math.random() * 999999);
-      const modelParam = model ? `&model=${model}` : '';
-      const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${width}&height=${height}&nologo=true&seed=${seed}${modelParam}`;
-      const r = await fetch(pollUrl, {
-        headers: { 'User-Agent': 'ChatEGY-Studio/1.0' },
-        signal: AbortSignal.timeout(timeout)
-      });
-      if (r.ok) {
-        const contentType = r.headers.get('content-type') || 'image/jpeg';
-        if (contentType.startsWith('image/')) {
-          const arrBuf = await r.arrayBuffer();
-          if (arrBuf.byteLength > 2000) {
-            return {
-              mimeType: contentType.split(';')[0],
-              base64: Buffer.from(arrBuf).toString('base64')
-            };
-          }
+  try {
+    const r = await fetch(pollUrl, {
+      headers: pollHeaders,
+      signal: AbortSignal.timeout(22000)
+    });
+    if (r.ok) {
+      const contentType = r.headers.get('content-type') || 'image/jpeg';
+      if (contentType.startsWith('image/')) {
+        const arrBuf = await r.arrayBuffer();
+        if (arrBuf.byteLength > 2000) {
+          return {
+            mimeType: contentType.split(';')[0],
+            base64: Buffer.from(arrBuf).toString('base64'),
+            dataUrl: `data:${contentType.split(';')[0]};base64,${Buffer.from(arrBuf).toString('base64')}`
+          };
         }
       }
-    } catch (e) {
-      console.error(`Fallback image attempt ${i + 1} error:`, e?.message || e);
+    } else if (r.status === 402 || r.status === 429) {
+      // Shared cloud IP hit per-network cooldown — let the user's browser fetch directly from their own IP!
+      return {
+        directUrl: pollUrl
+      };
     }
-    if (i < attempts.length - 1) {
-      await new Promise((resolve) => setTimeout(resolve, 650));
-    }
+  } catch (e) {
+    console.error('Fallback image error:', e?.message || e);
   }
 
-  return null;
+  return { directUrl: pollUrl };
 }
 
 function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
@@ -632,40 +631,35 @@ function detectMediaIntent(rawText, mode, hasAttachments, liveVoice) {
   return null;
 }
 
+function resolveImageUrl(img) {
+  if (!img) return null;
+  if (img.dataUrl) return img.dataUrl;
+  if (img.base64 && img.mimeType) return `data:${img.mimeType};base64,${img.base64}`;
+  if (img.directUrl) return img.directUrl;
+  return null;
+}
+
 async function generateVideoData(cleanPrompt, voice, apiKey) {
-  // ChatEGY AI Motion Video Engine: 3 distinct 16:9 cinematic AI scenes + Egyptian voiceover
+  // ChatEGY AI Motion Video Engine: high-res 16:9 cinematic AI scene + Egyptian human voiceover
   const englishSceneBase = await translatePromptToEnglish(cleanPrompt, apiKey);
-  const scenePrompts = [
-    `Wide establishing cinematic film shot: ${englishSceneBase}, dramatic volumetric lighting, ultra detailed movie still`,
-    `Dynamic action close-up cinematic shot: ${englishSceneBase}, intense motion, vivid atmosphere, sharp focus`,
-    `Epic dramatic climax wide shot: ${englishSceneBase}, cinematic color grading, breathtaking atmosphere`
-  ];
+  const cinematicPrompt = `Ultra cinematic dramatic movie still: ${englishSceneBase}, volumetric lighting, epic action atmosphere, sharp focus, widescreen 4k film grain`;
   const narrationText = `أهلاً بيك في استوديو شات إيجي! ده فيديو ذكاء اصطناعي معمول مخصوص لفكرتك: ${cleanPrompt}.`;
 
-  // Start Egyptian TTS narration in parallel while generating frames sequentially to avoid concurrent IP rate limits
-  const audioPromise = synthesizeTtsBase64(narrationText, voice, apiKey).catch(() => null);
-  const frames = [];
-
-  for (let i = 0; i < scenePrompts.length; i++) {
-    const img = await generateImageBuffer(scenePrompts[i], apiKey, {
+  const [img, audioObj] = await Promise.all([
+    generateImageBuffer(cinematicPrompt, apiKey, {
       skipTranslation: true,
-      width: 640,
-      height: 360
-    });
-    if (img) {
-      frames.push(`data:${img.mimeType};base64,${img.base64}`);
-    }
-    if (i < scenePrompts.length - 1) {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    }
-  }
+      width: 896,
+      height: 512
+    }),
+    synthesizeTtsBase64(narrationText, voice, apiKey).catch(() => null)
+  ]);
 
-  const audioObj = await audioPromise;
-  if (frames.length === 0) return null;
+  const frameUrl = resolveImageUrl(img);
+  if (!frameUrl) return null;
 
   return {
     type: 'motion_storyboard',
-    frames,
+    frames: [frameUrl],
     caption: cleanPrompt,
     audioUrl: audioObj ? `data:${audioObj.mimeType};base64,${audioObj.audioBase64}` : null
   };
@@ -747,7 +741,8 @@ app.post('/api/chat', async (req, res) => {
       res.flushHeaders();
 
       const img = await generateImageBuffer(lastUserText, apiKey);
-      if (!img) {
+      const imageUrl = resolveImageUrl(img);
+      if (!imageUrl) {
         res.write(`data: ${JSON.stringify({ error: 'تعذر توليد الصورة دلوقتي، جرب وصف تاني أو بعد لحظات.' })}\n\n`);
         return res.end();
       }
@@ -755,7 +750,7 @@ app.post('/api/chat', async (req, res) => {
       res.write(
         `data: ${JSON.stringify({
           token: 'اتفضل يا فنان! دي صورتك المولّدة بالذكاء الاصطناعي من شات إيجي 🎨✨',
-          generatedImageUrl: `data:${img.mimeType};base64,${img.base64}`
+          generatedImageUrl: imageUrl
         })}\n\n`
       );
       res.write(`data: ${JSON.stringify({ done: true, quota: updatedQuota })}\n\n`);
@@ -1040,7 +1035,8 @@ app.post('/api/generate-image', async (req, res) => {
 
     const apiKey = getApiKey(req);
     const img = await generateImageBuffer(cleanPrompt, apiKey);
-    if (!img) {
+    const imageUrl = resolveImageUrl(img);
+    if (!imageUrl) {
       return res.status(503).json({ error: 'تعذر توليد الصورة دلوقتي، جرب وصف تاني أو بعد لحظات.' });
     }
 
@@ -1049,7 +1045,7 @@ app.post('/api/generate-image', async (req, res) => {
       : await chargeCredits(req, user, COST_AI_IMAGE);
 
     return res.json({
-      imageUrl: `data:${img.mimeType};base64,${img.base64}`,
+      imageUrl,
       quota: updatedQuota
     });
   } catch (err) {
