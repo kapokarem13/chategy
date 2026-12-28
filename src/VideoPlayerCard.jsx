@@ -78,6 +78,16 @@ export default function VideoPlayerCard({ videoData }) {
       ctx.restore();
     };
 
+    // Safe Unicode-aware caption cleanup (prevents broken replacement diamonds on emojis)
+    const safeCaption = Array.from(
+      String(caption || '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+      .slice(0, 62)
+      .join('');
+
     // Draw loading frame immediately while remote image loads
     ctx.fillStyle = '#070c1e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -90,22 +100,10 @@ export default function VideoPlayerCard({ videoData }) {
       frames.map(
         (src) =>
           new Promise((resolve) => {
+            // IMPORTANT: Load external URL ONCE (never double-fetch with crossOrigin retry, which triggers 45s rate limits!)
             const img = new Image();
-            if (!String(src).startsWith('data:')) {
-              img.crossOrigin = 'anonymous';
-            }
             img.onload = () => resolve(img);
-            img.onerror = () => {
-              // Retry without crossOrigin if CORS header absent
-              if (img.crossOrigin) {
-                const retryImg = new Image();
-                retryImg.onload = () => resolve(retryImg);
-                retryImg.onerror = () => resolve(null);
-                retryImg.src = src;
-              } else {
-                resolve(null);
-              }
-            };
+            img.onerror = () => resolve(null);
             img.src = src;
           })
       )
@@ -161,7 +159,7 @@ export default function VideoPlayerCard({ videoData }) {
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = '15px Cairo, sans-serif';
-        ctx.fillText(caption.slice(0, 65), w - 16, h - 18);
+        ctx.fillText(safeCaption, w - 16, h - 18);
 
         if (playing) {
           animId = requestAnimationFrame(render);

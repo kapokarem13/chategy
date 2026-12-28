@@ -553,12 +553,77 @@ async function generateImageBuffer(prompt, apiKey, opts = {}) {
     }
   }
 
-  // 2. Reliable free AI image generation (Pollinations, optional POLLINATIONS_API_KEY for unlimited)
+  // 2. Try Cloudflare Workers AI (FREE 10,000 neurons/day, FLUX.1-schnell, zero watermark, 2s!)
+  const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID || '';
+  const cfApiToken = process.env.CLOUDFLARE_API_TOKEN || '';
+  if (cfAccountId && cfApiToken) {
+    try {
+      const cfUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfAccountId)}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
+      const r = await fetch(cfUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfApiToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ prompt: cleanPrompt, num_steps: 4 }),
+        signal: AbortSignal.timeout(20000)
+      });
+      if (r.ok) {
+        const json = await r.json().catch(() => null);
+        const b64 = json?.result?.image;
+        if (b64 && typeof b64 === 'string') {
+          return {
+            mimeType: 'image/jpeg',
+            base64: b64,
+            dataUrl: `data:image/jpeg;base64,${b64}`
+          };
+        }
+      }
+    } catch (e) {
+      console.error('Cloudflare Workers AI image error:', e?.message || e);
+    }
+  }
+
+  // 3. Try Hugging Face Inference API if HF_API_TOKEN is configured
+  const hfToken = process.env.HF_API_TOKEN || '';
+  if (hfToken) {
+    try {
+      const r = await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ inputs: cleanPrompt }),
+        signal: AbortSignal.timeout(22000)
+      });
+      if (r.ok) {
+        const ct = r.headers.get('content-type') || 'image/jpeg';
+        if (ct.startsWith('image/')) {
+          const arrBuf = await r.arrayBuffer();
+          if (arrBuf.byteLength > 2000) {
+            const b64 = Buffer.from(arrBuf).toString('base64');
+            return {
+              mimeType: ct.split(';')[0],
+              base64: b64,
+              dataUrl: `data:${ct.split(';')[0]};base64,${b64}`
+            };
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Hugging Face image error:', e?.message || e);
+    }
+  }
+
+  // 4. Free Pollinations fallback (supports optional POLLINATIONS_API_KEY via gen.pollinations.ai)
   const width = opts.width || 768;
   const height = opts.height || 512;
   const seed = Math.floor(Math.random() * 999999);
   const pollKey = process.env.POLLINATIONS_API_KEY || '';
-  const pollUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${width}&height=${height}&nologo=true&seed=${seed}`;
+  const pollUrl = pollKey
+    ? `https://gen.pollinations.ai/image/${encodeURIComponent(cleanPrompt)}?model=flux&width=${width}&height=${height}&nologo=true&seed=${seed}`
+    : `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${width}&height=${height}&nologo=true&seed=${seed}`;
   const pollHeaders = {
     'User-Agent': 'ChatEGY-Studio/1.0',
     ...(pollKey ? { Authorization: `Bearer ${pollKey}` } : {})
@@ -574,24 +639,23 @@ async function generateImageBuffer(prompt, apiKey, opts = {}) {
       if (contentType.startsWith('image/')) {
         const arrBuf = await r.arrayBuffer();
         if (arrBuf.byteLength > 2000) {
+          const b64 = Buffer.from(arrBuf).toString('base64');
           return {
             mimeType: contentType.split(';')[0],
-            base64: Buffer.from(arrBuf).toString('base64'),
-            dataUrl: `data:${contentType.split(';')[0]};base64,${Buffer.from(arrBuf).toString('base64')}`
+            base64: b64,
+            dataUrl: `data:${contentType.split(';')[0]};base64,${b64}`
           };
         }
       }
-    } else if (r.status === 402 || r.status === 429) {
-      // Shared cloud IP hit per-network cooldown — let the user's browser fetch directly from their own IP!
-      return {
-        directUrl: pollUrl
-      };
+    } else if (!pollKey && (r.status === 402 || r.status === 429)) {
+      // Shared cloud IP hit 45s cooldown — let browser fetch ONCE from the user's own IP
+      return { directUrl: pollUrl };
     }
   } catch (e) {
     console.error('Fallback image error:', e?.message || e);
   }
 
-  return { directUrl: pollUrl };
+  return pollKey ? null : { directUrl: pollUrl };
 }
 
 function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
