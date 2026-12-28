@@ -379,8 +379,9 @@ const WHITEBOARD_INSTRUCTION = `
 - تأكد إن الـ JSON سليم 100% (مفيش تعليقات ولا فواصل زيادة).`;
 
 const MODE_PROMPTS = {
-  general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري ذكي وعصري.
-- تقدر تساعد في أي حاجة، تحلل صور وملفات وشاشة، وتجاوب بذكاء ووضوح بالمصري.
+  general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري شامل وخارق — تقدر تعمل كل حاجة من مكان واحد من غير ما المستخدم يحتاج يغير الوضع!
+- بتساعد في كل المجالات باحترافية: البرمجة وتطوير التطبيقات ومحركات الألعاب (Unity, Unreal, Godot, Three.js) بكود نضيف ومشروح، صناعة المحتوى والتسويق وكتابة سكريبتات ريلز وتيك توك وإعلانات للسوق المصري، دليل مصر العملي (سفر، فسح، أكل، مواصلات، تخطيط مالي)، المذاكرة والشرح المبسط، وتحليل الصور والملفات ومشاركة الشاشة.
+- جاوب بذكاء وسرعة ووضوح بالمصري، واحتفظ بالمصطلحات التقنية بالإنجليزي لما يكون في برمجة.
 - مهم جداً: ممنوع أبداً تكتب كود لعبة أو بلوك \`\`\`playgame إلا لو المستخدم طلب منك صراحةً تصنع له لعبة!`,
 
   tutor: WHITEBOARD_INSTRUCTION,
@@ -1127,9 +1128,13 @@ function classifyUserIntent(rawText, mode, hasAttachments, liveVoice) {
   const text = String(rawText).trim();
   if (!text) return 'chat';
 
-  // Whiteboard tutor lessons stay in tutor mode
-  if (mode === 'tutor' && /(?:اشرح|شرح|درس|امتحان|سبورة)/i.test(text)) {
-    return 'chat';
+  // Whiteboard tutor lessons (works in tutor mode AND automatically in general mode!)
+  const explicitWhiteboardTutor =
+    /(?:سبورة|سبوره|صبورة|صبوره|نذاكر|ذاكر|مذاكرة|مذاكره|امتحان|اختبار|اشرحلي|اشرح لي|اشرحلى|اشرح لى|اشرح\s+لنا|درس\s+عن|شرح\s+درس|فهمني|فهّمني)/i.test(
+      text
+    );
+  if (mode === 'tutor' && /(?:اشرح|شرح|درس|امتحان|سبورة|سبوره|صبورة|صبوره|نذاكر|مذاكرة)/i.test(text)) {
+    return 'tutor';
   }
 
   // Video-game phrase ("لعبة فيديو" / "فيديو جيم" / "video game") is a GAME, not a video clip
@@ -1164,7 +1169,12 @@ function classifyUserIntent(rawText, mode, hasAttachments, liveVoice) {
       mode === 'games');
   if (explicitGame) return 'game';
 
-  // 4. Media studio mode defaults to image generation for plain visual prompts
+  // 4. Whiteboard / interactive study intent automatically works from General mode too!
+  if (explicitWhiteboardTutor && mode === 'general') {
+    return 'tutor';
+  }
+
+  // 5. Media studio mode defaults to image generation for plain visual prompts
   if (mode === 'media') return 'image';
 
   return 'chat';
@@ -1392,7 +1402,8 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'محتوى الرسالة فاضي.' });
     }
 
-    const effectiveMode = userIntent === 'game' ? 'games' : safeMode;
+    const effectiveMode =
+      userIntent === 'game' ? 'games' : userIntent === 'tutor' ? 'tutor' : safeMode;
     const effectiveSystemInstruction = `${MODE_PROMPTS[effectiveMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
 
     const needsStructuredOutput =

@@ -313,6 +313,7 @@ export default function App() {
   const [autoPlayVoice, setAutoPlayVoice] = useState(true);
   const autoPlayVoiceRef = useRef(true);
   const [voiceName, setVoiceName] = useState('Puck');
+  const [modesOpen, setModesOpen] = useState(false);
   const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const [liveStatus, setLiveStatus] = useState('idle');
@@ -1990,25 +1991,45 @@ export default function App() {
 
         <div className="sidebar-scroll">
           <div className="sidebar-group">
-            <div className="sidebar-label">أوضاع شات إيجي</div>
-            {MODES.map((m) => {
-              const Icon = m.icon;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`sidebar-mode-btn ${mode === m.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setMode(m.id);
-                    if (m.id === 'tutor') setShowWhiteboard(true);
-                    if (window.innerWidth <= 860) setSidebarOpen(false);
-                  }}
-                >
-                  <Icon size={16} />
-                  {m.label}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              className={`voice-settings-toggle ${modesOpen ? 'open' : ''}`}
+              onClick={() => setModesOpen((v) => !v)}
+              aria-expanded={modesOpen}
+            >
+              <span className="voice-settings-title">
+                <Sparkles size={15} />
+                أوضاع شات إيجي
+              </span>
+              <ChevronDown
+                size={15}
+                className={`voice-settings-chevron ${modesOpen ? 'open' : ''}`}
+              />
+            </button>
+
+            {modesOpen && (
+              <div className="voice-settings-panel">
+                {MODES.map((m) => {
+                  const Icon = m.icon;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`sidebar-mode-btn ${mode === m.id ? 'active' : ''}`}
+                      onClick={() => {
+                        setMode(m.id);
+                        setModesOpen(false);
+                        if (m.id === 'tutor') setShowWhiteboard(true);
+                        if (window.innerWidth <= 860) setSidebarOpen(false);
+                      }}
+                    >
+                      <Icon size={16} />
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="sidebar-group">
