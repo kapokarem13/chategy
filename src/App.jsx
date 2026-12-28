@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   FileText,
+  Gamepad2,
   KeyRound,
   LogIn,
   LogOut,
@@ -20,9 +21,12 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Paperclip,
+  PhoneOff,
+  Radio,
   Save,
   Sparkles,
   Trash2,
+  UserRound,
   Volume2,
   VolumeX,
   X
@@ -49,37 +53,66 @@ import {
 } from './firebase.js';
 import Background3D from './Background3D.jsx';
 import VoiceNotePlayer from './VoiceNotePlayer.jsx';
+import GameSandbox from './GameSandbox.jsx';
+import WhiteboardPanel from './WhiteboardPanel.jsx';
 
 const MODES = [
   { id: 'general', label: 'ChatEGY العام', icon: Sparkles },
-  { id: 'tutor', label: 'المُدرّس المصري', icon: BookOpen },
+  { id: 'tutor', label: 'الشرح بالسبورة', icon: BookOpen },
+  { id: 'games', label: 'صانع الألعاب (2D / 3D)', icon: Gamepad2 },
   { id: 'coder', label: 'البشمهندس (برمجة)', icon: Code2 },
   { id: 'marketing', label: 'التسويق والمحتوى', icon: Megaphone },
   { id: 'guide', label: 'دليل مصر', icon: Compass }
 ];
 
+const VOICES = [
+  { id: 'Puck', label: 'المصري المرح (افتراضي)' },
+  { id: 'Algenib', label: 'مصري كوميدي وحماسي' },
+  { id: 'Fenrir', label: 'شاب مصري تقيل وهادي' },
+  { id: 'Charon', label: 'صوت رجولي عميق وفخم' },
+  { id: 'Zephyr', label: 'صوت شبابي سريع وحيوي' },
+  { id: 'Orus', label: 'صوت حكيم وواثق' },
+  { id: 'Kore', label: 'بنت مصرية رايقة' },
+  { id: 'Aoede', label: 'صوت بنت دافئ وناعم' },
+  { id: 'Leda', label: 'صوت هادي للمذاكرة' },
+  { id: 'Callirrhoe', label: 'صوت ناعم وودود' }
+];
+
 const QUICK_CHIPS = [
+  {
+    label: 'اعمل لي لعبة 2D 🎮',
+    prompt: 'اصنعلي لعبة 2D ممتعة جداً (زي تجنب العقبات أو سباق فضاء) أقدر ألعبها جوه الشات دلوقتي على الموبايل والكمبيوتر!',
+    mode: 'games'
+  },
+  {
+    label: 'اشرحلي على السبورة 🧑‍🏫',
+    prompt: 'اشرحلي قانون أوم والفرق بين التيار والجهد والمقاومة على السبورة بالمصري مع مثال سهل.',
+    mode: 'tutor'
+  },
   {
     label: 'مين مطورك؟',
     prompt: 'عرفني بنفسك ومين مطورك بالمصري؟',
     mode: 'general'
   },
   {
-    label: 'ذاكر معايا',
-    prompt: 'اشرحلي قانون أوم والفرق بين التيار والجهد والمقاومة بمثال سهل بالمصري.',
-    mode: 'tutor'
-  },
-  {
-    label: 'اكتبلي كود',
-    prompt: 'اكتبلي كود صفحة هبوط عصرية بالعربي باستخدام HTML وCSS واشرحه بالمصري.',
-    mode: 'coder'
-  },
-  {
-    label: 'سكريبت تيك توك',
-    prompt: 'اكتبلي سكريبت فيديو تيك توك 30 ثانية لبراند مصري جديد بأسلوب شبابي.',
-    mode: 'marketing'
+    label: 'اعمل لي لعبة 3D 🧊',
+    prompt: 'اصنعلي لعبة 3D جميلة وبسيطة بالـ Three.js أقدر ألعبها جوه الشات دلوقتي!',
+    mode: 'games'
   }
 ];
+
+function getOrCreateGuestId() {
+  try {
+    let id = localStorage.getItem('chategy_guest_id');
+    if (!id) {
+      id = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('chategy_guest_id', id);
+    }
+    return id;
+  } catch {
+    return 'guest_default';
+  }
+}
 
 function ChatEgyEmblem({ size = 20 }) {
   return (
@@ -103,25 +136,46 @@ function parseMessageBlocks(text) {
 
   while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      parts.push({ type: 'text', content: text.slice(lastIndex, match.index) });
+      const before = text.slice(lastIndex, match.index);
+      if (before.trim()) parts.push({ type: 'text', content: before });
     }
-    parts.push({
-      type: 'code',
-      lang: match[1] || 'code',
-      content: match[2].trimEnd()
-    });
+    const lang = (match[1] || '').toLowerCase();
+    const body = match[2].trimEnd();
+
+    if (lang === 'playgame' || (lang === 'html' && /<canvas|three\.min\.js|requestAnimationFrame/i.test(body))) {
+      parts.push({ type: 'game', content: body });
+    } else if (lang === 'whiteboard') {
+      parts.push({ type: 'whiteboard', content: body });
+    } else {
+      parts.push({ type: 'code', lang: lang || 'code', content: body });
+    }
     lastIndex = regex.lastIndex;
   }
 
   if (lastIndex < text.length) {
-    parts.push({ type: 'text', content: text.slice(lastIndex) });
+    const tail = text.slice(lastIndex);
+    if (tail.trim()) parts.push({ type: 'text', content: tail });
   }
   return parts;
 }
 
+function extractWhiteboardLesson(text) {
+  const match = text.match(/```whiteboard\s*([\s\S]*?)```/i);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[1].trim());
+    if (parsed && (parsed.title || Array.isArray(parsed.steps))) {
+      return parsed;
+    }
+  } catch {
+    // Ignore invalid JSON while streaming
+  }
+  return null;
+}
+
 function cleanTextForSpeech(text) {
   return text
-    .replace(/```[\s\S]*?```/g, ' كود برمجي ')
+    .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[*_`#>~-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -158,6 +212,7 @@ function CodeBlock({ lang, content }) {
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
@@ -183,15 +238,28 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
   );
   const [savingNotice, setSavingNotice] = useState('');
-  const [quota, setQuota] = useState({ remaining: 30, dailyLimit: 30, isUnlimited: false });
+  const [quota, setQuota] = useState({
+    isGuest: false,
+    isUnlimited: false,
+    messagesRemaining: 10,
+    messagesLimit: 10,
+    imagesRemaining: 3,
+    imagesLimit: 3,
+    docsRemaining: 3,
+    docsLimit: 3
+  });
 
-  // Multimodal attachments, screen share, voice, and PWA install
+  // Multimodal, Screen Share, Live Voice, Whiteboard, PWA
   const [attachments, setAttachments] = useState([]);
   const [screenActive, setScreenActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState(false);
   const [voiceName, setVoiceName] = useState('Puck');
-  const [speakingIdx, setSpeakingIdx] = useState(-1);
+  const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('idle'); // idle | listening | thinking | speaking
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const [whiteboardLesson, setWhiteboardLesson] = useState(null);
+  const [showWhiteboard, setShowWhiteboard] = useState(true);
   const [installPrompt, setInstallPrompt] = useState(null);
 
   const bottomRef = useRef(null);
@@ -199,6 +267,17 @@ export default function App() {
   const screenVideoRef = useRef(null);
   const screenStreamRef = useRef(null);
   const recognitionRef = useRef(null);
+  const liveAudioRef = useRef(null);
+  const liveVoiceOpenRef = useRef(false);
+  const voiceNameRef = useRef('Puck');
+
+  useEffect(() => {
+    liveVoiceOpenRef.current = liveVoiceOpen;
+  }, [liveVoiceOpen]);
+
+  useEffect(() => {
+    voiceNameRef.current = voiceName;
+  }, [voiceName]);
 
   const buildApiHeaders = async (includeJson = true) => {
     const headers = {};
@@ -209,8 +288,10 @@ export default function App() {
         const token = await auth.currentUser.getIdToken();
         if (token) headers.Authorization = `Bearer ${token}`;
       } catch {
-        // Token refresh failed
+        // Ignore token refresh failure
       }
+    } else {
+      headers['x-guest-id'] = getOrCreateGuestId();
     }
     return headers;
   };
@@ -223,24 +304,28 @@ export default function App() {
         const r = await fetch('/api/quota', { headers });
         const d = await r.json();
         if (!active) return;
-        if (typeof d.remaining === 'number' && typeof d.dailyLimit === 'number') {
-          setQuota({
-            remaining: d.remaining,
-            dailyLimit: d.dailyLimit,
-            isUnlimited: Boolean(d.isUnlimited)
-          });
-        }
+        setQuota((prev) => ({
+          ...prev,
+          isGuest: Boolean(d.isGuest),
+          isUnlimited: Boolean(d.isUnlimited),
+          messagesRemaining: typeof d.messagesRemaining === 'number' ? d.messagesRemaining : prev.messagesRemaining,
+          messagesLimit: typeof d.messagesLimit === 'number' ? d.messagesLimit : prev.messagesLimit,
+          imagesRemaining: typeof d.imagesRemaining === 'number' ? d.imagesRemaining : prev.imagesRemaining,
+          imagesLimit: typeof d.imagesLimit === 'number' ? d.imagesLimit : prev.imagesLimit,
+          docsRemaining: typeof d.docsRemaining === 'number' ? d.docsRemaining : prev.docsRemaining,
+          docsLimit: typeof d.docsLimit === 'number' ? d.docsLimit : prev.docsLimit
+        }));
         if (typeof d.hasServerKey === 'boolean') {
           setHasServerKey(d.hasServerKey);
         }
       } catch {
-        // Ignore network errors
+        // Ignore
       }
     })();
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, guestMode]);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
@@ -263,8 +348,8 @@ export default function App() {
           // ignore
         }
       }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      if (liveAudioRef.current) {
+        liveAudioRef.current.pause();
       }
     };
   }, []);
@@ -273,6 +358,7 @@ export default function App() {
     let unsubConvs = null;
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      if (currentUser) setGuestMode(false);
       setAuthReady(true);
 
       if (unsubConvs) {
@@ -302,7 +388,7 @@ export default function App() {
           try {
             handleFirestoreError(err, OperationType.LIST, 'conversations');
           } catch {
-            setErrorMsg('تعذر تحميل المحادثات المحفوظة. جرب تحديث الصفحة.');
+            setErrorMsg('تعذر تحميل المحادثات المحفوظة.');
           }
         }
       );
@@ -318,62 +404,35 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
   }, [messages.length, loading, streaming]);
 
-  const speakText = (rawText, msgIndex = -1) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-
-    if (msgIndex >= 0 && speakingIdx === msgIndex) {
-      setSpeakingIdx(-1);
-      return;
-    }
-
-    const cleaned = cleanTextForSpeech(rawText);
-    if (!cleaned) return;
-
-    const utter = new SpeechSynthesisUtterance(cleaned);
-    utter.lang = 'ar-EG';
-    utter.rate = 1.02;
-
-    const voices = window.speechSynthesis.getVoices();
-    const arabicVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith('ar-eg')) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('ar'));
-    if (arabicVoice) utter.voice = arabicVoice;
-
-    utter.onstart = () => setSpeakingIdx(msgIndex);
-    utter.onend = () => setSpeakingIdx(-1);
-    utter.onerror = () => setSpeakingIdx(-1);
-
-    window.speechSynthesis.speak(utter);
+  // Fetch studio human TTS audio via /api/tts (NEVER browser Google Translate voice!)
+  const fetchHumanVoiceAudio = async (rawText) => {
+    const text = cleanTextForSpeech(rawText);
+    if (!text) return null;
+    const headers = await buildApiHeaders(true);
+    const r = await fetch('/api/tts', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text, voice: voiceNameRef.current })
+    });
+    if (!r.ok) return null;
+    const data = await r.json().catch(() => ({}));
+    if (!data?.audioBase64) return null;
+    return `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
   };
 
   const generateVoiceNote = async (rawText, msgCreatedAt, autoPlay = true) => {
-    const text = cleanTextForSpeech(rawText);
-    if (!text) return;
-
     setMessages((prev) =>
-      prev.map((m) =>
-        m.createdAt === msgCreatedAt ? { ...m, audioLoading: true } : m
-      )
+      prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: true } : m))
     );
-
     try {
-      const headers = await buildApiHeaders(true);
-
-      const r = await fetch('/api/tts', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ text, voice: voiceName })
-      });
-
-      if (!r.ok) {
-        throw new Error('TTS unavailable');
+      const audioUrl = await fetchHumanVoiceAudio(rawText);
+      if (!audioUrl) {
+        setMessages((prev) =>
+          prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
+        );
+        setErrorMsg('محرك الصوت عليه ضغط لحظي، اضغط "ريكورد صوتي" تاني بعد ثواني.');
+        return;
       }
-
-      const data = await r.json();
-      if (!data?.audioBase64) throw new Error('No audio');
-
-      const audioUrl = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
       setMessages((prev) =>
         prev.map((m) =>
           m.createdAt === msgCreatedAt
@@ -383,12 +442,101 @@ export default function App() {
       );
     } catch {
       setMessages((prev) =>
-        prev.map((m) =>
-          m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m
-        )
+        prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
       );
-      speakText(rawText);
+      setErrorMsg('تعذر تجهيز الريكورد دلوقتي، جرب تاني بعد لحظات.');
     }
+  };
+
+  const stopLiveVoice = () => {
+    setLiveVoiceOpen(false);
+    liveVoiceOpenRef.current = false;
+    setLiveStatus('idle');
+    setIsListening(false);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (liveAudioRef.current) {
+      liveAudioRef.current.pause();
+      liveAudioRef.current = null;
+    }
+  };
+
+  const startLiveListeningTurn = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setErrorMsg('التعرف على الصوت غير مدعوم في المتصفح ده — استخدم Chrome.');
+      stopLiveVoice();
+      return;
+    }
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = 'ar-EG';
+    rec.interimResults = true;
+    rec.continuous = false;
+    let finalTranscript = '';
+
+    rec.onstart = () => {
+      setIsListening(true);
+      setLiveStatus('listening');
+      setLiveTranscript('اتكلم دلوقتي، ChatEGY سامعك...');
+    };
+
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const chunk = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalTranscript += chunk;
+        else interim += chunk;
+      }
+      const combined = (finalTranscript + interim).trim();
+      if (combined) setLiveTranscript(combined);
+    };
+
+    rec.onerror = () => {
+      setIsListening(false);
+      if (liveVoiceOpenRef.current) {
+        setLiveStatus('idle');
+      }
+    };
+
+    rec.onend = () => {
+      setIsListening(false);
+      const spoken = finalTranscript.trim();
+      if (spoken && liveVoiceOpenRef.current) {
+        setLiveStatus('thinking');
+        sendMessage(spoken, undefined, false, true);
+      } else if (liveVoiceOpenRef.current) {
+        setLiveStatus('idle');
+      }
+    };
+
+    recognitionRef.current = rec;
+    try {
+      rec.start();
+    } catch {
+      setLiveStatus('idle');
+    }
+  };
+
+  const openLiveVoice = () => {
+    setLiveVoiceOpen(true);
+    liveVoiceOpenRef.current = true;
+    setErrorMsg('');
+    if (window.innerWidth <= 860) setSidebarOpen(false);
+    setTimeout(() => startLiveListeningTurn(), 120);
   };
 
   const handleInstallApp = async () => {
@@ -402,6 +550,11 @@ export default function App() {
     const files = Array.from(e.target.files || []).slice(0, 4);
     e.target.value = '';
     if (files.length === 0) return;
+
+    if (!user) {
+      setErrorMsg('رفع الصور والمستندات متاح بعد تسجيل الدخول بحساب Google.');
+      return;
+    }
 
     const loaded = [];
     for (const file of files) {
@@ -459,6 +612,7 @@ export default function App() {
     setScreenActive(false);
   };
 
+  // Opening Screen Share AUTOMATICALLY starts Live Voice!
   const toggleScreenShare = async () => {
     if (screenActive) {
       stopScreenShare();
@@ -466,7 +620,7 @@ export default function App() {
     }
 
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setErrorMsg('مشاركة الشاشة المباشرة غير مدعومة في المتصفح ده — تقدر تاخد سكرين شوت وترفعه بزر المرفقات 📎.');
+      setErrorMsg('مشاركة الشاشة المباشرة غير مدعومة في المتصفح ده — تقدر ترفع سكرين شوت من زر المرفقات 📎.');
       return;
     }
 
@@ -490,6 +644,9 @@ export default function App() {
           screenVideoRef.current.play().catch(() => {});
         }
       }, 60);
+
+      // Automatically open Live Voice when Screen Share starts!
+      openLiveVoice();
     } catch {
       setErrorMsg('تم إلغاء مشاركة الشاشة.');
     }
@@ -515,14 +672,15 @@ export default function App() {
       name: 'لقطة الشاشة',
       mimeType: 'image/jpeg',
       data: base64,
-      previewUrl: dataUrl
+      previewUrl: dataUrl,
+      isScreenFrame: true
     };
   };
 
   const toggleVoiceInput = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setErrorMsg('التعرف على الصوت غير مدعوم في المتصفح ده — جرب Chrome على الموبايل أو الكمبيوتر.');
+      setErrorMsg('التعرف على الصوت غير مدعوم في المتصفح ده — جرب Chrome.');
       return;
     }
 
@@ -530,10 +688,6 @@ export default function App() {
       recognitionRef.current.stop();
       setIsListening(false);
       return;
-    }
-
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
     }
 
     const rec = new SpeechRec();
@@ -558,16 +712,13 @@ export default function App() {
       setInput((finalTranscript + interim).trim());
     };
 
-    rec.onerror = () => {
-      setIsListening(false);
-    };
+    rec.onerror = () => setIsListening(false);
 
     rec.onend = () => {
       setIsListening(false);
       const spoken = finalTranscript.trim();
       if (spoken) {
-        setVoiceMode(true);
-        sendMessage(spoken, undefined, true);
+        sendMessage(spoken, undefined, true, false);
       }
     };
 
@@ -679,6 +830,7 @@ export default function App() {
     setActiveConvId(null);
     setMessages([]);
     setAttachments([]);
+    setWhiteboardLesson(null);
     setErrorMsg('');
     if (window.innerWidth <= 860) setSidebarOpen(false);
   };
@@ -692,7 +844,12 @@ export default function App() {
     if (window.innerWidth <= 860) setSidebarOpen(false);
   };
 
-  const sendMessage = async (textOverride, modeOverride, speakReplyOverride = false) => {
+  const sendMessage = async (
+    textOverride,
+    modeOverride,
+    autoVoiceNote = false,
+    isLiveTurn = false
+  ) => {
     const rawText = (textOverride ?? input).trim();
     const screenFrame = captureScreenFrame();
     const outgoingAttachments = [
@@ -704,7 +861,10 @@ export default function App() {
 
     const text = rawText || 'شوف المرفق ده واشرحلي بالمصري.';
     const activeMode = modeOverride || mode;
-    if (modeOverride) setMode(modeOverride);
+    if (modeOverride) {
+      setMode(modeOverride);
+      if (modeOverride === 'tutor') setShowWhiteboard(true);
+    }
 
     setErrorMsg('');
     setInput('');
@@ -735,7 +895,13 @@ export default function App() {
 
       const apiAttachments = outgoingAttachments.map((a) =>
         a.kind === 'inline'
-          ? { kind: 'inline', mimeType: a.mimeType, data: a.data, name: a.name }
+          ? {
+              kind: 'inline',
+              mimeType: a.mimeType,
+              data: a.data,
+              name: a.name,
+              isScreenFrame: Boolean(a.isScreenFrame)
+            }
           : { kind: 'text', name: a.name, content: a.content }
       );
 
@@ -746,7 +912,8 @@ export default function App() {
           messages: apiMessages,
           mode: activeMode,
           tone,
-          attachments: apiAttachments
+          attachments: apiAttachments,
+          liveVoice: Boolean(isLiveTurn || liveVoiceOpenRef.current)
         })
       });
 
@@ -754,18 +921,15 @@ export default function App() {
 
       if (!res.ok || !contentType.includes('text/event-stream')) {
         const data = await res.json().catch(() => ({}));
-        if (typeof data?.remaining === 'number' && typeof data?.dailyLimit === 'number') {
-          setQuota({
-            remaining: data.remaining,
-            dailyLimit: data.dailyLimit,
-            isUnlimited: Boolean(data.isUnlimited)
-          });
+        if (data?.quota) {
+          setQuota((prev) => ({ ...prev, ...data.quota }));
         }
         if (data?.code === 'MISSING_API_KEY' || data?.code === 'INVALID_API_KEY') {
           setShowKeyModal(true);
         }
         setErrorMsg(data?.error || 'حصلت مشكلة أثناء التواصل مع ChatEGY.');
         setLoading(false);
+        if (isLiveTurn) setLiveStatus('idle');
         return;
       }
 
@@ -822,12 +986,8 @@ export default function App() {
               fullReply += evt.token;
               pendingQueue += evt.token;
             }
-            if (typeof evt.remaining === 'number' && typeof evt.dailyLimit === 'number') {
-              setQuota({
-                remaining: evt.remaining,
-                dailyLimit: evt.dailyLimit,
-                isUnlimited: Boolean(evt.isUnlimited)
-              });
+            if (evt.quota) {
+              setQuota((prev) => ({ ...prev, ...evt.quota }));
             }
             if (evt.error) {
               setErrorMsg(evt.error);
@@ -858,13 +1018,46 @@ export default function App() {
       setStreaming(false);
 
       if (finalReply) {
+        const parsedLesson = extractWhiteboardLesson(finalReply);
+        if (parsedLesson) {
+          setWhiteboardLesson(parsedLesson);
+          setShowWhiteboard(true);
+        }
+
         const finalMessages = [
           ...updatedMessages,
           { role: 'model', text: finalReply, createdAt: botTimestamp }
         ];
         setMessages(finalMessages);
 
-        if (voiceMode || speakReplyOverride) {
+        // Live Voice continuous playback + auto-listen next turn!
+        if (isLiveTurn && liveVoiceOpenRef.current) {
+          setLiveTranscript(cleanTextForSpeech(finalReply));
+          setLiveStatus('speaking');
+          const audioUrl = await fetchHumanVoiceAudio(finalReply);
+          if (audioUrl && liveVoiceOpenRef.current) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.createdAt === botTimestamp ? { ...m, audioUrl, autoPlayAudio: false } : m
+              )
+            );
+            const audio = new Audio(audioUrl);
+            liveAudioRef.current = audio;
+            audio.onended = () => {
+              if (liveVoiceOpenRef.current) {
+                startLiveListeningTurn();
+              }
+            };
+            audio.onerror = () => {
+              if (liveVoiceOpenRef.current) setLiveStatus('idle');
+            };
+            audio.play().catch(() => {
+              if (liveVoiceOpenRef.current) setLiveStatus('idle');
+            });
+          } else if (liveVoiceOpenRef.current) {
+            setLiveStatus('idle');
+          }
+        } else if (voiceMode || autoVoiceNote) {
           generateVoiceNote(finalReply, botTimestamp, true);
         }
 
@@ -876,6 +1069,7 @@ export default function App() {
       setErrorMsg('تعذر الاتصال بالسيرفر، تأكد من الإنترنت وجرب تاني.');
       setLoading(false);
       setStreaming(false);
+      if (isLiveTurn) setLiveStatus('idle');
     }
   };
 
@@ -960,8 +1154,8 @@ export default function App() {
           <button
             type="button"
             className="tool-btn"
-            title="إرفاق صورة أو ملف"
-            aria-label="إرفاق صورة أو ملف"
+            title="إرفاق صورة أو مستند"
+            aria-label="إرفاق صورة أو مستند"
             onClick={() => fileInputRef.current?.click()}
             disabled={loading || streaming}
           >
@@ -971,7 +1165,7 @@ export default function App() {
           <button
             type="button"
             className={`tool-btn ${screenActive ? 'active' : ''}`}
-            title={screenActive ? 'إيقاف مشاركة الشاشة' : 'مشاركة الشاشة'}
+            title={screenActive ? 'إيقاف مشاركة الشاشة' : 'مشاركة الشاشة + لايف فويس'}
             aria-label="مشاركة الشاشة"
             onClick={toggleScreenShare}
             disabled={loading || streaming}
@@ -1029,7 +1223,7 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  if (!user && !guestMode) {
     return (
       <div className="app-shell">
         <Background3D />
@@ -1040,8 +1234,7 @@ export default function App() {
             </div>
             <h2>أهلاً بيك في ChatEGY</h2>
             <p>
-              أول مساعد ذكاء اصطناعي مصري بالصوت والريكوردات والصور ومشاركة الشاشة.
-              سجّل دخولك بحساب Google عشان تبدأ فوراً!
+              أول مساعد ذكاء اصطناعي مصري باللايف فويس، الريكوردات، الألعاب الـ 2D/3D، والسبورة التفاعلية!
             </p>
 
             {errorMsg && (
@@ -1057,7 +1250,19 @@ export default function App() {
 
             <button type="button" className="google-gate-btn" onClick={handleGoogleSignIn}>
               <LogIn size={19} />
-              تسجيل الدخول بحساب Google للمتابعة
+              تسجيل الدخول بحساب Google
+            </button>
+
+            <button
+              type="button"
+              className="guest-gate-btn"
+              onClick={() => {
+                setErrorMsg('');
+                setGuestMode(true);
+              }}
+            >
+              <UserRound size={17} />
+              الدخول كزائر (Guest — 10 رسائل مجانية)
             </button>
 
             {installPrompt && (
@@ -1068,7 +1273,7 @@ export default function App() {
             )}
 
             <div className="auth-gate-foot">
-              تطوير كريم محمد • 30 رسالة مجانية متجددة كل 24 ساعة
+              تطوير كريم محمد • 10 رسائل + 3 صور + 3 مستندات متجددة كل 24 ساعة
             </div>
           </div>
         </div>
@@ -1106,6 +1311,11 @@ export default function App() {
           محادثة جديدة
         </button>
 
+        <button type="button" className="install-btn" onClick={openLiveVoice}>
+          <Radio size={17} />
+          لايف فويس (Live Voice)
+        </button>
+
         <div className="sidebar-scroll">
           <div className="sidebar-group">
             <div className="sidebar-label">أوضاع ChatEGY</div>
@@ -1118,6 +1328,7 @@ export default function App() {
                   className={`sidebar-mode-btn ${mode === m.id ? 'active' : ''}`}
                   onClick={() => {
                     setMode(m.id);
+                    if (m.id === 'tutor') setShowWhiteboard(true);
                     if (window.innerWidth <= 860) setSidebarOpen(false);
                   }}
                 >
@@ -1143,26 +1354,25 @@ export default function App() {
           </div>
 
           <div className="sidebar-group">
-            <div className="sidebar-label">صوت الريكورد</div>
+            <div className="sidebar-label">صوت الريكورد واللايف (10 أصوات)</div>
             <select
               className="sidebar-tone-select"
               value={voiceName}
               onChange={(e) => setVoiceName(e.target.value)}
-              aria-label="صوت الريكورد"
+              aria-label="صوت الريكورد واللايف"
             >
-              <option value="Puck">شاب مصري مرح (افتراضي)</option>
-              <option value="Fenrir">شاب مصري تقيل وهادي</option>
-              <option value="Kore">بنت مصرية</option>
-              <option value="Aoede">صوت دافئ ورايق</option>
+              {VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
             </select>
           </div>
 
           <div className="sidebar-group">
             <div className="sidebar-label">المحادثات</div>
-            {!authReady ? (
-              <div className="conv-empty">جاري التحميل...</div>
-            ) : !user ? (
-              <div className="conv-empty">سجّل دخولك لحفظ محادثاتك والرجوع لها في أي وقت.</div>
+            {!user ? (
+              <div className="conv-empty">أنت داخل كزائر — سجّل دخولك بـ Google لحفظ محادثاتك.</div>
             ) : conversations.length === 0 ? (
               <div className="conv-empty">لا توجد محادثات محفوظة بعد.</div>
             ) : (
@@ -1198,20 +1408,19 @@ export default function App() {
             </button>
           )}
 
-          <div
-            className="quota-card"
-            title={
-              quota.isUnlimited
-                ? 'حساب المطوّر — استخدام غير محدود'
-                : 'كل رسالة بتستخدمها بتتجدد تلقائياً بعد 24 ساعة من وقت إرسالها'
-            }
-          >
+          <div className="quota-card">
             <div className="quota-row">
-              <span>{quota.isUnlimited ? 'حساب المطوّر' : 'رصيدك (24 ساعة)'}</span>
+              <span>
+                {quota.isUnlimited
+                  ? 'حساب المطوّر'
+                  : quota.isGuest
+                    ? 'رصيد الزائر (مدى الحياة)'
+                    : 'الرسائل (24 ساعة)'}
+              </span>
               <strong>
                 {quota.isUnlimited
                   ? 'غير محدود ∞'
-                  : `${quota.remaining} / ${quota.dailyLimit} رسالة`}
+                  : `${quota.messagesRemaining} / ${quota.messagesLimit}`}
               </strong>
             </div>
             <div className="quota-bar">
@@ -1220,10 +1429,16 @@ export default function App() {
                 style={{
                   width: quota.isUnlimited
                     ? '100%'
-                    : `${Math.max(0, Math.min(100, (quota.remaining / quota.dailyLimit) * 100))}%`
+                    : `${Math.max(0, Math.min(100, (quota.messagesRemaining / (quota.messagesLimit || 1)) * 100))}%`
                 }}
               />
             </div>
+            {!quota.isUnlimited && !quota.isGuest && (
+              <div className="quota-subrow">
+                <span>صور: {quota.imagesRemaining}/{quota.imagesLimit}</span>
+                <span>مستندات: {quota.docsRemaining}/{quota.docsLimit}</span>
+              </div>
+            )}
           </div>
 
           {!hasServerKey && (
@@ -1290,19 +1505,22 @@ export default function App() {
           <div className="header-actions">
             <button
               type="button"
+              className="voice-toggle active"
+              onClick={openLiveVoice}
+              title="فتح محادثة لايف فويس"
+            >
+              <Radio size={15} />
+              لايف فويس
+            </button>
+
+            <button
+              type="button"
               className={`voice-toggle ${voiceMode ? 'active' : ''}`}
-              onClick={() => {
-                const next = !voiceMode;
-                setVoiceMode(next);
-                if (!next && 'speechSynthesis' in window) {
-                  window.speechSynthesis.cancel();
-                  setSpeakingIdx(-1);
-                }
-              }}
+              onClick={() => setVoiceMode((v) => !v)}
               title="الرد بريكوردات صوتية تلقائياً"
             >
               {voiceMode ? <Volume2 size={15} /> : <VolumeX size={15} />}
-              {voiceMode ? 'الريكوردات شغالة' : 'رد بريكورد'}
+              {voiceMode ? 'الريكوردات شغالة' : 'ريكورد'}
             </button>
 
             {messages.length > 0 && (
@@ -1325,6 +1543,13 @@ export default function App() {
           </div>
         )}
 
+        {mode === 'tutor' && showWhiteboard && (
+          <WhiteboardPanel
+            lesson={whiteboardLesson}
+            onClose={() => setShowWhiteboard(false)}
+          />
+        )}
+
         {messages.length === 0 ? (
           <section className="empty-stage">
             <div className="empty-hero">
@@ -1332,7 +1557,7 @@ export default function App() {
                 <ChatEgyEmblem size={30} />
               </div>
               <h2>أهلاً بيك في ChatEGY</h2>
-              <p>أول مساعد ذكاء اصطناعي مصري — ريكوردات، صور، ملفات، ومشاركة شاشة</p>
+              <p>أول ذكاء اصطناعي مصري — لايف فويس، ريكوردات، ألعاب 2D/3D، وسبورة شرح</p>
             </div>
 
             <div className="centered-composer">{composerElement}</div>
@@ -1385,18 +1610,25 @@ export default function App() {
                           </div>
                         )}
 
-                        {parseMessageBlocks(msg.text).map((part, pIdx, arr) =>
-                          part.type === 'code' ? (
-                            <CodeBlock key={pIdx} lang={part.lang} content={part.content} />
-                          ) : (
+                        {parseMessageBlocks(msg.text).map((part, pIdx, arr) => {
+                          if (part.type === 'game') {
+                            return <GameSandbox key={pIdx} htmlCode={part.content} />;
+                          }
+                          if (part.type === 'whiteboard') {
+                            return null;
+                          }
+                          if (part.type === 'code') {
+                            return <CodeBlock key={pIdx} lang={part.lang} content={part.content} />;
+                          }
+                          return (
                             <p key={pIdx} className="msg-paragraph">
                               {part.content}
                               {isLastStreaming && pIdx === arr.length - 1 && (
                                 <span className="stream-cursor" />
                               )}
                             </p>
-                          )
-                        )}
+                          );
+                        })}
                         {isLastStreaming && msg.text.length === 0 && (
                           <span className="stream-cursor" />
                         )}
@@ -1412,26 +1644,22 @@ export default function App() {
                           <VoiceNotePlayer src={msg.audioUrl} autoPlay={Boolean(msg.autoPlayAudio)} />
                         )}
 
-                        {msg.role === 'model' && !isLastStreaming && msg.text && !msg.audioUrl && !msg.audioLoading && (
-                          <div className="msg-actions">
-                            <button
-                              type="button"
-                              className="msg-action-btn"
-                              onClick={() => generateVoiceNote(msg.text, msg.createdAt, true)}
-                            >
-                              <Mic size={13} />
-                              ريكورد صوتي
-                            </button>
-                            <button
-                              type="button"
-                              className={`msg-action-btn ${speakingIdx === idx ? 'active' : ''}`}
-                              onClick={() => speakText(msg.text, idx)}
-                            >
-                              {speakingIdx === idx ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                              {speakingIdx === idx ? 'إيقاف' : 'قراءة سريعة'}
-                            </button>
-                          </div>
-                        )}
+                        {msg.role === 'model' &&
+                          !isLastStreaming &&
+                          msg.text &&
+                          !msg.audioUrl &&
+                          !msg.audioLoading && (
+                            <div className="msg-actions">
+                              <button
+                                type="button"
+                                className="msg-action-btn"
+                                onClick={() => generateVoiceNote(msg.text, msg.createdAt, true)}
+                              >
+                                <Mic size={13} />
+                                ريكورد صوتي
+                              </button>
+                            </div>
+                          )}
                       </div>
                     </div>
                   );
@@ -1464,6 +1692,83 @@ export default function App() {
           </>
         )}
       </main>
+
+      {liveVoiceOpen && (
+        <div className="live-voice-overlay" role="dialog" aria-label="لايف فويس ChatEGY">
+          <div className="live-top-bar">
+            <div className="live-badge">
+              <Radio size={15} />
+              لايف فويس {screenActive ? '• شايف شاشتك' : ''}
+            </div>
+
+            <select
+              className="sidebar-tone-select"
+              style={{ width: 'auto', minWidth: 170 }}
+              value={voiceName}
+              onChange={(e) => setVoiceName(e.target.value)}
+              aria-label="اختار صوت الشخصية"
+            >
+              {VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="live-center">
+            <div
+              className={`live-orb ${
+                liveStatus === 'listening'
+                  ? 'listening'
+                  : liveStatus === 'speaking'
+                    ? 'speaking'
+                    : ''
+              }`}
+            >
+              <ChatEgyEmblem size={54} />
+            </div>
+
+            <div className="live-status-text">
+              {liveStatus === 'listening'
+                ? 'ChatEGY سامعك... اتكلم بالمصري'
+                : liveStatus === 'thinking'
+                  ? 'ChatEGY بيفكر وبيجهز الصوت...'
+                  : liveStatus === 'speaking'
+                    ? 'ChatEGY بيتكلم معاك...'
+                    : 'اضغط "اتكلم دلوقتي" عشان تبدأ'}
+            </div>
+
+            <div className="live-transcript">{liveTranscript}</div>
+          </div>
+
+          <div className="live-controls">
+            <button
+              type="button"
+              className="live-ctrl-btn primary"
+              onClick={startLiveListeningTurn}
+              disabled={liveStatus === 'thinking' || liveStatus === 'speaking'}
+            >
+              <Mic size={17} />
+              {liveStatus === 'listening' ? 'جاري الاستماع...' : 'اتكلم دلوقتي'}
+            </button>
+
+            <button
+              type="button"
+              className="live-ctrl-btn"
+              onClick={toggleScreenShare}
+            >
+              {screenActive ? <MonitorOff size={17} /> : <Monitor size={17} />}
+              {screenActive ? 'إيقاف الشاشة' : 'مشاركة الشاشة'}
+            </button>
+
+            <button type="button" className="live-ctrl-btn danger" onClick={stopLiveVoice}>
+              <PhoneOff size={17} />
+              إنهاء المكالمة
+            </button>
+          </div>
+        </div>
+      )}
 
       {showKeyModal && !hasServerKey && (
         <div className="modal-backdrop" onClick={() => setShowKeyModal(false)}>
