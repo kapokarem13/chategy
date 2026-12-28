@@ -83,16 +83,10 @@ const MODES = [
 ];
 
 const VOICES = [
-  { id: 'Puck', label: 'المصري المرح (افتراضي)' },
-  { id: 'Algenib', label: 'مصري كوميدي وحماسي' },
-  { id: 'Fenrir', label: 'شاب مصري تقيل وهادي' },
-  { id: 'Charon', label: 'صوت رجولي عميق وفخم' },
-  { id: 'Zephyr', label: 'صوت شبابي سريع وحيوي' },
-  { id: 'Orus', label: 'صوت حكيم وواثق' },
+  { id: 'Puck', label: 'المصري المرح (الأساسي)' },
+  { id: 'Fenrir', label: 'شاب مصري هادي وفخم' },
   { id: 'Kore', label: 'بنت مصرية رايقة' },
-  { id: 'Aoede', label: 'صوت بنت دافئ وناعم' },
-  { id: 'Leda', label: 'صوت هادي للمذاكرة' },
-  { id: 'Callirrhoe', label: 'صوت ناعم وودود' }
+  { id: 'Leda', label: 'صوت هادي للشرح والمذاكرة' }
 ];
 
 const QUICK_CHIPS = [

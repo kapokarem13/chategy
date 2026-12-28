@@ -420,10 +420,7 @@ const TONE_PROMPTS = {
   bilingual: 'اتكلم باللهجة المصرية مع دمج المصطلحات الإنجليزية المهمة بشكل طبيعي.'
 };
 
-const ALLOWED_VOICES = [
-  'Puck', 'Algenib', 'Fenrir', 'Charon', 'Zephyr',
-  'Orus', 'Kore', 'Aoede', 'Leda', 'Callirrhoe'
-];
+const ALLOWED_VOICES = ['Puck', 'Fenrir', 'Kore', 'Leda'];
 
 // Strip ALL emojis, pictographs, variation selectors, ZWJ, flags, URLs, and markdown — NEVER read emojis aloud!
 function stripAllEmojis(str) {
@@ -696,16 +693,10 @@ const ttsAudioCache = new Map();
 const MAX_TTS_CACHE = 80;
 
 const ELEVENLABS_VOICE_MAP = {
-  Puck: 'TX3LPaxmHKxFdv7VOQHJ',       // Liam - Energetic, cheerful
-  Algenib: 'IKne3meq5aSn9XLyUdCD',    // Charlie - Energetic, expressive
-  Fenrir: 'bIHbv24MWmeRgasZH58o',     // Will - Relaxed, cool
-  Charon: 'nPczCjzI2devNBz1zQrb',     // Brian - Deep, resonant
-  Zephyr: 'iP95p4xoKVk53GoZ742B',     // Chris - Charming, fast
-  Orus: 'cjVigY5qzO86Huf0OWal',       // Eric - Smooth, trustworthy
-  Kore: 'cgSgspJ2msm6clMCkdW9',       // Jessica - Playful, warm female
-  Aoede: 'EXAVITQu4vr4xnSDxMaL',      // Sarah - Warm, reassuring female
-  Leda: 'Xb7hH8MSUJpSbSDYk0k2',       // Alice - Clear educator female
-  Callirrhoe: 'FGY2WhTYpPnrIDTdsKH5'  // Laura - Friendly, upbeat female
+  Puck: 'TX3LPaxmHKxFdv7VOQHJ',   // المصري المرح (الأساسي)
+  Fenrir: 'nPczCjzI2devNBz1zQrb', // شاب مصري هادي وفخم
+  Kore: 'cgSgspJ2msm6clMCkdW9',   // بنت مصرية رايقة
+  Leda: 'Xb7hH8MSUJpSbSDYk0k2'    // صوت هادي للشرح والمذاكرة
 };
 
 function getElevenLabsKeys() {
@@ -835,7 +826,7 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, apiKey, timeoutMs
   return { audioBase64, mimeType: outMime };
 }
 
-async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000) {
+async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, allowElevenLabs = false) {
   const cleaned = normalizeTextForTts(rawText);
   if (!cleaned) return null;
 
@@ -845,10 +836,13 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000) {
     return ttsAudioCache.get(cacheKey);
   }
 
-  // 1. Primary: Ultra-fast ElevenLabs Flash v2.5 (~250ms, zero Gemini RPM pressure)
-  let result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
+  // 1. Primary (Owner & Paid users only): Ultra-fast ElevenLabs Flash v2.5 (~250ms)
+  let result = null;
+  if (allowElevenLabs) {
+    result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
+  }
 
-  // 2. Fallback: Gemini 2.5 Flash / Pro Studio TTS
+  // 2. Free & Fallback: Gemini 2.5 Flash / Pro Studio TTS (zero ElevenLabs cost!)
   if (!result && apiKey) {
     result = await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs);
   }
@@ -2055,7 +2049,11 @@ app.post('/api/tts', async (req, res) => {
       return res.status(401).json({ code: 'MISSING_API_KEY', error: 'مفتاح التشغيل غير مفعّل.' });
     }
 
-    const result = await synthesizeTtsBase64(text, voice, apiKey);
+    const user = await authenticateRequest(req);
+    const status = await getCreditStatus(req, user);
+    const allowElevenLabs = Boolean(status.isUnlimited || (status.plan && status.plan !== 'free'));
+
+    const result = await synthesizeTtsBase64(text, voice, apiKey, 14000, allowElevenLabs);
     if (!result) {
       return res.status(503).json({ error: 'تعذر تجهيز الصوت دلوقتي، جرب تاني بعد لحظات.' });
     }
@@ -2194,7 +2192,8 @@ app.post('/api/live-voice', async (req, res) => {
     }
 
     // Immediately synthesize human Egyptian voice on the SAME server call
-    const audioResult = await synthesizeTtsBase64(replyText, voice, apiKey, 12000).catch(() => null);
+    const allowElevenLabs = Boolean(status.isUnlimited || (status.plan && status.plan !== 'free'));
+    const audioResult = await synthesizeTtsBase64(replyText, voice, apiKey, 12000, allowElevenLabs).catch(() => null);
     const updatedQuota = await chargeCredits(req, user, COST_MESSAGE);
 
     return res.json({
