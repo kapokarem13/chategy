@@ -299,8 +299,8 @@ const WHITEBOARD_INSTRUCTION = `
 
 const MODE_PROMPTS = {
   general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري ذكي وعصري.
-- تقدر تساعد في أي حاجة، تحلل صور وملفات وشاشة، وتصنع ألعاب 2D/3D تتلعب جوه الشات مباشرة.
-${GAME_BUILDER_INSTRUCTION}`,
+- تقدر تساعد في أي حاجة، تحلل صور وملفات وشاشة، وتجاوب بذكاء ووضوح بالمصري.
+- مهم جداً: ممنوع أبداً تكتب كود لعبة أو بلوك \`\`\`playgame إلا لو المستخدم طلب منك صراحةً تصنع له لعبة!`,
 
   tutor: WHITEBOARD_INSTRUCTION,
 
@@ -308,7 +308,7 @@ ${GAME_BUILDER_INSTRUCTION}`,
 ${GAME_BUILDER_INSTRUCTION}`,
 
   media: `أنت "شات إيجي" في وضع **"استوديو الصور والفيديوهات بالذكاء الاصطناعي"**.
-- ساعد المستخدم يصيغ أفكار وبرومبتات سينمائية للصور والفيديوهات، ونبّهه إنه يقدر يضغط زرار **"توليد صورة AI"** أو **"توليد فيديو AI"** اللي فوق مباشرة عشان يشوف النتيجة فوراً!`,
+- ساعد المستخدم يصيغ أفكار وبرومبتات سينمائية للصور والفيديوهات، ونبّهه إنه يقدر يضغط زرار **"صورة AI"** أو **"فيديو AI"** مباشرة عشان يشوف النتيجة فوراً!`,
 
   coder: `أنت "شات إيجي" في وضع **"البشمهندس" (خبير برمجة وتطوير برمجيات ومحركات ألعاب)**.
 - اكتب كود نضيف، حديث، ومشروح كويس بالمصري مع الاحتفاظ بالمصطلحات التقنية بالإنجليزي.
@@ -320,6 +320,15 @@ ${GAME_BUILDER_INSTRUCTION}`,
   guide: `أنت "شات إيجي" في وضع **"دليل مصر"**.
 - بتساعد المستخدم في المعلومات العملية اليومية في مصر: سفر، فسح، أكل، مواصلات، وتخطيط مالي.`
 };
+
+const LIVE_VOICE_SYSTEM_PROMPT = `أنت "شات إيجي" في مكالمة صوتية مباشرة (لايف فويس) مع المستخدم دلوقتي.
+قواعد المكالمة الصوتية (إلزامية):
+- اسمك "شات إيجي" (اكتبه بالعربي عشان يتنطق صح، وممنوع تقول ChatGPT).
+- لو حد سألك مين مطورك قول بفخر: "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد."
+- اتكلم باللهجة المصرية الطبيعية الخفيفة والمرحة كأنك صاحب جدع بتكلمه في التليفون.
+- خلي ردك **سريع وقصير جداً** (جملة أو جملتين بالكتير — حوالي 15 لـ 35 كلمة بس) إلا لو المستخدم طلب شرح طويل.
+- ممنوع تماماً استخدام أي علامات ماركداون (* أو # أو \` أو نقاط أو كود) لأن كلامك بيتنطق صوت فوراً.
+- دي مكالمة منفصلة تماماً — ركّز فقط في الكلام اللي بيتقال في المكالمة دي!`;
 
 const TONE_PROMPTS = {
   egyptian: 'اتكلم باللهجة المصرية الطبيعية الواضحة.',
@@ -615,23 +624,52 @@ app.get('/api/quota', async (req, res) => {
   });
 });
 
-function detectMediaIntent(rawText, mode, hasAttachments, liveVoice) {
-  if (!rawText || hasAttachments || liveVoice || mode === 'tutor') return null;
+function classifyUserIntent(rawText, mode, hasAttachments, liveVoice) {
+  if (!rawText || hasAttachments || liveVoice) return 'chat';
   const text = String(rawText).trim();
-  if (!text) return null;
-  if (/(?:اشرح|شرح|امتحان|سبورة|درس|لعبه|لعبة|جيم|\bgame\b)/i.test(text)) return null;
+  if (!text) return 'chat';
 
-  const wantsVideo =
-    /(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|generate|create|make).{0,35}(?:فيديو|فديو|فيديوا|video)/i.test(text) ||
-    /(?:فيديو|فديو)\s*(?:بالذكاء|ai|عن|ل)/i.test(text);
-  if (wantsVideo) return 'video';
+  // Whiteboard tutor lessons stay in tutor mode
+  if (mode === 'tutor' && /(?:اشرح|شرح|درس|امتحان|سبورة)/i.test(text)) {
+    return 'chat';
+  }
 
-  const wantsImage =
-    /(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make).{0,35}(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفية|خلفيه|image|picture|photo|poster|logo|art)/i.test(text) ||
-    /(?:صوره|صورة)\s*(?:بالذكاء|ai|عن|ل)/i.test(text);
-  if (wantsImage) return 'image';
+  // Video-game phrase ("لعبة فيديو" / "فيديو جيم" / "video game") is a GAME, not a video clip
+  const isVideoGamePhrase =
+    /(?:لعبه|لعبة|العاب|ألعاب)\s*(?:فيديو|فديو)|(?:فيديو|فديو)\s*جيم|video\s*game/i.test(text);
 
-  return null;
+  // Explicit request for an image/video ABOUT a game ("صورة لعبة" / "فيديو عن لعبة") is media, NOT a game
+  const mediaAboutGame =
+    /(?:صوره|صورة|لوحه|لوحة|فيديو|فديو|بوستر|لوجو|شعار|خلفيه|خلفية)\s*(?:ل|عن|من|في|لـ)?\s*(?:لعبه|لعبة|جيم)/i.test(text);
+
+  // 1. Explicit VIDEO intent (works with or without verb, even if currently in Games tab!)
+  const explicitVideo =
+    !isVideoGamePhrase &&
+    (/(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|اخرج|أخرج|generate|create|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+|مقطع\s+)?(?:فيديو|فديو|فيديوا|فيلم|مقطع|video)/i.test(text) ||
+      /^(?:فيديو|فديو|فيديوا|video)\b/i.test(text) ||
+      /(?:فيديو|فديو)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(text));
+  if (explicitVideo) return 'video';
+
+  // 2. Explicit IMAGE intent (works with or without verb, even if currently in Games tab!)
+  const explicitImage =
+    /(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+)?(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفيه|خلفية|image|picture|photo|poster|logo|art)/i.test(text) ||
+    /^(?:صوره|صورة|لوحه|لوحة|ارسم|رسم|لوجو|بوستر|خلفية|خلفيه|draw|image|photo)\b/i.test(text) ||
+    /(?:صوره|صورة)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(text);
+  if (explicitImage) return 'image';
+
+  // 3. Explicit GAME intent
+  const explicitGame =
+    !mediaAboutGame &&
+    (isVideoGamePhrase ||
+      /(?:اصنع|صنع|اعمل|عمل|سوي|ابني|صمم|عايز|طور|طوّر|برمج|هات|انشئ|أنشئ|generate|create|build|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+)?(?:لعبه|لعبة|جيم|\bgame\b)/i.test(text) ||
+      /^(?:لعبه|لعبة|game)\b/i.test(text) ||
+      mode === 'games');
+  if (explicitGame) return 'game';
+
+  // 4. Media studio mode defaults to image generation for plain visual prompts
+  if (mode === 'media') return 'image';
+
+  return 'chat';
 }
 
 function resolveImageUrl(img) {
@@ -692,12 +730,13 @@ app.post('/api/chat', async (req, res) => {
     const lastUserText = rawMessages[rawMessages.length - 1]?.text || '';
     const safeMode = MODE_PROMPTS[mode] ? mode : 'general';
 
-    const mediaIntent = detectMediaIntent(
+    const userIntent = classifyUserIntent(
       lastUserText,
       safeMode,
       validAttachments.length > 0,
       Boolean(liveVoice)
     );
+    const mediaIntent = userIntent === 'video' || userIntent === 'image' ? userIntent : null;
 
     const totalCost =
       mediaIntent === 'video'
@@ -825,11 +864,7 @@ app.post('/api/chat', async (req, res) => {
       return res.status(400).json({ error: 'محتوى الرسالة فاضي.' });
     }
 
-    const isGameRequest =
-      safeMode === 'games' ||
-      /(اصنع|اعمل|سوي|ابني|صمم|عايز).*(لعبه|لعبة|جيم|\bgame\b)|(make|create|build).*\bgame\b/i.test(lastUserText);
-
-    const effectiveMode = isGameRequest ? 'games' : safeMode;
+    const effectiveMode = userIntent === 'game' ? 'games' : safeMode;
     const effectiveSystemInstruction = `${MODE_PROMPTS[effectiveMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
 
     const needsStructuredOutput =
@@ -1013,6 +1048,143 @@ app.post('/api/tts', async (req, res) => {
   } catch (err) {
     console.error('TTS API error:', err);
     return res.status(500).json({ error: 'حصلت مشكلة أثناء تجهيز الصوت.' });
+  }
+});
+
+// Dedicated ultra-fast, isolated Live Voice endpoint (single round-trip: fast LLM + instant TTS)
+app.post('/api/live-voice', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    const {
+      text = '',
+      history = [],
+      voice = 'Puck',
+      tone = 'egyptian',
+      screenFrame = null
+    } = req.body || {};
+
+    const spokenText = String(text || '').trim();
+    if (!spokenText) {
+      return res.status(400).json({ error: 'مفيش كلام واضح، جرب تتكلم تاني.' });
+    }
+
+    const status = await getCreditStatus(req, user);
+    if (!status.isUnlimited && status.credits < COST_MESSAGE) {
+      const waitText = status.nextResetMs > 0 ? ` أو استنى ${formatRemainingWait(status.nextResetMs)}` : '';
+      return res.status(429).json({
+        code: 'INSUFFICIENT_CREDITS',
+        quota: status,
+        error: status.isGuest
+          ? 'رصيد الزائر خلص (100 كريدت مدى الحياة). سجّل دخولك بحساب Google أو اشحن كريدت!'
+          : `رصيد الكريدت خلص (${status.credits} كريدت). اشحن باقة كريدت من القائمة${waitText}!`
+      });
+    }
+
+    const apiKey = getApiKey(req);
+    if (!apiKey) {
+      return res.status(401).json({
+        code: 'MISSING_API_KEY',
+        error: 'مفتاح تشغيل شات إيجي مش مفعّل.'
+      });
+    }
+
+    // Isolated history — ONLY turns from the current Live Voice call, zero text-chat bleed!
+    const contents = [];
+    const safeHistory = Array.isArray(history) ? history.slice(-10) : [];
+    for (const h of safeHistory) {
+      if (!h || typeof h.text !== 'string' || !h.text.trim()) continue;
+      const role = h.role === 'model' ? 'model' : 'user';
+      const chunk = h.text.trim().slice(0, 1000);
+      if (contents.length > 0 && contents[contents.length - 1].role === role) {
+        contents[contents.length - 1].parts[0].text += ` ${chunk}`;
+      } else {
+        contents.push({ role, parts: [{ text: chunk }] });
+      }
+    }
+
+    const userParts = [{ text: spokenText.slice(0, 1500) }];
+    if (screenFrame && typeof screenFrame.data === 'string' && typeof screenFrame.mimeType === 'string') {
+      userParts.push({
+        inlineData: { mimeType: screenFrame.mimeType, data: screenFrame.data }
+      });
+    }
+
+    if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+      contents[contents.length - 1].parts.push(...userParts);
+    } else {
+      contents.push({ role: 'user', parts: userParts });
+    }
+
+    const safeTone = TONE_PROMPTS[tone] ? tone : 'egyptian';
+    const systemText = `${LIVE_VOICE_SYSTEM_PROMPT}\n${TONE_PROMPTS[safeTone]}`;
+
+    const fastModels = [
+      'gemini-3.5-flash-lite',
+      cachedWorkingModel,
+      'gemini-3.8-flash',
+      'gemini-3.1-flash-lite'
+    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+    let replyText = '';
+    for (const modelId of fastModels) {
+      const cleanId = modelId.replace(/^models\//, '');
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
+      const generationConfig = { maxOutputTokens: 160 };
+      if (cleanId.includes('flash-lite')) {
+        generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+      } else if (cleanId.includes('gemini-3.')) {
+        generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+      }
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemText }] },
+            contents,
+            generationConfig
+          }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!r.ok) {
+          if (r.status === 401 || r.status === 403) break;
+          continue;
+        }
+        const json = await r.json().catch(() => ({}));
+        const textOut = json?.candidates?.[0]?.content?.parts
+          ?.filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim();
+        if (textOut) {
+          replyText = textOut;
+          break;
+        }
+      } catch {
+        // Try next fast model
+      }
+    }
+
+    if (!replyText) {
+      return res.status(503).json({ error: 'تعذر الرد الصوتي دلوقتي، جرب تتكلم تاني.' });
+    }
+
+    // Immediately synthesize human Egyptian voice on the SAME server call
+    const audioResult = await synthesizeTtsBase64(replyText, voice, apiKey, 12000).catch(() => null);
+    const updatedQuota = await chargeCredits(req, user, COST_MESSAGE);
+
+    return res.json({
+      reply: replyText,
+      audioBase64: audioResult?.audioBase64 || null,
+      mimeType: audioResult?.mimeType || 'audio/wav',
+      quota: updatedQuota
+    });
+  } catch (err) {
+    console.error('Live Voice API error:', err);
+    return res.status(500).json({ error: 'حصلت مشكلة في اللايف فويس.' });
   }
 });
 

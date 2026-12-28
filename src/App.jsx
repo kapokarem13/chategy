@@ -335,6 +335,8 @@ export default function App() {
     }
   };
 
+  const [liveMuted, setLiveMuted] = useState(false);
+
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
   const screenVideoRef = useRef(null);
@@ -342,7 +344,12 @@ export default function App() {
   const recognitionRef = useRef(null);
   const liveAudioRef = useRef(null);
   const liveVoiceOpenRef = useRef(false);
+  const liveMutedRef = useRef(false);
+  const liveStatusRef = useRef('idle');
+  const liveHistoryRef = useRef([]);
+  const liveRestartTimerRef = useRef(null);
   const voiceNameRef = useRef('Puck');
+  const toneRef = useRef('egyptian');
 
   const isOwner = Boolean(
     user && user.emailVerified && String(user.email || '').toLowerCase() === OWNER_EMAIL
@@ -353,8 +360,16 @@ export default function App() {
   }, [liveVoiceOpen]);
 
   useEffect(() => {
+    liveMutedRef.current = liveMuted;
+  }, [liveMuted]);
+
+  useEffect(() => {
     voiceNameRef.current = voiceName;
   }, [voiceName]);
+
+  useEffect(() => {
+    toneRef.current = tone;
+  }, [tone]);
 
   const buildApiHeaders = async (includeJson = true) => {
     const headers = {};
@@ -523,25 +538,147 @@ export default function App() {
     }
   };
 
+  const setLivePhase = (phase) => {
+    liveStatusRef.current = phase;
+    setLiveStatus(phase);
+  };
+
+  const clearLiveRestartTimer = () => {
+    if (liveRestartTimerRef.current) {
+      clearTimeout(liveRestartTimerRef.current);
+      liveRestartTimerRef.current = null;
+    }
+  };
+
+  const scheduleLiveListen = (delayMs = 220) => {
+    clearLiveRestartTimer();
+    liveRestartTimerRef.current = setTimeout(() => {
+      if (
+        liveVoiceOpenRef.current &&
+        !liveMutedRef.current &&
+        liveStatusRef.current !== 'thinking' &&
+        liveStatusRef.current !== 'speaking'
+      ) {
+        startLiveListeningTurn();
+      }
+    }, delayMs);
+  };
+
   const stopLiveVoice = () => {
+    clearLiveRestartTimer();
     setLiveVoiceOpen(false);
     liveVoiceOpenRef.current = false;
-    setLiveStatus('idle');
+    setLiveMuted(false);
+    liveMutedRef.current = false;
+    liveHistoryRef.current = [];
+    setLivePhase('idle');
     setIsListening(false);
     if (recognitionRef.current) {
       try {
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
         recognitionRef.current.stop();
       } catch {
         // ignore
       }
+      recognitionRef.current = null;
     }
     if (liveAudioRef.current) {
-      liveAudioRef.current.pause();
-      liveAudioRef.current = null;
+      try {
+        liveAudioRef.current.onended = null;
+        liveAudioRef.current.onerror = null;
+        liveAudioRef.current.pause();
+        liveAudioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleLiveVoiceTurn = async (spokenText) => {
+    if (!liveVoiceOpenRef.current || !spokenText) return;
+    setLivePhase('thinking');
+    setLiveTranscript(spokenText);
+
+    try {
+      const headers = await buildApiHeaders(true);
+      const frame = captureScreenFrame();
+      const screenPayload = frame
+        ? { mimeType: frame.mimeType, data: frame.data }
+        : null;
+
+      const r = await fetch('/api/live-voice', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          text: spokenText,
+          history: liveHistoryRef.current,
+          voice: voiceNameRef.current,
+          tone: toneRef.current,
+          screenFrame: screenPayload
+        })
+      });
+
+      const data = await r.json().catch(() => ({}));
+      if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+
+      if (!liveVoiceOpenRef.current) return;
+
+      if (!r.ok || !data?.reply) {
+        if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
+        setLiveTranscript(data?.error || 'مسمعتكش كويس، اتكلم تاني...');
+        setLivePhase('listening');
+        scheduleLiveListen(600);
+        return;
+      }
+
+      // Keep Live Voice memory 100% isolated from regular text chat!
+      liveHistoryRef.current = [
+        ...liveHistoryRef.current.slice(-10),
+        { role: 'user', text: spokenText },
+        { role: 'model', text: data.reply }
+      ];
+
+      setLiveTranscript(cleanTextForSpeech(data.reply));
+
+      if (data.audioBase64 && liveVoiceOpenRef.current) {
+        setLivePhase('speaking');
+        const audioUrl = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
+        const audio = liveAudioRef.current || new Audio();
+        liveAudioRef.current = audio;
+        audio.pause();
+        audio.src = audioUrl;
+        audio.onended = () => {
+          if (!liveVoiceOpenRef.current) return;
+          setLivePhase('listening');
+          scheduleLiveListen(150);
+        };
+        audio.onerror = () => {
+          if (!liveVoiceOpenRef.current) return;
+          setLivePhase('listening');
+          scheduleLiveListen(250);
+        };
+        audio.play().catch(() => {
+          if (!liveVoiceOpenRef.current) return;
+          setLivePhase('listening');
+          scheduleLiveListen(300);
+        });
+      } else {
+        setLivePhase('listening');
+        scheduleLiveListen(300);
+      }
+    } catch {
+      if (!liveVoiceOpenRef.current) return;
+      setLiveTranscript('حصل تقطع لحظي في الشبكة — اتكلم تاني...');
+      setLivePhase('listening');
+      scheduleLiveListen(600);
     }
   };
 
   const startLiveListeningTurn = () => {
+    if (!liveVoiceOpenRef.current || liveMutedRef.current) return;
+    if (liveStatusRef.current === 'thinking' || liveStatusRef.current === 'speaking') return;
+
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       setErrorMsg('التعرف على الصوت غير مدعوم في المتصفح ده — استخدم Chrome.');
@@ -551,6 +688,8 @@ export default function App() {
 
     if (recognitionRef.current) {
       try {
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
         recognitionRef.current.stop();
       } catch {
         // ignore
@@ -562,11 +701,11 @@ export default function App() {
     rec.interimResults = true;
     rec.continuous = false;
     let finalTranscript = '';
+    let latestInterim = '';
 
     rec.onstart = () => {
       setIsListening(true);
-      setLiveStatus('listening');
-      setLiveTranscript('اتكلم دلوقتي، شات إيجي سامعك...');
+      setLivePhase('listening');
     };
 
     rec.onresult = (event) => {
@@ -576,23 +715,33 @@ export default function App() {
         if (event.results[i].isFinal) finalTranscript += chunk;
         else interim += chunk;
       }
+      latestInterim = interim;
       const combined = (finalTranscript + interim).trim();
       if (combined) setLiveTranscript(combined);
     };
 
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       setIsListening(false);
-      if (liveVoiceOpenRef.current) setLiveStatus('idle');
+      const errCode = event?.error || '';
+      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+        setErrorMsg('اسمح للمتصفح باستخدام الميكروفون عشان اللايف فويس يشتغل تلقائي.');
+        stopLiveVoice();
+        return;
+      }
+      if (liveVoiceOpenRef.current && !liveMutedRef.current) {
+        scheduleLiveListen(450);
+      }
     };
 
     rec.onend = () => {
       setIsListening(false);
-      const spoken = finalTranscript.trim();
-      if (spoken && liveVoiceOpenRef.current) {
-        setLiveStatus('thinking');
-        sendMessage(spoken, undefined, false, true);
-      } else if (liveVoiceOpenRef.current) {
-        setLiveStatus('idle');
+      if (!liveVoiceOpenRef.current || liveMutedRef.current) return;
+      const spoken = (finalTranscript || latestInterim).trim();
+      if (spoken) {
+        handleLiveVoiceTurn(spoken);
+      } else if (liveStatusRef.current !== 'thinking' && liveStatusRef.current !== 'speaking') {
+        // Seamless hands-free loop: automatically keep listening without pressing any button!
+        scheduleLiveListen(200);
       }
     };
 
@@ -600,16 +749,75 @@ export default function App() {
     try {
       rec.start();
     } catch {
-      setLiveStatus('idle');
+      if (liveVoiceOpenRef.current && !liveMutedRef.current) {
+        scheduleLiveListen(500);
+      }
+    }
+  };
+
+  const interruptLiveVoice = () => {
+    if (!liveVoiceOpenRef.current) return;
+    if (liveAudioRef.current) {
+      try {
+        liveAudioRef.current.onended = null;
+        liveAudioRef.current.pause();
+        liveAudioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setLiveMuted(false);
+    liveMutedRef.current = false;
+    setLivePhase('listening');
+    setLiveTranscript('اتكلم دلوقتي، شات إيجي سامعك...');
+    scheduleLiveListen(80);
+  };
+
+  const toggleLiveMute = () => {
+    const nextMuted = !liveMutedRef.current;
+    liveMutedRef.current = nextMuted;
+    setLiveMuted(nextMuted);
+    if (nextMuted) {
+      clearLiveRestartTimer();
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.onend = null;
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      setIsListening(false);
+      if (liveStatusRef.current === 'listening') setLivePhase('muted');
+    } else {
+      setLivePhase('listening');
+      scheduleLiveListen(120);
     }
   };
 
   const openLiveVoice = () => {
+    clearLiveRestartTimer();
+    liveHistoryRef.current = []; // Completely isolated fresh Live Voice session!
+    setLiveMuted(false);
+    liveMutedRef.current = false;
     setLiveVoiceOpen(true);
     liveVoiceOpenRef.current = true;
+    setLivePhase('listening');
+    setLiveTranscript('اتكلم على طول بدون ضغط أزرار — شات إيجي سامعك...');
     setErrorMsg('');
+
+    // Unlock persistent Audio element on initial user click so auto-play works seamlessly on mobile & desktop
+    try {
+      const audio = liveAudioRef.current || new Audio();
+      liveAudioRef.current = audio;
+      audio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      audio.play().catch(() => {});
+    } catch {
+      // ignore
+    }
+
     if (window.innerWidth <= 860) setSidebarOpen(false);
-    setTimeout(() => startLiveListeningTurn(), 120);
+    scheduleLiveListen(120);
   };
 
   const handleInstallApp = async () => {
@@ -1035,26 +1243,33 @@ export default function App() {
 
     const activeMode = modeOverride || mode;
 
-    // Auto-route natural chat requests for AI images & AI videos directly to the Media Studio engines!
-    if (!isLiveTurn && outgoingAttachments.length === 0 && rawText && activeMode !== 'tutor') {
-      const isLessonOrGame =
-        /(?:اشرح|شرح|امتحان|سبورة|درس|لعبه|لعبة|جيم|\bgame\b)/i.test(rawText);
-      const wantsVideo =
-        !isLessonOrGame &&
-        (/(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|generate|create|make).{0,35}(?:فيديو|فديو|فيديوا|video)/i.test(rawText) ||
-          /(?:فيديو|فديو)\s*(?:بالذكاء|ai|عن|ل)/i.test(rawText));
-      const wantsImage =
-        !isLessonOrGame &&
-        (/(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make).{0,35}(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفية|خلفيه|image|picture|photo|poster|logo|art)/i.test(rawText) ||
-          /(?:صوره|صورة)\s*(?:بالذكاء|ai|عن|ل)/i.test(rawText));
+    // Strict intent separation: Video vs Image vs Game vs Normal Chat
+    if (!isLiveTurn && outgoingAttachments.length === 0 && rawText) {
+      const isTutorLesson =
+        activeMode === 'tutor' && /(?:اشرح|شرح|درس|امتحان|سبورة)/i.test(rawText);
+      const isVideoGamePhrase =
+        /(?:لعبه|لعبة|العاب|ألعاب)\s*(?:فيديو|فديو)|(?:فيديو|فديو)\s*جيم|video\s*game/i.test(rawText);
 
-      if (wantsVideo) {
-        await handleGenerateAiVideo(rawText);
-        return;
-      }
-      if (wantsImage) {
-        await handleGenerateAiImage(rawText);
-        return;
+      if (!isTutorLesson) {
+        const wantsVideo =
+          !isVideoGamePhrase &&
+          (/(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|اخرج|أخرج|generate|create|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+|مقطع\s+)?(?:فيديو|فديو|فيديوا|فيلم|مقطع|video)/i.test(rawText) ||
+            /^(?:فيديو|فديو|فيديوا|video)\b/i.test(rawText) ||
+            /(?:فيديو|فديو)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(rawText));
+
+        const wantsImage =
+          /(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+)?(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفيه|خلفية|image|picture|photo|poster|logo|art)/i.test(rawText) ||
+          /^(?:صوره|صورة|لوحه|لوحة|ارسم|رسم|لوجو|بوستر|خلفية|خلفيه|draw|image|photo)\b/i.test(rawText) ||
+          /(?:صوره|صورة)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(rawText);
+
+        if (wantsVideo) {
+          await handleGenerateAiVideo(rawText);
+          return;
+        }
+        if (wantsImage || activeMode === 'media') {
+          await handleGenerateAiImage(rawText);
+          return;
+        }
       }
     }
 
@@ -2000,26 +2215,33 @@ export default function App() {
           </div>
 
           <div className="live-center">
-            <div
-              className={`live-orb ${
-                liveStatus === 'listening'
-                  ? 'listening'
-                  : liveStatus === 'speaking'
-                    ? 'speaking'
-                    : ''
-              }`}
+            <button
+              type="button"
+              onClick={interruptLiveVoice}
+              title={liveStatus === 'speaking' ? 'اضغط لمقاطعة الكلام' : 'الميكروفون شغال تلقائياً'}
+              style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
             >
-              <ChatEgyEmblem size={54} />
-            </div>
+              <div
+                className={`live-orb ${
+                  liveStatus === 'listening'
+                    ? 'listening'
+                    : liveStatus === 'speaking'
+                      ? 'speaking'
+                      : ''
+                }`}
+              >
+                <ChatEgyEmblem size={54} />
+              </div>
+            </button>
 
             <div className="live-status-text">
-              {liveStatus === 'listening'
-                ? 'شات إيجي سامعك... اتكلم بالمصري'
+              {liveMuted
+                ? 'الميكروفون مكتوم — اضغط "فتح المايك"'
                 : liveStatus === 'thinking'
-                  ? 'شات إيجي بيفكر وبيجهز الصوت...'
+                  ? 'شات إيجي بيرد عليك دلوقتي...'
                   : liveStatus === 'speaking'
-                    ? 'شات إيجي بيتكلم معاك...'
-                    : 'اضغط "اتكلم دلوقتي" عشان تبدأ'}
+                    ? 'شات إيجي بيتكلم معاك... (اضغط الدائرة للمقاطعة)'
+                    : 'اتكلم على طول تلقائياً — شات إيجي سامعك 🎙️'}
             </div>
 
             <div className="live-transcript">{liveTranscript}</div>
@@ -2028,12 +2250,11 @@ export default function App() {
           <div className="live-controls">
             <button
               type="button"
-              className="live-ctrl-btn primary"
-              onClick={startLiveListeningTurn}
-              disabled={liveStatus === 'thinking' || liveStatus === 'speaking'}
+              className={`live-ctrl-btn ${liveMuted ? '' : 'primary'}`}
+              onClick={toggleLiveMute}
             >
-              <Mic size={17} />
-              {liveStatus === 'listening' ? 'جاري الاستماع...' : 'اتكلم دلوقتي'}
+              {liveMuted ? <MicOff size={17} /> : <Mic size={17} />}
+              {liveMuted ? 'فتح المايك' : 'المايك شغال تلقائي'}
             </button>
 
             <button type="button" className="live-ctrl-btn" onClick={toggleScreenShare}>
