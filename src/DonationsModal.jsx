@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   PlusCircle,
   ShieldCheck,
   Trophy,
+  Upload,
   X
 } from 'lucide-react';
 import {
@@ -26,7 +27,7 @@ import { db, handleFirestoreError, OperationType } from './firebase.js';
 export const INSTAPAY_NUMBER = '01149893734';
 const DONATION_PRESETS = [10, 25, 50, 100, 250];
 
-export default function DonationsModal({ user, isOwner, onClose }) {
+export default function DonationsModal({ user, isOwner, buildApiHeaders, onClose }) {
   const [tab, setTab] = useState('leaderboard'); // leaderboard | donate | admin
   const [donors, setDonors] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -38,7 +39,9 @@ export default function DonationsModal({ user, isOwner, onClose }) {
   const [transferRef, setTransferRef] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingReceipt, setVerifyingReceipt] = useState(false);
   const [notice, setNotice] = useState('');
+  const receiptInputRef = useRef(null);
 
   // Admin manual add donor form
   const [manualName, setManualName] = useState('');
@@ -101,6 +104,73 @@ export default function DonationsModal({ user, isOwner, onClose }) {
     }
   };
 
+  const handleDonationReceiptPick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !buildApiHeaders) return;
+    if (!user) {
+      setNotice('لازم تسجّل دخولك بحساب Google الأول عشان نسجّل تبرعك واسمك في لوحة الشرف.');
+      return;
+    }
+    const cleanName = (displayName || user.displayName || 'داعم شات إيجي').trim();
+    const parsedAmount = Math.trunc(Number(amountEgp) || 0);
+    if (parsedAmount < 5) {
+      setNotice('أقل مبلغ للتبرع هو 5 ج.م.');
+      return;
+    }
+
+    const dataUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+    if (!base64) return;
+
+    setVerifyingReceipt(true);
+    setNotice('🤖 جاري فحص إيصال التبرع بالذكاء الاصطناعي...');
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/verify-instapay', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType: file.type || 'image/jpeg',
+          expectedAmountEgp: parsedAmount,
+          kind: 'donation',
+          displayName: cleanName,
+          message: message.trim()
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data?.verified) {
+        setNotice(data?.error || 'لم نتمكن من تأكيد الإيصال — تأكد إنه محوّل لـ 01149893734.');
+        return;
+      }
+      const now = Date.now();
+      await addDoc(collection(db, 'donationRequests'), {
+        ownerId: user.uid,
+        userEmail: user.email || '',
+        displayName: cleanName.slice(0, 80),
+        amountEgp: Math.trunc(Number(data.amountEgp || parsedAmount)),
+        message: message.trim().slice(0, 140),
+        paymentMethod: 'instapay',
+        transferRef: `AI-VERIFIED: ${data.referenceNumber || 'receipt'}`.slice(0, 110),
+        status: 'pending',
+        createdAt: now,
+        updatedAt: now
+      });
+      setMessage('');
+      setNotice(data.message || 'تم فحص إيصال التبرع بنجاح وإبلاغ المطوّر كريم لإضافتك في لوحة الشرف! ❤️');
+    } catch {
+      setNotice('حصلت مشكلة أثناء فحص الإيصال.');
+    } finally {
+      setVerifyingReceipt(false);
+    }
+  };
+
   const handleSubmitDonation = async (e) => {
     e.preventDefault();
     if (!user) {
@@ -140,9 +210,28 @@ export default function DonationsModal({ user, isOwner, onClose }) {
         createdAt: now,
         updatedAt: now
       });
+
+      if (buildApiHeaders) {
+        buildApiHeaders(true)
+          .then((headers) =>
+            fetch('/api/notify-telegram', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                kind: 'donation',
+                amountEgp: parsedAmount,
+                transferRef: cleanRef,
+                displayName: cleanName,
+                message: message.trim()
+              })
+            })
+          )
+          .catch(() => {});
+      }
+
       setTransferRef('');
       setMessage('');
-      setNotice('شكراً لدعمك يا بطل! ❤️ وصل طلب التبرع للمطوّر كريم وأول ما يراجعه اسمك هينور في لوحة الشرف فوراً!');
+      setNotice('شكراً لدعمك يا بطل! ❤️ وصل طلب التبرع وإشعار للمطوّر كريم وأول ما يراجعه اسمك هينور في لوحة الشرف فوراً!');
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.CREATE, 'donationRequests');
@@ -359,6 +448,27 @@ export default function DonationsModal({ user, isOwner, onClose }) {
               placeholder="رسالة دعم قصيرة اختيارية (بتظهر تحت اسمك)..."
               style={{ direction: 'rtl' }}
             />
+
+            <div className="ai-verify-box">
+              <input
+                ref={receiptInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={handleDonationReceiptPick}
+              />
+              <button
+                type="button"
+                className="btn-primary ai-verify-btn"
+                disabled={verifyingReceipt}
+                onClick={() => receiptInputRef.current?.click()}
+              >
+                <Upload size={15} />
+                {verifyingReceipt
+                  ? 'جاري فحص إيصال التبرع بالـ AI...'
+                  : 'ارفع سكرين شوت التحويل للفحص الفوري وإبلاغ المطوّر ⚡'}
+              </button>
+            </div>
 
             {notice && <div className="pricing-notice">{notice}</div>}
 

@@ -150,7 +150,48 @@ function getAdRewardEntries(key) {
   return list;
 }
 
-async function getCreditStatus(req, user) {
+const INSTAPAY_OWNER_PHONE = '01149893734';
+const usedReceiptRefs = new Set(); // Prevents reusing the same InstaPay ref/screenshot
+
+function getWalletSigningSecret() {
+  const base = process.env.WALLET_SIGNING_SECRET || process.env.GEMINI_API_KEY || 'chategy-default-hmac-key';
+  return crypto.createHash('sha256').update(`chategy-wallet:${base}`).digest();
+}
+
+function signWalletToken(payload) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getWalletSigningSecret()).update(body).digest('base64url');
+  return `${body}.${sig}`;
+}
+
+function verifyWalletToken(token, expectedUid) {
+  if (!token || typeof token !== 'string' || !expectedUid) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', getWalletSigningSecret()).update(body).digest('base64url');
+  if (sig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (parsed?.uid !== expectedUid) return null;
+    return {
+      uid: parsed.uid,
+      credits: Math.max(0, Math.trunc(Number(parsed.credits) || 0)),
+      refs: Array.isArray(parsed.refs) ? parsed.refs.slice(-30) : []
+    };
+  } catch {
+    return null;
+  }
+}
+
+function getRequestWalletPayload(req, user) {
+  if (!user?.uid) return null;
+  const raw = typeof req.headers['x-chategy-wallet'] === 'string' ? req.headers['x-chategy-wallet'].trim() : '';
+  return verifyWalletToken(raw, user.uid);
+}
+
+async function getCreditStatus(req, user, walletOverride = undefined) {
   const adKey = getAdRewardKey(req, user);
   const adList = getAdRewardEntries(adKey);
   const adEarnedTotal = adList.reduce((sum, e) => sum + e.credits, 0);
@@ -199,8 +240,10 @@ async function getCreditStatus(req, user) {
   const nextResetMs = oldestTs ? Math.max(0, oldestTs + WINDOW_MS - now) : 0;
 
   const wallet = await fetchUserWalletFromFirestore(user);
+  const signedWallet = walletOverride !== undefined ? walletOverride : getRequestWalletPayload(req, user);
+  const instantCredits = signedWallet?.credits || 0;
   const localBonusUsed = bonusSpentByUid.get(user.uid) || 0;
-  const bonusRemaining = Math.max(0, wallet.bonusCredits + adEarnedTotal - localBonusUsed);
+  const bonusRemaining = Math.max(0, wallet.bonusCredits + adEarnedTotal - localBonusUsed) + instantCredits;
 
   return {
     isGuest: false,
@@ -212,7 +255,8 @@ async function getCreditStatus(req, user) {
     bonusCredits: bonusRemaining,
     adsWatchedToday: adList.length,
     adsDailyLimit: MAX_ADS_PER_DAY,
-    nextResetMs
+    nextResetMs,
+    ...(signedWallet ? { walletToken: signWalletToken(signedWallet) } : {})
   };
 }
 
@@ -232,17 +276,28 @@ async function chargeCredits(req, user, cost) {
   const dailyAvail = Math.max(0, FREE_DAILY_CREDITS - dailyUsed);
 
   const fromDaily = Math.min(dailyAvail, cost);
-  const fromBonus = Math.max(0, cost - fromDaily);
+  let remainingCost = Math.max(0, cost - fromDaily);
 
   if (fromDaily > 0) {
     list.push({ ts: now, cost: fromDaily });
     rollingSpendByUid.set(user.uid, list);
   }
-  if (fromBonus > 0) {
-    bonusSpentByUid.set(user.uid, (bonusSpentByUid.get(user.uid) || 0) + fromBonus);
+
+  let nextSignedWallet = getRequestWalletPayload(req, user);
+  if (remainingCost > 0 && nextSignedWallet && nextSignedWallet.credits > 0) {
+    const fromInstant = Math.min(nextSignedWallet.credits, remainingCost);
+    nextSignedWallet = {
+      ...nextSignedWallet,
+      credits: Math.max(0, nextSignedWallet.credits - fromInstant)
+    };
+    remainingCost -= fromInstant;
   }
 
-  return getCreditStatus(req, user);
+  if (remainingCost > 0) {
+    bonusSpentByUid.set(user.uid, (bonusSpentByUid.get(user.uid) || 0) + remainingCost);
+  }
+
+  return getCreditStatus(req, user, nextSignedWallet);
 }
 
 function formatRemainingWait(ms) {
@@ -687,6 +742,318 @@ app.post('/api/reward-ad', async (req, res) => {
   } catch (err) {
     console.error('Reward ad error:', err);
     return res.status(500).json({ error: 'تعذر إضافة مكافأة الإعلان دلوقتي.' });
+  }
+});
+
+async function sendTelegramAlert({ caption, imageBase64 = '', mimeType = 'image/jpeg', replyMarkup = null }) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || '';
+  const chatId = process.env.TELEGRAM_CHAT_ID || '';
+  if (!botToken || !chatId) return false;
+
+  try {
+    if (imageBase64) {
+      const form = new FormData();
+      form.append('chat_id', chatId);
+      form.append('caption', String(caption || '').slice(0, 1000));
+      form.append('parse_mode', 'HTML');
+      if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+      const ext = mimeType.includes('png') ? 'png' : 'jpg';
+      const blob = new Blob([Buffer.from(imageBase64, 'base64')], { type: mimeType || 'image/jpeg' });
+      form.append('photo', blob, `instapay-receipt.${ext}`);
+
+      const r = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(10000)
+      });
+      return r.ok;
+    }
+
+    const r = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: String(caption || '').slice(0, 4000),
+        parse_mode: 'HTML',
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    return r.ok;
+  } catch (e) {
+    console.error('Telegram alert error:', e?.message || e);
+    return false;
+  }
+}
+
+function resolveCreditsForOrder(planId, expectedAmountEgp) {
+  const amt = Math.trunc(Number(expectedAmountEgp) || 0);
+  if (planId === 'starter_50' && amt === 50) return 1500;
+  if (planId === 'pro_100' && amt === 100) return 3500;
+  if (planId === 'creator_500' && amt === 500) return 20000;
+  if (planId === 'vip_1000' && amt === 1000) return 50000;
+  if (planId === 'extra_credits' && amt >= 10 && amt <= 10000 && amt % 10 === 0) {
+    return amt * 10;
+  }
+  return 0;
+}
+
+app.post('/api/verify-instapay', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({ error: 'لازم تسجّل دخولك بحساب Google الأول عشان نفعّل الكريدت لحسابك.' });
+    }
+
+    const {
+      imageBase64 = '',
+      mimeType = 'image/jpeg',
+      expectedAmountEgp = 10,
+      planId = 'extra_credits',
+      kind = 'credits', // 'credits' | 'donation'
+      displayName = '',
+      message = ''
+    } = req.body || {};
+
+    if (!imageBase64 || typeof imageBase64 !== 'string' || imageBase64.length < 100) {
+      return res.status(400).json({ error: 'ارفع صورة سكرين شوت واضحة لإيصال تحويل إنستاباي.' });
+    }
+
+    const expectedAmt = Math.trunc(Number(expectedAmountEgp) || 0);
+    const creditsToGrant = kind === 'credits' ? resolveCreditsForOrder(planId, expectedAmt) : 0;
+    if (kind === 'credits' && creditsToGrant <= 0) {
+      return res.status(400).json({ error: 'الباقة أو المبلغ المختار غير صالح.' });
+    }
+    if (kind === 'donation' && (expectedAmt < 5 || expectedAmt > 100000)) {
+      return res.status(400).json({ error: 'مبلغ التبرع لازم يكون 5 ج.م على الأقل.' });
+    }
+
+    const apiKey = getApiKey(req);
+    if (!apiKey) {
+      return res.status(401).json({ error: 'محرك التحقق مش مفعّل حالياً.' });
+    }
+
+    const imgHash = crypto.createHash('sha256').update(imageBase64).digest('hex').slice(0, 24);
+    if (usedReceiptRefs.has(`hash:${imgHash}`)) {
+      return res.status(409).json({
+        verified: false,
+        error: 'السكرين شوت ده تم استخدامه وتفعيله قبل كده! مينفعش ترفع نفس الإيصال مرتين.'
+      });
+    }
+
+    const verifyPrompt = `You are a strict Egyptian InstaPay payment receipt fraud detector.
+Inspect this uploaded screenshot carefully and return ONLY valid JSON (no markdown, no backticks):
+{
+  "isInstaPayReceipt": boolean,
+  "statusSuccess": boolean,
+  "recipientFound": "digits or handle seen as recipient, empty string if unclear",
+  "recipientMatchesOwner": boolean,
+  "amountEgp": number,
+  "referenceNumber": "transaction reference number/ID if visible, else empty string",
+  "senderInfo": "sender name or handle if visible",
+  "dateText": "date/time text if visible",
+  "confidence": number,
+  "rejectionReasonAr": "short Egyptian Arabic reason if invalid, else empty string"
+}
+Rules:
+- Target owner InstaPay mobile number is: ${INSTAPAY_OWNER_PHONE} (also matches +201149893734, 201149893734, or 0114 989 3734).
+- Expected minimum amount: ${expectedAmt} EGP.
+- Set recipientMatchesOwner=true ONLY if the recipient clearly shows ${INSTAPAY_OWNER_PHONE} (with or without +20/spaces).
+- Set statusSuccess=true ONLY if the receipt clearly shows a completed/successful transfer ("Successful", "تم التحويل بنجاح", green checkmark, etc.) and NOT pending/failed/preview screen before sending.
+- Set confidence from 0 to 100 based on how genuine and clear the receipt is.`;
+
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: verifyPrompt },
+              { inlineData: { mimeType, data: imageBase64 } }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          maxOutputTokens: 400,
+          thinkingConfig: { thinkingLevel: 'LOW' }
+        }
+      }),
+      signal: AbortSignal.timeout(18000)
+    });
+
+    if (!r.ok) {
+      return res.status(503).json({ verified: false, error: 'تعذر فحص الصورة دلوقتي، جرب تاني أو ابعت الرقم يدوياً.' });
+    }
+
+    const json = await r.json().catch(() => ({}));
+    const rawOut = json?.candidates?.[0]?.content?.parts
+      ?.filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('')
+      .trim();
+
+    let parsed = null;
+    try {
+      const cleaned = rawOut.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return res.status(422).json({
+        verified: false,
+        error: 'الصورة مش واضحة كفاية للفحص التلقائي — تأكد إنها سكرين شوت واضح لإيصال إنستاباي.'
+      });
+    }
+
+    const cleanRecipient = String(parsed?.recipientFound || '').replace(/\D/g, '');
+    const recipientOk =
+      Boolean(parsed?.recipientMatchesOwner) ||
+      cleanRecipient.endsWith(INSTAPAY_OWNER_PHONE) ||
+      cleanRecipient.endsWith(INSTAPAY_OWNER_PHONE.slice(1));
+
+    const foundAmount = Number(parsed?.amountEgp) || 0;
+    const refId = String(parsed?.referenceNumber || '').trim();
+    const confidence = Number(parsed?.confidence) || 0;
+
+    if (!parsed?.isInstaPayReceipt || !parsed?.statusSuccess) {
+      return res.status(400).json({
+        verified: false,
+        error: parsed?.rejectionReasonAr || 'الصورة مش إيصال تحويل ناجح من تطبيق إنستاباي (InstaPay).'
+      });
+    }
+
+    if (!recipientOk) {
+      return res.status(400).json({
+        verified: false,
+        error: `التحويل في الصورة مش رايح على رقم المطوّر ${INSTAPAY_OWNER_PHONE}. تأكد من الرقم المحوّل إليه!`
+      });
+    }
+
+    if (foundAmount < expectedAmt) {
+      return res.status(400).json({
+        verified: false,
+        error: `المبلغ في الإيصال (${foundAmount} ج.م) أقل من المطلوب (${expectedAmt} ج.م).`
+      });
+    }
+
+    const existingSignedWallet = getRequestWalletPayload(req, user);
+    const dedupeKey = refId ? `ref:${refId.toLowerCase()}` : `hash:${imgHash}`;
+    if (
+      usedReceiptRefs.has(dedupeKey) ||
+      (existingSignedWallet?.refs || []).includes(dedupeKey)
+    ) {
+      return res.status(409).json({
+        verified: false,
+        error: 'رقم عملية إنستاباي ده تم استخدامه قبل كده! مينفعش تفعّل نفس التحويل مرتين.'
+      });
+    }
+
+    const autoApproved = confidence >= 80;
+    if (autoApproved) {
+      usedReceiptRefs.add(`hash:${imgHash}`);
+      usedReceiptRefs.add(dedupeKey);
+    }
+
+    let nextQuota = null;
+    if (autoApproved && kind === 'credits') {
+      const nextSigned = {
+        uid: user.uid,
+        credits: (existingSignedWallet?.credits || 0) + creditsToGrant,
+        refs: [...(existingSignedWallet?.refs || []).slice(-25), dedupeKey]
+      };
+      nextQuota = await getCreditStatus(req, user, nextSigned);
+    } else {
+      nextQuota = await getCreditStatus(req, user);
+    }
+
+    // Notify Karim immediately on Telegram (with the InstaPay receipt photo attached!)
+    const tgCaption =
+      kind === 'donation'
+        ? `❤️ <b>تبرع جديد لـ شات إيجي (إنستاباي)</b>\n👤 الاسم: ${displayName || user.email}\n💰 المبلغ: <b>${foundAmount} ج.م</b>\n🧾 رقم العملية: <code>${refId || 'غير ظاهر'}</code>\n💬 الرسالة: ${message || 'بدون'}\n🤖 فحص AI: ${autoApproved ? '✅ تم التحقق بنجاح' : '⚠️ يحتاج مراجعتك'}`
+        : `💰 <b>شحن كريدت جديد (إنستاباي ${INSTAPAY_OWNER_PHONE})</b>\n👤 الإيميل: ${user.email}\n💵 المبلغ: <b>${foundAmount} ج.م</b> ← <b>+${creditsToGrant} كريدت</b>\n🧾 رقم العملية: <code>${refId || 'غير ظاهر'}</code>\n🤖 فحص AI: ${autoApproved ? '✅ تم التفعيل الفوري تلقائياً!' : '⚠️ يحتاج مراجعتك من لوحة المطوّر'}`;
+
+    await sendTelegramAlert({
+      caption: tgCaption,
+      imageBase64,
+      mimeType,
+      replyMarkup: !autoApproved
+        ? {
+            inline_keyboard: [
+              [
+                { text: '✅ تمت المراجعة', callback_data: `ack:${user.uid.slice(0, 12)}` },
+                { text: '🔗 افتح لوحة المطوّر', url: 'https://chategy.vercel.app' }
+              ]
+            ]
+          }
+        : null
+    });
+
+    return res.json({
+      verified: true,
+      autoApproved,
+      amountEgp: foundAmount,
+      creditsGranted: autoApproved && kind === 'credits' ? creditsToGrant : 0,
+      referenceNumber: refId || `IP-${imgHash.slice(0, 8).toUpperCase()}`,
+      senderInfo: parsed?.senderInfo || '',
+      confidence,
+      quota: nextQuota,
+      message:
+        kind === 'donation'
+          ? `تم فحص إيصال التبرع بـ ${foundAmount} ج.م بنجاح وإرساله للمطوّر كريم لإضافتك في لوحة الشرف! ❤️`
+          : autoApproved
+            ? `تم التحقق من تحويل إنستاباي (${foundAmount} ج.م) وتنزيل +${creditsToGrant.toLocaleString()} كريدت على حسابك فوراً! 🎉⚡`
+            : 'تم استلام الإيصال وإرساله للمطوّر كريم على تليجرام للمراجعة السريعة.'
+    });
+  } catch (err) {
+    console.error('InstaPay verification error:', err);
+    return res.status(500).json({ verified: false, error: 'حصلت مشكلة أثناء فحص الإيصال، جرب تاني.' });
+  }
+});
+
+app.post('/api/notify-telegram', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) return res.status(401).json({ ok: false });
+    const { kind = 'credits', amountEgp = 0, credits = 0, transferRef = '', displayName = '', message = '' } = req.body || {};
+    const text =
+      kind === 'donation'
+        ? `❤️ <b>طلب تبرع جديد (إنستاباي)</b>\n👤 الاسم: ${displayName || user.email}\n💰 المبلغ: <b>${amountEgp} ج.م</b>\n🧾 الحساب/المرجع: <code>${transferRef}</code>\n💬 الرسالة: ${message || 'بدون'}`
+        : `🔔 <b>طلب شحن كريدت يدوي (إنستاباي)</b>\n👤 الإيميل: ${user.email}\n💰 المبلغ: <b>${amountEgp} ج.م</b> ← <b>+${credits} كريدت</b>\n🧾 الحساب/المرجع: <code>${transferRef}</code>`;
+    const sent = await sendTelegramAlert({
+      caption: text,
+      replyMarkup: {
+        inline_keyboard: [[{ text: '🔗 افتح لوحة المطوّر للتفعيل', url: 'https://chategy.vercel.app' }]]
+      }
+    });
+    return res.json({ ok: true, sent });
+  } catch {
+    return res.json({ ok: false });
+  }
+});
+
+app.post('/api/telegram-webhook', async (req, res) => {
+  try {
+    const cb = req.body?.callback_query;
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || '';
+    if (cb?.id && botToken) {
+      await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          callback_query_id: cb.id,
+          text: 'تم تسجيل المراجعة ✅ افتح لوحة المطوّر في ChatEGY عند الحاجة.'
+        })
+      }).catch(() => {});
+    }
+    return res.json({ ok: true });
+  } catch {
+    return res.json({ ok: true });
   }
 });
 

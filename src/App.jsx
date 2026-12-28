@@ -379,6 +379,33 @@ export default function App() {
     toneRef.current = tone;
   }, [tone]);
 
+  const applyQuotaUpdate = (d) => {
+    if (!d || typeof d !== 'object') return;
+    if (typeof d.walletToken === 'string' && d.walletToken) {
+      try {
+        localStorage.setItem('chategy_wallet_token', d.walletToken);
+      } catch {
+        // Ignore storage failure
+      }
+    }
+    setQuota((prev) => ({
+      ...prev,
+      ...(typeof d.isGuest === 'boolean' ? { isGuest: d.isGuest } : {}),
+      ...(typeof d.isUnlimited === 'boolean' ? { isUnlimited: d.isUnlimited } : {}),
+      plan: d.plan || prev.plan,
+      credits: typeof d.credits === 'number' ? d.credits : prev.credits,
+      dailyFreeRemaining:
+        typeof d.dailyFreeRemaining === 'number' ? d.dailyFreeRemaining : prev.dailyFreeRemaining,
+      dailyFreeLimit:
+        typeof d.dailyFreeLimit === 'number' ? d.dailyFreeLimit : prev.dailyFreeLimit,
+      bonusCredits: typeof d.bonusCredits === 'number' ? d.bonusCredits : prev.bonusCredits,
+      adsWatchedToday:
+        typeof d.adsWatchedToday === 'number' ? d.adsWatchedToday : prev.adsWatchedToday,
+      adsDailyLimit:
+        typeof d.adsDailyLimit === 'number' ? d.adsDailyLimit : prev.adsDailyLimit
+    }));
+  };
+
   const buildApiHeaders = async (includeJson = true) => {
     const headers = {};
     if (includeJson) headers['Content-Type'] = 'application/json';
@@ -389,6 +416,12 @@ export default function App() {
         if (token) headers.Authorization = `Bearer ${token}`;
       } catch {
         // Ignore token refresh failure
+      }
+      try {
+        const walletTok = localStorage.getItem('chategy_wallet_token');
+        if (walletTok) headers['x-chategy-wallet'] = walletTok;
+      } catch {
+        // Ignore storage failure
       }
     } else {
       headers['x-guest-id'] = getOrCreateGuestId();
@@ -401,22 +434,7 @@ export default function App() {
       const headers = await buildApiHeaders(false);
       const r = await fetch('/api/quota', { headers });
       const d = await r.json();
-      setQuota((prev) => ({
-        ...prev,
-        isGuest: Boolean(d.isGuest),
-        isUnlimited: Boolean(d.isUnlimited),
-        plan: d.plan || prev.plan,
-        credits: typeof d.credits === 'number' ? d.credits : prev.credits,
-        dailyFreeRemaining:
-          typeof d.dailyFreeRemaining === 'number' ? d.dailyFreeRemaining : prev.dailyFreeRemaining,
-        dailyFreeLimit:
-          typeof d.dailyFreeLimit === 'number' ? d.dailyFreeLimit : prev.dailyFreeLimit,
-        bonusCredits: typeof d.bonusCredits === 'number' ? d.bonusCredits : prev.bonusCredits,
-        adsWatchedToday:
-          typeof d.adsWatchedToday === 'number' ? d.adsWatchedToday : prev.adsWatchedToday,
-        adsDailyLimit:
-          typeof d.adsDailyLimit === 'number' ? d.adsDailyLimit : prev.adsDailyLimit
-      }));
+      applyQuotaUpdate(d);
       if (typeof d.hasServerKey === 'boolean') {
         setHasServerKey(d.hasServerKey);
       }
@@ -632,7 +650,7 @@ export default function App() {
       });
 
       const data = await r.json().catch(() => ({}));
-      if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+      if (data?.quota) applyQuotaUpdate(data.quota);
 
       if (!liveVoiceOpenRef.current) return;
 
@@ -1037,7 +1055,7 @@ export default function App() {
         body: JSON.stringify({ prompt })
       });
       const data = await r.json().catch(() => ({}));
-      if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+      if (data?.quota) applyQuotaUpdate(data.quota);
 
       if (!r.ok || !data?.imageUrl) {
         if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
@@ -1088,7 +1106,7 @@ export default function App() {
         body: JSON.stringify({ prompt, voice: voiceName })
       });
       const data = await r.json().catch(() => ({}));
-      if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+      if (data?.quota) applyQuotaUpdate(data.quota);
 
       if (!r.ok || (!data?.videoUrl && !data?.frames)) {
         if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
@@ -1374,7 +1392,7 @@ export default function App() {
 
       if (!res.ok || !contentType.includes('text/event-stream')) {
         const data = await res.json().catch(() => ({}));
-        if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+        if (data?.quota) applyQuotaUpdate(data.quota);
         if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
         if (data?.code === 'MISSING_API_KEY' || data?.code === 'INVALID_API_KEY') {
           setShowKeyModal(true);
@@ -1432,7 +1450,7 @@ export default function App() {
               }
             ]);
           }
-          if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
+          if (evt.quota) applyQuotaUpdate(evt.quota);
           if (evt.error) setErrorMsg(evt.error);
         } catch {
           // Ignore malformed SSE event
@@ -1560,7 +1578,7 @@ export default function App() {
       const contentType = res.headers.get('content-type') || '';
       if (!res.ok || !contentType.includes('text/event-stream')) {
         const data = await res.json().catch(() => ({}));
-        if (data?.quota) setQuota((prev) => ({ ...prev, ...data.quota }));
+        if (data?.quota) applyQuotaUpdate(data.quota);
         if (data?.code === 'INSUFFICIENT_CREDITS') setShowPricing(true);
         setErrorMsg(data?.error || 'تعذر إكمال الرد دلوقتي، جرب "إعادة المحاولة".');
         setStreaming(false);
@@ -1591,7 +1609,7 @@ export default function App() {
             appended += evt.token;
             applyText(`${baseText}${appended}`);
           }
-          if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
+          if (evt.quota) applyQuotaUpdate(evt.quota);
           if (evt.error) setErrorMsg(evt.error);
         } catch {
           // Ignore malformed SSE event
@@ -2531,8 +2549,10 @@ export default function App() {
           user={user}
           isOwner={isOwner}
           quota={quota}
+          buildApiHeaders={buildApiHeaders}
           onClose={() => setShowPricing(false)}
           onRefreshQuota={refreshQuota}
+          onQuotaUpdate={applyQuotaUpdate}
           onOpenRewardAd={() => setShowRewardAd(true)}
           onOpenDonations={() => setShowDonations(true)}
         />
@@ -2542,6 +2562,7 @@ export default function App() {
         <DonationsModal
           user={user}
           isOwner={isOwner}
+          buildApiHeaders={buildApiHeaders}
           onClose={() => setShowDonations(false)}
         />
       )}

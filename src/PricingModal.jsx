@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   Tv,
+  Upload,
   X
 } from 'lucide-react';
 import {
@@ -69,8 +70,10 @@ export default function PricingModal({
   user,
   isOwner,
   quota,
+  buildApiHeaders,
   onClose,
   onRefreshQuota,
+  onQuotaUpdate,
   onOpenRewardAd,
   onOpenDonations
 }) {
@@ -80,9 +83,13 @@ export default function PricingModal({
   const [transferRef, setTransferRef] = useState('');
   const [copiedNum, setCopiedNum] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingReceipt, setVerifyingReceipt] = useState(false);
+  const [receiptPreview, setReceiptPreview] = useState('');
   const [notice, setNotice] = useState('');
+  const [noticeError, setNoticeError] = useState(false);
   const [tab, setTab] = useState('shop'); // shop | admin
   const [requests, setRequests] = useState([]);
+  const receiptInputRef = useRef(null);
 
   const handleCopyInstaPay = async () => {
     try {
@@ -127,19 +134,100 @@ export default function PricingModal({
     return () => unsub();
   }, [user, isOwner]);
 
+  const handleReceiptPick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!user) {
+      setNoticeError(true);
+      setNotice('لازم تسجّل دخولك بحساب Google الأول عشان نفحص التحويل ونضيف الكريدت لحسابك.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setNoticeError(true);
+      setNotice('ارفع صورة سكرين شوت لإيصال إنستاباي.');
+      return;
+    }
+
+    const dataUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+    if (!base64) return;
+
+    setReceiptPreview(dataUrl);
+    setVerifyingReceipt(true);
+    setNoticeError(false);
+    setNotice('🤖 جاري فحص سكرين شوت إنستاباي بالذكاء الاصطناعي والتأكد من التحويل...');
+
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/verify-instapay', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType: file.type || 'image/jpeg',
+          expectedAmountEgp: activeOrder.priceEgp,
+          planId: activeOrder.id,
+          kind: 'credits'
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+
+      if (!r.ok || !data?.verified) {
+        setNoticeError(true);
+        setNotice(data?.error || 'لم نتمكن من تأكيد إيصال إنستاباي. تأكد إنه واضح ومحوّل على 01149893734.');
+        return;
+      }
+
+      if (data?.quota) onQuotaUpdate?.(data.quota);
+      setNoticeError(false);
+      setNotice(data.message || `تم التفعيل الفوري! +${activeOrder.credits} كريدت 🎉`);
+
+      // Also save audit record in Firestore for developer log
+      const now = Date.now();
+      const refTag = `${data.autoApproved ? 'AI-AUTO' : 'AI-CHECK'}: ${data.referenceNumber || 'receipt'}`.slice(0, 110);
+      addDoc(collection(db, 'upgradeRequests'), {
+        ownerId: user.uid,
+        userEmail: user.email || '',
+        userName: (user.displayName || 'مستخدم').slice(0, 110),
+        planId: activeOrder.id,
+        amountEgp: activeOrder.priceEgp,
+        credits: activeOrder.credits,
+        paymentMethod: 'instapay',
+        transferRef: refTag,
+        status: 'pending',
+        createdAt: now,
+        updatedAt: now
+      }).catch(() => {});
+    } catch {
+      setNoticeError(true);
+      setNotice('حصلت مشكلة أثناء فحص الصورة، جرب تاني.');
+    } finally {
+      setVerifyingReceipt(false);
+    }
+  };
+
   const handleRequestSubmit = async (e) => {
     e.preventDefault();
     if (!user) {
+      setNoticeError(true);
       setNotice('لازم تسجّل دخولك بحساب Google الأول عشان تشحن كريدت لحسابك.');
       return;
     }
     const cleanRef = transferRef.trim();
     if (cleanRef.length < 3) {
+      setNoticeError(true);
       setNotice('اكتب اسم حساب إنستاباي أو رقم التليفون اللي حوّلت منه على 01149893734.');
       return;
     }
 
     setSubmitting(true);
+    setNoticeError(false);
     setNotice('');
     try {
       const now = Date.now();
@@ -156,12 +244,32 @@ export default function PricingModal({
         createdAt: now,
         updatedAt: now
       });
+
+      // Trigger instant Telegram alert for Karim
+      if (buildApiHeaders) {
+        buildApiHeaders(true)
+          .then((headers) =>
+            fetch('/api/notify-telegram', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                kind: 'credits',
+                amountEgp: activeOrder.priceEgp,
+                credits: activeOrder.credits,
+                transferRef: cleanRef
+              })
+            })
+          )
+          .catch(() => {});
+      }
+
       setTransferRef('');
-      setNotice('تم إرسال طلب الشحن بنجاح! أول ما المطوّر كريم يراجعه هينزلك الكريدت فوراً على حسابك.');
+      setNotice('تم إرسال طلب الشحن وإشعار للمطوّر كريم فوراً! تقدر كمان ترفع سكرين شوت الإيصال فوق للتفعيل التلقائي في ثواني ⚡');
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.CREATE, 'upgradeRequests');
       } catch {
+        setNoticeError(true);
         setNotice('حصلت مشكلة أثناء إرسال الطلب، جرب تاني.');
       }
     } finally {
@@ -363,6 +471,38 @@ export default function PricingModal({
                 </div>
               </div>
 
+              {/* Instant AI Receipt Verification Upload */}
+              <div className="ai-verify-box">
+                <input
+                  ref={receiptInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={handleReceiptPick}
+                />
+                <button
+                  type="button"
+                  className="btn-primary ai-verify-btn"
+                  disabled={verifyingReceipt}
+                  onClick={() => receiptInputRef.current?.click()}
+                >
+                  <Upload size={16} />
+                  {verifyingReceipt
+                    ? 'جاري فحص الإيصال بالذكاء الاصطناعي...'
+                    : `ارفع سكرين شوت إنستاباي للتفعيل التلقائي الفوري (+${activeOrder.credits.toLocaleString()} كريدت) ⚡`}
+                </button>
+                <small>شات إيجي بيفحص إيصال التحويل لـ 01149893734 بالـ AI وينزلك الكريدت في 3 ثواني تلقائياً!</small>
+                {receiptPreview && (
+                  <img src={receiptPreview} alt="إيصال إنستاباي" className="receipt-thumb" />
+                )}
+              </div>
+
+              {notice && (
+                <div className={`pricing-notice ${noticeError ? 'error' : ''}`}>{notice}</div>
+              )}
+
+              <div className="manual-divider">أو ابعت رقمك للمراجعة اليدوية من المطوّر:</div>
+
               <input
                 type="text"
                 value={transferRef}
@@ -371,13 +511,11 @@ export default function PricingModal({
                 style={{ direction: 'rtl' }}
               />
 
-              {notice && <div className="pricing-notice">{notice}</div>}
-
-              <button type="submit" className="btn-primary" disabled={submitting}>
+              <button type="submit" className="btn-secondary" disabled={submitting}>
                 <Sparkles size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
                 {submitting
                   ? 'جاري إرسال الطلب...'
-                  : `تأكيد شحن ${activeOrder.credits.toLocaleString()} كريدت (${activeOrder.priceEgp} ج.م عبر إنستاباي)`}
+                  : `إرسال للمراجعة اليدوية (${activeOrder.priceEgp} ج.م)`}
               </button>
 
               <button
