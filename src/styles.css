@@ -1390,7 +1390,7 @@ select {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 24px 20px 30px;
+  padding: 24px 20px 84px;
 }
 
 .live-top-bar {
