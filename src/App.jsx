@@ -3,6 +3,7 @@ import {
   ArrowUp,
   BookOpen,
   Check,
+  ChevronDown,
   Code2,
   Coins,
   Compass,
@@ -30,6 +31,7 @@ import {
   Radio,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Tv,
@@ -310,6 +312,7 @@ export default function App() {
   const [isListening, setIsListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState(false);
   const [voiceName, setVoiceName] = useState('Puck');
+  const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const [liveStatus, setLiveStatus] = useState('idle');
   const [liveTranscript, setLiveTranscript] = useState('');
@@ -2004,33 +2007,55 @@ export default function App() {
           </div>
 
           <div className="sidebar-group">
-            <div className="sidebar-label">أسلوب الكلام</div>
-            <select
-              className="sidebar-tone-select"
-              value={tone}
-              onChange={(e) => setTone(e.target.value)}
-              aria-label="أسلوب الكلام"
+            <button
+              type="button"
+              className={`voice-settings-toggle ${voiceSettingsOpen ? 'open' : ''}`}
+              onClick={() => setVoiceSettingsOpen((v) => !v)}
+              aria-expanded={voiceSettingsOpen}
             >
-              <option value="egyptian">لهجة مصرية طبيعية</option>
-              <option value="bilingual">مصري + مصطلحات إنجليزية</option>
-              <option value="arabic">فصحى مبسطة</option>
-            </select>
-          </div>
+              <span className="voice-settings-title">
+                <SlidersHorizontal size={15} />
+                إعدادات الصوت
+              </span>
+              <ChevronDown
+                size={15}
+                className={`voice-settings-chevron ${voiceSettingsOpen ? 'open' : ''}`}
+              />
+            </button>
 
-          <div className="sidebar-group">
-            <div className="sidebar-label">صوت الريكورد واللايف (10 أصوات)</div>
-            <select
-              className="sidebar-tone-select"
-              value={voiceName}
-              onChange={(e) => setVoiceName(e.target.value)}
-              aria-label="صوت الريكورد واللايف"
-            >
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
+            {voiceSettingsOpen && (
+              <div className="voice-settings-panel">
+                <div className="voice-settings-field">
+                  <div className="sidebar-label">أسلوب الكلام</div>
+                  <select
+                    className="sidebar-tone-select"
+                    value={tone}
+                    onChange={(e) => setTone(e.target.value)}
+                    aria-label="أسلوب الكلام"
+                  >
+                    <option value="egyptian">لهجة مصرية طبيعية</option>
+                    <option value="bilingual">مصري + مصطلحات إنجليزية</option>
+                    <option value="arabic">فصحى مبسطة</option>
+                  </select>
+                </div>
+
+                <div className="voice-settings-field">
+                  <div className="sidebar-label">الشخص اللي بيتكلم (10 أصوات)</div>
+                  <select
+                    className="sidebar-tone-select"
+                    value={voiceName}
+                    onChange={(e) => setVoiceName(e.target.value)}
+                    aria-label="الشخص اللي بيتكلم"
+                  >
+                    {VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="sidebar-group">
@@ -2264,11 +2289,6 @@ export default function App() {
                     streaming && msg.role === 'model' && idx === messages.length - 1;
                   return (
                     <div key={`${msg.createdAt}-${idx}`} className={`msg-row ${msg.role}`}>
-                      {msg.role === 'model' && (
-                        <div className="msg-avatar">
-                          <ChatEgyEmblem size={16} />
-                        </div>
-                      )}
                       <div className="msg-bubble">
                         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                           <div className="msg-attachments">
@@ -2429,9 +2449,6 @@ export default function App() {
 
                 {(loading || mediaBusy) && (
                   <div className="msg-row model">
-                    <div className="msg-avatar">
-                      <ChatEgyEmblem size={16} />
-                    </div>
                     <div className="msg-bubble">
                       {mediaBusy === 'image' ? (
                         <div className="vn-loading" style={{ marginTop: 0 }}>

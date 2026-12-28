@@ -217,6 +217,62 @@ select {
   cursor: pointer;
 }
 
+.voice-settings-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.voice-settings-toggle:hover,
+.voice-settings-toggle.open {
+  border-color: var(--border-accent);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(168, 85, 247, 0.1));
+  color: var(--cyan-bright);
+}
+
+.voice-settings-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-settings-chevron {
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.voice-settings-chevron.open {
+  transform: rotate(180deg);
+}
+
+.voice-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  margin-top: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(9, 15, 34, 0.72);
+}
+
+.voice-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .conv-item {
   display: flex;
   align-items: center;
@@ -636,7 +692,6 @@ select {
   min-width: 0;
   padding: 12px 16px;
   border-radius: 18px;
-  border-top-right-radius: 4px;
   background: rgba(11, 17, 38, 0.86);
   border: 1px solid var(--border);
 }
