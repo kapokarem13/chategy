@@ -330,16 +330,32 @@ const ALLOWED_VOICES = [
   'Orus', 'Kore', 'Aoede', 'Leda', 'Callirrhoe'
 ];
 
-// Normalize brand pronunciation so TTS ALWAYS says "شات إيجي" and NEVER "ChatGPT"!
+// Normalize brand pronunciation and NEVER cut mid-word!
 function normalizeTextForTts(raw) {
-  return String(raw || '')
+  const cleaned = String(raw || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/chat\s*egy/gi, 'شات إيجي')
     .replace(/chat\s*gpt/gi, 'شات إيجي')
     .replace(/[*_`#>~]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 900);
+    .trim();
+
+  const MAX_LEN = 1400;
+  if (cleaned.length <= MAX_LEN) return cleaned;
+
+  const sliced = cleaned.slice(0, MAX_LEN);
+  const lastSentenceEnd = Math.max(
+    sliced.lastIndexOf('.'),
+    sliced.lastIndexOf('!'),
+    sliced.lastIndexOf('؟'),
+    sliced.lastIndexOf('?'),
+    sliced.lastIndexOf('،')
+  );
+  if (lastSentenceEnd > MAX_LEN * 0.55) {
+    return sliced.slice(0, lastSentenceEnd + 1).trim();
+  }
+  const lastSpace = sliced.lastIndexOf(' ');
+  return (lastSpace > 0 ? sliced.slice(0, lastSpace) : sliced).trim();
 }
 
 async function generateImageBuffer(prompt, apiKey) {
@@ -436,7 +452,7 @@ async function synthesizeTtsBase64(rawText, voice, apiKey) {
   if (!cleaned || !apiKey) return null;
 
   const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
-  const ttsModels = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+  const ttsModels = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
 
   const buildPayload = (includeLang) =>
     JSON.stringify({
@@ -464,7 +480,7 @@ async function synthesizeTtsBase64(rawText, voice, apiKey) {
             'x-goog-api-key': apiKey
           },
           body: buildPayload(includeLang),
-          signal: AbortSignal.timeout(22000)
+          signal: AbortSignal.timeout(45000)
         });
         if (!r.ok) {
           if (r.status === 401 || r.status === 403) break;
@@ -616,7 +632,7 @@ app.post('/api/chat', async (req, res) => {
       generationConfig: {
         temperature: safeMode === 'coder' || safeMode === 'games' ? 0.45 : 0.78,
         topP: 0.95,
-        maxOutputTokens: safeMode === 'games' || safeMode === 'tutor' ? 8192 : 4096
+        maxOutputTokens: 16384
       }
     });
 
@@ -642,7 +658,7 @@ app.post('/api/chat', async (req, res) => {
             'x-goog-api-key': apiKey
           },
           body: requestBody,
-          signal: AbortSignal.timeout(32000)
+          signal: AbortSignal.timeout(55000)
         });
         if (!r.ok) {
           const json = await r.json().catch(() => ({}));
@@ -690,6 +706,26 @@ app.post('/api/chat', async (req, res) => {
     let buffer = '';
     let sentAnyText = false;
 
+    const emitSseLine = (rawLine) => {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) return;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') return;
+      try {
+        const parsed = JSON.parse(payload);
+        const chunkText = parsed?.candidates?.[0]?.content?.parts
+          ?.filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('');
+        if (chunkText) {
+          sentAnyText = true;
+          res.write(`data: ${JSON.stringify({ token: chunkText })}\n\n`);
+        }
+      } catch {
+        // Ignore partial SSE frames
+      }
+    };
+
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -697,24 +733,16 @@ app.post('/api/chat', async (req, res) => {
 
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
-
       for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line.startsWith('data:')) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(payload);
-          const chunkText = parsed?.candidates?.[0]?.content?.parts
-            ?.map((p) => p.text || '')
-            .join('');
-          if (chunkText) {
-            sentAnyText = true;
-            res.write(`data: ${JSON.stringify({ token: chunkText })}\n\n`);
-          }
-        } catch {
-          // Ignore partial SSE frames
-        }
+        emitSseLine(rawLine);
+      }
+    }
+
+    // Flush decoder & any remaining trailing SSE line so the final word is never dropped
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const rawLine of buffer.split('\n')) {
+        emitSseLine(rawLine);
       }
     }
 

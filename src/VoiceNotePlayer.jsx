@@ -53,7 +53,8 @@ export default function VoiceNotePlayer({ src, autoPlay = false }) {
       <audio
         ref={audioRef}
         src={src}
-        preload="metadata"
+        preload="auto"
+        playsInline
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => {

@@ -1063,35 +1063,33 @@ export default function App() {
       setLoading(false);
       setStreaming(true);
 
-      let pendingQueue = '';
-      let displayedText = '';
-      let streamFinished = false;
-      let rafId = 0;
-
       setMessages([...updatedMessages, { role: 'model', text: '', createdAt: botTimestamp }]);
-
-      const flushFrame = () => {
-        if (pendingQueue.length > 0) {
-          const step = pendingQueue.length > 60 ? 24 : pendingQueue.length > 20 ? 12 : 6;
-          displayedText += pendingQueue.slice(0, step);
-          pendingQueue = pendingQueue.slice(step);
-          setMessages([
-            ...updatedMessages,
-            { role: 'model', text: displayedText, createdAt: botTimestamp }
-          ]);
-        }
-        if (!streamFinished || pendingQueue.length > 0) {
-          rafId = requestAnimationFrame(flushFrame);
-        } else {
-          setStreaming(false);
-        }
-      };
-      rafId = requestAnimationFrame(flushFrame);
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let sseBuffer = '';
       let fullReply = '';
+
+      const processLine = (rawLine) => {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload) return;
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.token) {
+            fullReply += evt.token;
+            setMessages([
+              ...updatedMessages,
+              { role: 'model', text: fullReply, createdAt: botTimestamp }
+            ]);
+          }
+          if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
+          if (evt.error) setErrorMsg(evt.error);
+        } catch {
+          // Ignore malformed SSE event
+        }
+      };
 
       while (true) {
         const { value, done } = await reader.read();
@@ -1100,41 +1098,18 @@ export default function App() {
 
         const lines = sseBuffer.split('\n');
         sseBuffer = lines.pop() || '';
-
         for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload) continue;
-          try {
-            const evt = JSON.parse(payload);
-            if (evt.token) {
-              fullReply += evt.token;
-              pendingQueue += evt.token;
-            }
-            if (evt.quota) setQuota((prev) => ({ ...prev, ...evt.quota }));
-            if (evt.error) setErrorMsg(evt.error);
-          } catch {
-            // Ignore malformed SSE event
-          }
+          processLine(rawLine);
         }
       }
 
-      streamFinished = true;
-
-      const waitDrain = () =>
-        new Promise((resolve) => {
-          const check = () => {
-            if (pendingQueue.length === 0) {
-              cancelAnimationFrame(rafId);
-              resolve();
-            } else {
-              setTimeout(check, 40);
-            }
-          };
-          check();
-        });
-      await waitDrain();
+      // Flush decoder & any remaining trailing SSE chunk
+      sseBuffer += decoder.decode();
+      if (sseBuffer.trim()) {
+        for (const rawLine of sseBuffer.split('\n')) {
+          processLine(rawLine);
+        }
+      }
 
       const finalReply = fullReply.trim();
       setStreaming(false);
