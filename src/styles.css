@@ -1,18 +1,18 @@
 :root {
-  --bg: #050816;
-  --bg-sidebar: rgba(10, 15, 34, 0.78);
-  --bg-card: rgba(17, 25, 54, 0.84);
-  --bg-hover: rgba(34, 48, 94, 0.72);
-  --border: rgba(148, 163, 255, 0.14);
-  --border-accent: rgba(56, 189, 248, 0.42);
+  --bg: #082f49;
+  --bg-sidebar: rgba(8, 28, 38, 0.72);
+  --bg-card: rgba(9, 30, 42, 0.76);
+  --bg-hover: rgba(16, 62, 74, 0.72);
+  --border: rgba(167, 243, 208, 0.22);
+  --border-accent: rgba(52, 211, 153, 0.52);
   --cyan: #38bdf8;
   --cyan-bright: #67e8f9;
-  --violet: #a855f7;
-  --pink: #ec4899;
-  --accent-grad: linear-gradient(135deg, #38bdf8 0%, #818cf8 52%, #c084fc 100%);
-  --accent-soft: rgba(56, 189, 248, 0.14);
+  --violet: #34d399;
+  --pink: #f472b6;
+  --accent-grad: linear-gradient(135deg, #10b981 0%, #38bdf8 55%, #f59e0b 100%);
+  --accent-soft: rgba(52, 211, 153, 0.18);
   --text: #f8fafc;
-  --text-muted: #94a3b8;
+  --text-muted: #cbd5e1;
   --danger: #fb7185;
   --font-ar: 'Cairo', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -46,21 +46,17 @@ select {
   display: flex;
   height: 100dvh;
   overflow: hidden;
-  background: var(--bg);
+  background: transparent;
 }
 
-/* Ultra-Light 3D Animated Background Layer */
+/* Vibrant 3D Animated Garden Background Layer */
 .bg-3d-wrap {
   position: fixed;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(600px 420px at 85% 5%, rgba(56, 189, 248, 0.16), transparent 65%),
-    radial-gradient(620px 460px at 10% 95%, rgba(168, 85, 247, 0.18), transparent 68%),
-    radial-gradient(420px 320px at 50% 45%, rgba(236, 72, 153, 0.08), transparent 70%),
-    linear-gradient(180deg, #091029 0%, #050816 100%);
+  background: linear-gradient(180deg, #0284c7 0%, #38bdf8 48%, #22c55e 100%);
   contain: strict;
 }
 
@@ -72,12 +68,13 @@ select {
   transform: translateZ(0);
 }
 
-/* Collapsible Sidebar (GPU-lightweight) */
+/* Collapsible Sidebar (Frosted Garden Glass) */
 .sidebar {
   position: relative;
   width: 282px;
   flex-shrink: 0;
-  background: rgba(9, 14, 33, 0.94);
+  background: rgba(7, 26, 36, 0.76);
+  backdrop-filter: blur(10px);
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
