@@ -694,10 +694,9 @@ const ttsAudioCache = new Map();
 const MAX_TTS_CACHE = 80;
 
 const ELEVENLABS_VOICE_MAP = {
-  Puck: 'TX3LPaxmHKxFdv7VOQHJ',   // المصري المرح (الأساسي)
-  Fenrir: 'nPczCjzI2devNBz1zQrb', // شاب مصري هادي وفخم
-  Kore: 'cgSgspJ2msm6clMCkdW9',   // بنت مصرية رايقة
-  Leda: 'Xb7hH8MSUJpSbSDYk0k2'    // صوت هادي للشرح والمذاكرة
+  // Primary authentic Egyptian Arabic voices + automatic built-in fallback if account plan restricts library voices
+  Puck: ['t8EGFjGmP3ZMlNCBaG5W', 'JO5oj5R7hpYIZUhs6DX2', 'TX3LPaxmHKxFdv7VOQHJ'], // Anwar (EG Male) -> Mahmoud (EG Male) -> Liam
+  Kore: ['lLoPOp4zZEguJw40MhZX', 'cgSgspJ2msm6clMCkdW9']                           // Nour (Cairo EG Female) -> Jessica
 };
 
 function getElevenLabsKeys() {
@@ -713,43 +712,48 @@ async function synthesizeWithElevenLabs(cleanedText, safeVoice, timeoutMs = 1000
   const keys = getElevenLabsKeys();
   if (!keys.length) return null;
 
-  const voiceId = ELEVENLABS_VOICE_MAP[safeVoice] || ELEVENLABS_VOICE_MAP.Puck;
-  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`;
+  const voiceIds = ELEVENLABS_VOICE_MAP[safeVoice] || ELEVENLABS_VOICE_MAP.Puck;
   const hasArabic = /[\u0600-\u06FF]/.test(cleanedText);
   const body = JSON.stringify({
     text: cleanedText,
     model_id: 'eleven_flash_v2_5',
     ...(hasArabic ? { language_code: 'ar' } : {}),
     voice_settings: {
-      stability: 0.45,
-      similarity_boost: 0.78,
-      style: 0.35,
+      stability: 0.36,
+      similarity_boost: 0.80,
+      style: 0.55,
       use_speaker_boost: true
     }
   });
 
   for (const key of keys) {
-    try {
-      const r = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'xi-api-key': key,
-          'Content-Type': 'application/json',
-          Accept: 'audio/mpeg'
-        },
-        body,
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (!r.ok) continue;
-      const arrBuf = await r.arrayBuffer();
-      if (arrBuf.byteLength > 200) {
-        return {
-          audioBase64: Buffer.from(arrBuf).toString('base64'),
-          mimeType: 'audio/mpeg'
-        };
+    for (const voiceId of voiceIds) {
+      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`;
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'xi-api-key': key,
+            'Content-Type': 'application/json',
+            Accept: 'audio/mpeg'
+          },
+          body,
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (!r.ok) {
+          if (r.status === 401) break; // Invalid key -> try next key
+          continue; // Try next voice ID
+        }
+        const arrBuf = await r.arrayBuffer();
+        if (arrBuf.byteLength > 200) {
+          return {
+            audioBase64: Buffer.from(arrBuf).toString('base64'),
+            mimeType: 'audio/mpeg'
+          };
+        }
+      } catch {
+        // Try next voice ID
       }
-    } catch {
-      // Try next ElevenLabs key or fall back to Gemini TTS
     }
   }
   return null;
