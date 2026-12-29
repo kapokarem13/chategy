@@ -57,6 +57,11 @@ export default function RewardAdModal({ buildApiHeaders, onRewardClaimed, onClos
       return;
     }
 
+    // Open Adsterra Smartlink directly in a real tab on user click so Adsterra counts & pays 100% of impressions (iframes are blocked by advertisers)
+    if (customIframeUrl && !customVideoUrl && typeof window !== 'undefined') {
+      window.open(customIframeUrl, '_blank', 'noopener,noreferrer');
+    }
+
     setSecondsLeft(AD_DURATION_SEC);
     setStage('watching');
   };
@@ -89,7 +94,7 @@ export default function RewardAdModal({ buildApiHeaders, onRewardClaimed, onClos
         <div className="pricing-head">
           <div className="pricing-title">
             <Tv size={20} color="#67e8f9" />
-            <h3>شاهد فيديو واكسب +10 كريدت</h3>
+            <h3>شاهد إعلان واكسب +10 كريدت</h3>
           </div>
           {stage !== 'watching' && (
             <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -105,11 +110,11 @@ export default function RewardAdModal({ buildApiHeaders, onRewardClaimed, onClos
               <span>+10 كريدت مجاناً</span>
             </div>
             <p style={{ textAlign: 'center' }}>
-              شاهد فيديو إعلاني قصير ({AD_DURATION_SEC} ثانية) عشان ينزلك <strong>10 كريدت فورية</strong> تقدر تستخدمها في الشات أو الصور أو الألعاب!
+              اضغط لفتح صفحة الإعلان ({AD_DURATION_SEC} ثانية) عشان ينزلك <strong>10 كريدت فورية</strong> تقدر تستخدمها في الشات أو الصور أو الألعاب!
             </p>
             <button type="button" className="btn-primary" onClick={startWatching}>
               <Play size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
-              ابدأ مشاهدة الفيديو الآن (+10 كريدت)
+              افتح الإعلان الآن واكسب (+10 كريدت)
             </button>
           </div>
         )}
@@ -125,40 +130,28 @@ export default function RewardAdModal({ buildApiHeaders, onRewardClaimed, onClos
                   muted={false}
                   className="reward-video-el"
                 />
-              ) : customIframeUrl ? (
-                <iframe
-                  src={customIframeUrl}
-                  title="إعلان مكافأة شات إيجي"
-                  className="reward-video-el"
-                  allow="autoplay"
-                />
               ) : (
                 <div className="reward-ad-placeholder">
-                  <div className="reward-ad-pill">إعلان مكافأة • ChatEGY Ads</div>
+                  <div className="reward-ad-pill">إعلان مكافأة نشط • ChatEGY Ads</div>
                   <Sparkles size={34} color="#67e8f9" />
-                  <strong>مساحة إعلان الفيديو (جاهزة لربط AdMob / Adsterra / Monetag)</strong>
-                  <span>اتفرج لحد نهاية العداد عشان تستلم الـ 10 كريدت تلقائياً</span>
+                  <strong>تم فتح صفحة الإعلان في نافذة جديدة ✅</strong>
+                  <span>تصفّح الإعلان لثوانٍ وارجع هنا عشان تستلم الـ 10 كريدت تلقائياً!</span>
+                  {customIframeUrl && (
+                    <a
+                      href={customIframeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-secondary"
+                      style={{ marginTop: 8, padding: '6px 14px', fontSize: '0.8rem', textDecoration: 'none' }}
+                    >
+                      🔗 فتح صفحة الإعلان مرة تانية
+                    </a>
+                  )}
                 </div>
               )}
             </div>
 
             <div className="reward-progress-wrap">
-              {customIframeUrl && !customVideoUrl && (
-                <a
-                  href={customIframeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    textAlign: 'center',
-                    fontSize: '0.78rem',
-                    color: '#67e8f9',
-                    textDecoration: 'underline',
-                    marginBottom: 4
-                  }}
-                >
-                  🔗 لو الإعلان مظهَرش جوه المربع، اضغط هنا لفتحه
-                </a>
-              )}
               <div className="reward-progress-bar">
                 <div className="reward-progress-fill" style={{ width: `${progressPct}%` }} />
               </div>
