@@ -128,13 +128,15 @@ function getOrCreateGuestId() {
 function ChatEgyEmblem({ size = 20 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 2.2L21.6 19.5H2.4L12 2.2Z" fill="#facc15" />
+      <path d="M12 2.2L21.6 19.5H12V2.2Z" fill="#eab308" />
+      <path d="M12 2.2L15.4 8.3H8.6L12 2.2Z" fill="#fef08a" />
       <path
-        d="M12 2.5L20.5 12L12 21.5L3.5 12L12 2.5Z"
-        stroke="currentColor"
-        strokeWidth="2.1"
+        d="M12 2.2L21.6 19.5H2.4L12 2.2Z"
+        stroke="#fef08a"
+        strokeWidth="1.2"
         strokeLinejoin="round"
       />
-      <path d="M12 7.2L16.2 12L12 16.8L7.8 12L12 7.2Z" fill="currentColor" />
     </svg>
   );
 }

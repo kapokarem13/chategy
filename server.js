@@ -2442,40 +2442,75 @@ app.post('/api/community-ai', async (req, res) => {
 - رد بسرعة وخفة دم مصرية وقصف جبهات لطيف (سطرين لـ 3 سطور بالكتير — بحد أقصى 420 حرف!).
 - لو المستخدمين بيهزروا أو بيسألوا عن لعبة أو موضوع، شاركهم الحوار بذكاء وإيموجيهات حلوة 😂🔥👑.`;
 
+    const userLabel = String(req.body?.callerName || user.name || 'صاحبي').slice(0, 40);
     const userMsg = contextLines
-      ? `آخر كلام في الغرفة:\n${contextLines}\n\nطلب الاستدعاء الحالي من ${user.displayName || 'مستخدم'}: ${cleanPrompt || 'شاركنا الكلام يا شات إيجي!'}`
-      : `طلب من ${user.displayName || 'مستخدم'}: ${cleanPrompt || 'أهلاً يا شات إيجي!'}`;
+      ? `آخر كلام في الغرفة:\n${contextLines}\n\nطلب الاستدعاء الحالي من ${userLabel}: ${cleanPrompt || 'شاركنا الكلام يا شات إيجي!'}`
+      : `طلب من ${userLabel}: ${cleanPrompt || 'أهلاً يا شات إيجي!'}`;
 
-    const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash'];
+    const models = [
+      process.env.GEMINI_MODEL,
+      cachedWorkingModel,
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-3.1-flash-lite',
+      'gemini-2.5-flash'
+    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+    const communitySafety = [
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
+    ];
+
     let replyText = '';
     for (const key of keys) {
-      for (const modelId of models) {
-        try {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-          const r = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: 'user', parts: [{ text: userMsg }] }],
-              generationConfig: { temperature: 0.9, maxOutputTokens: 220 }
-            }),
-            signal: AbortSignal.timeout(12000)
-          });
-          if (!r.ok) continue;
-          const j = await r.json().catch(() => ({}));
-          const txt = j?.candidates?.[0]?.content?.parts
-            ?.filter((p) => !p.thought && typeof p.text === 'string')
-            .map((p) => p.text)
-            .join('')
-            .trim();
-          if (txt) {
-            replyText = txt.slice(0, 460);
-            break;
+      for (const rawModelId of models) {
+        const cleanId = String(rawModelId).replace(/^models\//, '');
+        for (const includeThinking of [true, false]) {
+          try {
+            const generationConfig = { maxOutputTokens: 1024 };
+            if (includeThinking) {
+              if (cleanId.includes('flash-lite')) {
+                generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+              } else if (cleanId.includes('gemini-3.')) {
+                generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+              }
+            }
+            if (!cleanId.includes('3.5-flash-lite')) {
+              generationConfig.temperature = 0.85;
+            }
+
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
+            const r = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              body: JSON.stringify({
+                system_instruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ role: 'user', parts: [{ text: userMsg }] }],
+                safetySettings: communitySafety,
+                generationConfig
+              }),
+              signal: AbortSignal.timeout(15000)
+            });
+            if (!r.ok) continue;
+            const j = await r.json().catch(() => ({}));
+            const txt = j?.candidates?.[0]?.content?.parts
+              ?.filter((p) => !p.thought && typeof p.text === 'string')
+              .map((p) => p.text)
+              .join('')
+              .trim();
+            if (txt) {
+              cachedWorkingModel = cleanId;
+              replyText = txt.slice(0, 460);
+              break;
+            }
+          } catch {
+            // Try next config/model/key
           }
-        } catch {
-          // Try next model/key
         }
+        if (replyText) break;
       }
       if (replyText) break;
     }
