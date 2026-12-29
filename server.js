@@ -694,9 +694,9 @@ const ttsAudioCache = new Map();
 const MAX_TTS_CACHE = 80;
 
 const ELEVENLABS_VOICE_MAP = {
-  // Primary authentic Egyptian Arabic voices + automatic built-in fallback if account plan restricts library voices
-  Puck: ['t8EGFjGmP3ZMlNCBaG5W', 'JO5oj5R7hpYIZUhs6DX2', 'TX3LPaxmHKxFdv7VOQHJ'], // Anwar (EG Male) -> Mahmoud (EG Male) -> Liam
-  Kore: ['lLoPOp4zZEguJw40MhZX', 'cgSgspJ2msm6clMCkdW9']                           // Nour (Cairo EG Female) -> Jessica
+  // Energetic, cheerful, lovable Egyptian Arabic voices on ElevenLabs v3
+  Puck: ['IES4nrmZdUBHByLBde0P', 'hYqZq4J77gUOQZK4uSvg', 'TX3LPaxmHKxFdv7VOQHJ'], // Haytham (Warm & Cheerful EG) -> Omarii (Young EG) -> Liam
+  Kore: ['Vu9gRjkR23ZG8EWrSmnj', 'L10lEremDiJfPicq5CPh', 'cgSgspJ2msm6clMCkdW9']  // Fatima (Animated & Lively EG) -> Yasmine (Natural EG) -> Jessica
 };
 
 function getElevenLabsKeys() {
@@ -708,51 +708,80 @@ function getElevenLabsKeys() {
     .filter((v, i, arr) => v && arr.indexOf(v) === i);
 }
 
-async function synthesizeWithElevenLabs(cleanedText, safeVoice, timeoutMs = 10000) {
+// Convert laughing emojis / "ههه" into native ElevenLabs v3 laughter tags [chuckles]/[laughs], and strip ALL other emojis!
+function prepareExpressiveV3Text(raw) {
+  let laughCount = 0;
+  const withLaughs = String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/(?:[😂🤣😆]+|ه{3,})/gu, () => {
+      laughCount++;
+      if (laughCount === 1) return ' [chuckles] ';
+      if (laughCount === 2) return ' [laughs] ';
+      return ' ';
+    })
+    .replace(/chat\s*egy/gi, 'شات إيجي')
+    .replace(/chat\s*gpt/gi, 'شات إيجي')
+    .replace(/[*_`#>~|(){}]/g, ' ');
+
+  const cleaned = stripAllEmojis(withLaughs).replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  return cleaned.length > 1000 ? cleaned.slice(0, 1000) : cleaned;
+}
+
+async function synthesizeWithElevenLabs(rawText, safeVoice, timeoutMs = 15000) {
   const keys = getElevenLabsKeys();
   if (!keys.length) return null;
 
+  const v3Text = prepareExpressiveV3Text(rawText);
+  const plainText = normalizeTextForTts(rawText);
+  if (!plainText) return null;
+
   const voiceIds = ELEVENLABS_VOICE_MAP[safeVoice] || ELEVENLABS_VOICE_MAP.Puck;
-  const hasArabic = /[\u0600-\u06FF]/.test(cleanedText);
-  const body = JSON.stringify({
-    text: cleanedText,
-    model_id: 'eleven_flash_v2_5',
-    ...(hasArabic ? { language_code: 'ar' } : {}),
-    voice_settings: {
-      stability: 0.36,
-      similarity_boost: 0.80,
-      style: 0.55,
-      use_speaker_boost: true
-    }
-  });
 
   for (const key of keys) {
     for (const voiceId of voiceIds) {
-      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`;
-      try {
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'xi-api-key': key,
-            'Content-Type': 'application/json',
-            Accept: 'audio/mpeg'
-          },
-          body,
-          signal: AbortSignal.timeout(timeoutMs)
-        });
-        if (!r.ok) {
-          if (r.status === 401) break; // Invalid key -> try next key
-          continue; // Try next voice ID
+      const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`;
+      // Try ultra-expressive eleven_v3 first (real laughter + natural warm Egyptian delivery!), fallback to eleven_multilingual_v2
+      const attempts = [
+        {
+          model_id: 'eleven_v3',
+          text: v3Text || plainText,
+          voice_settings: { stability: 0.0, similarity_boost: 0.80 }
+        },
+        {
+          model_id: 'eleven_multilingual_v2',
+          text: plainText,
+          voice_settings: { stability: 0.35, similarity_boost: 0.80, style: 0.60, use_speaker_boost: true }
         }
-        const arrBuf = await r.arrayBuffer();
-        if (arrBuf.byteLength > 200) {
-          return {
-            audioBase64: Buffer.from(arrBuf).toString('base64'),
-            mimeType: 'audio/mpeg'
-          };
+      ];
+
+      for (const payload of attempts) {
+        try {
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'xi-api-key': key,
+              'Content-Type': 'application/json',
+              Accept: 'audio/mpeg'
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(timeoutMs)
+          });
+          if (!r.ok) {
+            if (r.status === 401) break;
+            continue;
+          }
+          const arrBuf = await r.arrayBuffer();
+          if (arrBuf.byteLength > 200) {
+            return {
+              audioBase64: Buffer.from(arrBuf).toString('base64'),
+              mimeType: 'audio/mpeg'
+            };
+          }
+        } catch {
+          // Try next model or voice ID
         }
-      } catch {
-        // Try next voice ID
       }
     }
   }
@@ -933,9 +962,9 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, is
 
   let result = null;
 
-  // Developer Account ONLY (kapokarem13@gmail.com): Ultra-fast ElevenLabs Flash v2.5 first (~0.25s!)
+  // Developer Account ONLY (kapokarem13@gmail.com): Ultra-expressive ElevenLabs v3 with natural Egyptian laughter!
   if (isOwnerOnly) {
-    result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
+    result = await synthesizeWithElevenLabs(rawText, safeVoice, Math.max(timeoutMs, 16000));
   }
 
   // Standard (All users & Owner fallback): Gemini 3.8 / 2.5 Studio TTS (supports multi-key rotation!)

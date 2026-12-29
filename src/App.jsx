@@ -563,13 +563,13 @@ export default function App() {
 
   // Human studio TTS audio ONLY (zero browser Google Translate speech!)
   const fetchHumanVoiceAudio = async (rawText) => {
-    const text = cleanTextForSpeech(rawText);
-    if (!text) return null;
+    const speakable = cleanTextForSpeech(rawText);
+    if (!speakable) return null;
     const headers = await buildApiHeaders(true);
     const r = await fetch('/api/tts', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text, voice: voiceNameRef.current })
+      body: JSON.stringify({ text: String(rawText || '').slice(0, 1800), voice: voiceNameRef.current })
     });
     if (!r.ok) return null;
     const data = await r.json().catch(() => ({}));
