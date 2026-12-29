@@ -573,6 +573,243 @@ service cloud.firestore {
       }
     }
 
+    function isValidFriendRequest(data, reqId) {
+      return hasRequiredFields(data, ['fromUid', 'fromName', 'fromPhoto', 'toUid', 'toName', 'status', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['fromUid', 'fromName', 'fromPhoto', 'toUid', 'toName', 'status', 'createdAt'])
+        && data.fromUid is string
+        && data.fromUid.size() >= 1
+        && data.fromUid.size() <= 128
+        && data.toUid is string
+        && data.toUid.size() >= 1
+        && data.toUid.size() <= 128
+        && data.fromUid != data.toUid
+        && reqId == data.fromUid + '_' + data.toUid
+        && data.fromName is string
+        && data.fromName.trim().size() >= 1
+        && data.fromName.size() <= 60
+        && data.toName is string
+        && data.toName.trim().size() >= 1
+        && data.toName.size() <= 60
+        && data.fromPhoto is string
+        && data.fromPhoto.size() <= 512
+        && (data.fromPhoto == '' || data.fromPhoto.matches('^https://.*'))
+        && data.status is string
+        && data.status in ['pending', 'accepted', 'rejected']
+        && data.createdAt is int
+        && data.createdAt > 0;
+    }
+
+    function isValidFriendChat(data, chatId) {
+      return hasRequiredFields(data, ['participantIds', 'participantNames', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['participantIds', 'participantNames', 'createdAt'])
+        && data.participantIds is list
+        && data.participantIds.size() == 2
+        && data.participantIds.toSet().size() == 2
+        && data.participantIds[0] is string
+        && data.participantIds[0].size() >= 1
+        && data.participantIds[0].size() <= 128
+        && data.participantIds[1] is string
+        && data.participantIds[1].size() >= 1
+        && data.participantIds[1].size() <= 128
+        && data.participantIds[0] < data.participantIds[1]
+        && chatId == data.participantIds[0] + '_' + data.participantIds[1]
+        && data.participantNames is map
+        && data.participantNames.keys().hasAll(data.participantIds)
+        && data.participantNames.keys().hasOnly(data.participantIds)
+        && data.participantNames[data.participantIds[0]] is string
+        && data.participantNames[data.participantIds[0]].trim().size() >= 1
+        && data.participantNames[data.participantIds[0]].size() <= 60
+        && data.participantNames[data.participantIds[1]] is string
+        && data.participantNames[data.participantIds[1]].trim().size() >= 1
+        && data.participantNames[data.participantIds[1]].size() <= 60
+        && data.createdAt is int
+        && data.createdAt > 0;
+    }
+
+    function hasIncomingFriendRequest(participantIds) {
+      let otherUid = participantIds[0] == request.auth.uid ? participantIds[1] : participantIds[0];
+      let reqId = otherUid + '_' + request.auth.uid;
+      return exists(/databases/$(database)/documents/friendRequests/$(reqId))
+        && get(/databases/$(database)/documents/friendRequests/$(reqId)).data.toUid == request.auth.uid
+        && get(/databases/$(database)/documents/friendRequests/$(reqId)).data.status == 'pending';
+    }
+
+    function isFriendChatParticipant(chatId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/friendChats/$(chatId))
+        && request.auth.uid in get(/databases/$(database)/documents/friendChats/$(chatId)).data.participantIds;
+    }
+
+    function isValidVoiceCall(data) {
+      return hasRequiredFields(data, ['callerUid', 'callerName', 'status', 'offerSdp', 'answerSdp', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['callerUid', 'callerName', 'status', 'offerSdp', 'answerSdp', 'updatedAt'])
+        && data.callerUid is string
+        && data.callerUid.size() >= 1
+        && data.callerUid.size() <= 128
+        && data.callerName is string
+        && data.callerName.trim().size() >= 1
+        && data.callerName.size() <= 60
+        && data.status is string
+        && data.status in ['ringing', 'connected', 'ended']
+        && data.offerSdp is string
+        && data.offerSdp.size() <= 25000
+        && data.answerSdp is string
+        && data.answerSdp.size() <= 25000
+        && data.updatedAt is int
+        && data.updatedAt > 0;
+    }
+
+    function isValidIceCandidate(data) {
+      return hasRequiredFields(data, ['candidate', 'sdpMid', 'sdpMLineIndex', 'senderUid', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['candidate', 'sdpMid', 'sdpMLineIndex', 'senderUid', 'createdAt'])
+        && data.candidate is string
+        && data.candidate.size() >= 1
+        && data.candidate.size() <= 2000
+        && data.sdpMid is string
+        && data.sdpMid.size() <= 100
+        && data.sdpMLineIndex is int
+        && data.sdpMLineIndex >= 0
+        && data.sdpMLineIndex <= 20
+        && data.senderUid is string
+        && data.senderUid == request.auth.uid
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    match /friendRequests/{reqId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid || isAdmin());
+
+      allow create: if hasVerifiedEmail()
+        && isValidFriendRequest(request.resource.data, reqId)
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && (request.resource.data.fromPhoto == '' || request.resource.data.fromPhoto == request.auth.token.get('picture', ''))
+        && request.resource.data.createdAt <= request.time.toMillis() + 60000
+        && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+      allow update: if hasVerifiedEmail()
+        && isValidFriendRequest(request.resource.data, reqId)
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['accepted', 'rejected'];
+
+      allow delete: if isAuthenticated()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid || isAdmin());
+    }
+
+    match /friendChats/{chatId} {
+      allow get, list: if isAuthenticated()
+        && (request.auth.uid in resource.data.participantIds || isAdmin());
+
+      allow create: if hasVerifiedEmail()
+        && isValidFriendChat(request.resource.data, chatId)
+        && request.auth.uid in request.resource.data.participantIds
+        && hasIncomingFriendRequest(request.resource.data.participantIds)
+        && request.resource.data.createdAt <= request.time.toMillis() + 60000
+        && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+      allow update: if false;
+
+      allow delete: if isAuthenticated()
+        && (request.auth.uid in resource.data.participantIds || isAdmin());
+
+      match /messages/{messageId} {
+        allow get, list: if isFriendChatParticipant(chatId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && isFriendChatParticipant(chatId)
+          && isValidPrivateMessage(request.resource.data)
+          && request.resource.data.senderId == request.auth.uid
+          && (request.resource.data.isOwner == false || isAdmin())
+          && (request.resource.data.isAi == false || (request.resource.data.isOwner == false && request.resource.data.senderPhoto == ''))
+          && (request.resource.data.senderPhoto == '' || request.resource.data.senderPhoto == request.auth.token.get('picture', ''))
+          && request.resource.data.createdAt <= request.time.toMillis() + 60000
+          && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isFriendChatParticipant(chatId) && resource.data.senderId == request.auth.uid);
+      }
+
+      match /calls/{callId} {
+        allow get, list: if isFriendChatParticipant(chatId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && callId == 'active'
+          && isFriendChatParticipant(chatId)
+          && isValidVoiceCall(request.resource.data)
+          && request.resource.data.callerUid == request.auth.uid
+          && request.resource.data.status == 'ringing'
+          && request.resource.data.offerSdp.size() >= 10
+          && request.resource.data.answerSdp == ''
+          && request.resource.data.updatedAt <= request.time.toMillis() + 60000
+          && request.resource.data.updatedAt >= request.time.toMillis() - 300000;
+
+        allow update: if hasVerifiedEmail()
+          && callId == 'active'
+          && isFriendChatParticipant(chatId)
+          && isValidVoiceCall(request.resource.data)
+          && request.resource.data.updatedAt <= request.time.toMillis() + 60000
+          && request.resource.data.updatedAt >= request.time.toMillis() - 300000
+          && (
+            (
+              // Start a fresh call over an ended call
+              resource.data.status == 'ended'
+              && request.resource.data.callerUid == request.auth.uid
+              && request.resource.data.status == 'ringing'
+              && request.resource.data.offerSdp.size() >= 10
+              && request.resource.data.answerSdp == ''
+            )
+            || (
+              // Callee answers a ringing call
+              resource.data.status == 'ringing'
+              && resource.data.callerUid != request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answerSdp', 'updatedAt'])
+              && request.resource.data.status == 'connected'
+              && request.resource.data.answerSdp.size() >= 10
+            )
+            || (
+              // Either friend ends or declines an active/ringing call
+              resource.data.status in ['ringing', 'connected']
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+              && request.resource.data.status == 'ended'
+            )
+          );
+
+        allow delete: if isFriendChatParticipant(chatId) || isAdmin();
+
+        match /callerCandidates/{cid} {
+          allow get, list: if isFriendChatParticipant(chatId) || isAdmin();
+          allow create: if hasVerifiedEmail()
+            && callId == 'active'
+            && isFriendChatParticipant(chatId)
+            && isValidIceCandidate(request.resource.data)
+            && exists(/databases/$(database)/documents/friendChats/$(chatId)/calls/active)
+            && get(/databases/$(database)/documents/friendChats/$(chatId)/calls/active).data.status in ['ringing', 'connected']
+            && get(/databases/$(database)/documents/friendChats/$(chatId)/calls/active).data.callerUid == request.auth.uid;
+          allow update: if false;
+          allow delete: if isFriendChatParticipant(chatId) || isAdmin();
+        }
+
+        match /calleeCandidates/{cid} {
+          allow get, list: if isFriendChatParticipant(chatId) || isAdmin();
+          allow create: if hasVerifiedEmail()
+            && callId == 'active'
+            && isFriendChatParticipant(chatId)
+            && isValidIceCandidate(request.resource.data)
+            && exists(/databases/$(database)/documents/friendChats/$(chatId)/calls/active)
+            && get(/databases/$(database)/documents/friendChats/$(chatId)/calls/active).data.status in ['ringing', 'connected']
+            && get(/databases/$(database)/documents/friendChats/$(chatId)/calls/active).data.callerUid != request.auth.uid;
+          allow update: if false;
+          allow delete: if isFriendChatParticipant(chatId) || isAdmin();
+        }
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

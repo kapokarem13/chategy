@@ -3294,3 +3294,162 @@ select {
     display: none;
   }
 }
+
+/* ================= FRIENDS & WEBRTC VOICE CALL STYLES ================= */
+.community-req-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  margin-right: auto;
+}
+
+.community-add-friend-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.community-add-friend-mini:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.community-notice {
+  font-size: 0.8rem;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  padding: 7px 11px;
+  border-radius: 9px;
+  text-align: center;
+}
+
+.community-requests-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  flex-shrink: 0;
+}
+
+.community-requests-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #bae6fd;
+}
+
+.community-request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+
+.community-match-action.accept {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+}
+
+.community-call-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: rgba(15, 28, 48, 0.82);
+  border: 1px solid var(--border-accent);
+  font-size: 0.84rem;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.community-call-bar.active-call {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.22));
+  border-color: rgba(52, 211, 153, 0.72);
+}
+
+.community-call-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.community-call-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.community-call-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-accent);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.community-call-btn.start {
+  border-color: rgba(52, 211, 153, 0.75);
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+}
+
+.community-call-btn.hangup {
+  border-color: rgba(251, 113, 133, 0.75);
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: #ffffff;
+}
+
+.community-call-btn.muted {
+  border-color: rgba(251, 191, 36, 0.7);
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+}
+
+.pulse-icon {
+  animation: callPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes callPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.75;
+  }
+}
