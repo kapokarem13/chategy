@@ -60,6 +60,29 @@ select {
   contain: strict;
 }
 
+.bg-3d-garden-photo {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  background-size: cover;
+  background-position: center 52%;
+  background-repeat: no-repeat;
+  will-change: transform;
+  transform: scale(1.07);
+}
+
+.bg-3d-garden-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 20, 26, 0.24) 0%,
+    rgba(6, 22, 24, 0.16) 50%,
+    rgba(5, 18, 18, 0.34) 100%
+  );
+}
+
 .bg-3d-canvas {
   position: absolute;
   inset: 0;
