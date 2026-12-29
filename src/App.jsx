@@ -2683,6 +2683,7 @@ export default function App() {
         <CommunityChatModal
           user={user}
           isOwner={isOwner}
+          buildApiHeaders={buildApiHeaders}
           onSignIn={handleGoogleSignIn}
           onClose={() => setShowCommunityChat(false)}
         />

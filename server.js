@@ -2414,6 +2414,83 @@ app.post('/api/generate-video', async (req, res) => {
   }
 });
 
+// Summon ChatEGY AI inside Public Chat, Gaming Rooms, or 1v1 Matchmaking!
+app.post('/api/community-ai', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({ error: 'سجّل بحساب Google الأول عشان تستدعي شات إيجي في الشات الأونلاين.' });
+    }
+
+    const { prompt = '', roomLabel = 'الشات العام', recentMessages = [] } = req.body || {};
+    const cleanPrompt = String(prompt || '').trim().slice(0, 500);
+    const apiKey = getApiKey(req);
+    const keys = getGeminiKeys(apiKey);
+    if (!keys.length) {
+      return res.status(401).json({ error: 'مفتاح التشغيل غير مفعّل.' });
+    }
+
+    const contextLines = Array.isArray(recentMessages)
+      ? recentMessages
+          .slice(-6)
+          .map((m) => `${String(m?.senderName || 'مستخدم').slice(0, 40)}: ${String(m?.text || '').slice(0, 180)}`)
+          .join('\n')
+      : '';
+
+    const systemPrompt = `${DEVELOPER_IDENTITY}
+أنت دلوقتي تم استدعاؤك جوه غرفة شات أونلاين اسمها "${String(roomLabel).slice(0, 50)}" فيها مستخدمين بيتكلموا مع بعض لايف!
+- رد بسرعة وخفة دم مصرية وقصف جبهات لطيف (سطرين لـ 3 سطور بالكتير — بحد أقصى 420 حرف!).
+- لو المستخدمين بيهزروا أو بيسألوا عن لعبة أو موضوع، شاركهم الحوار بذكاء وإيموجيهات حلوة 😂🔥👑.`;
+
+    const userMsg = contextLines
+      ? `آخر كلام في الغرفة:\n${contextLines}\n\nطلب الاستدعاء الحالي من ${user.displayName || 'مستخدم'}: ${cleanPrompt || 'شاركنا الكلام يا شات إيجي!'}`
+      : `طلب من ${user.displayName || 'مستخدم'}: ${cleanPrompt || 'أهلاً يا شات إيجي!'}`;
+
+    const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash'];
+    let replyText = '';
+    for (const key of keys) {
+      for (const modelId of models) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: userMsg }] }],
+              generationConfig: { temperature: 0.9, maxOutputTokens: 220 }
+            }),
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!r.ok) continue;
+          const j = await r.json().catch(() => ({}));
+          const txt = j?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
+          if (txt) {
+            replyText = txt.slice(0, 460);
+            break;
+          }
+        } catch {
+          // Try next model/key
+        }
+      }
+      if (replyText) break;
+    }
+
+    if (!replyText) {
+      return res.status(503).json({ error: 'شات إيجي مشغول لحظة، جرّب تستدعيه تاني!' });
+    }
+
+    return res.json({ reply: replyText });
+  } catch (err) {
+    console.error('Community AI error:', err);
+    return res.status(500).json({ error: 'تعذر استدعاء شات إيجي دلوقتي.' });
+  }
+});
+
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir));
 
