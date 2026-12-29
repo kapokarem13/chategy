@@ -2200,42 +2200,6 @@ export default function App() {
                 }}
               />
             </div>
-            <button
-              type="button"
-              className="install-btn"
-              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
-              onClick={() => setShowRewardAd(true)}
-            >
-              <Tv size={15} />
-              شاهد فيديو (+10 كريدت)
-            </button>
-            <button
-              type="button"
-              className="install-btn"
-              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
-              onClick={() => setShowPricing(true)}
-            >
-              <Coins size={15} />
-              {isOwner ? 'الشحن ولوحة المطوّر' : 'شحن كريدت (من 10 ج.م)'}
-            </button>
-            <button
-              type="button"
-              className="install-btn community-cta-btn"
-              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
-              onClick={() => setShowCommunityChat(true)}
-            >
-              <Users size={15} />
-              شات المجتمع أونلاين 🌍
-            </button>
-            <button
-              type="button"
-              className="install-btn donor-cta-btn"
-              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
-              onClick={() => setShowDonations(true)}
-            >
-              <Heart size={15} />
-              تبرعات ولوحة الشرف 🏆
-            </button>
           </div>
 
           {!hasServerKey && (
@@ -2575,6 +2539,41 @@ export default function App() {
             </div>
           </>
         )}
+
+        <nav className="bottom-quick-dock" aria-label="اختصارات سريعة">
+          <button
+            type="button"
+            className="dock-action-btn"
+            onClick={() => setShowRewardAd(true)}
+          >
+            <Tv size={15} />
+            <span>شاهد فيديو (+10 كريدت)</span>
+          </button>
+          <button
+            type="button"
+            className="dock-action-btn"
+            onClick={() => setShowPricing(true)}
+          >
+            <Coins size={15} />
+            <span>{isOwner ? 'الشحن ولوحة المطوّر' : 'شحن كريدت (من 10 ج.م)'}</span>
+          </button>
+          <button
+            type="button"
+            className="dock-action-btn community-cta-btn"
+            onClick={() => setShowCommunityChat(true)}
+          >
+            <Users size={15} />
+            <span>شات المجتمع أونلاين 🌍</span>
+          </button>
+          <button
+            type="button"
+            className="dock-action-btn donor-cta-btn"
+            onClick={() => setShowDonations(true)}
+          >
+            <Heart size={15} />
+            <span>تبرعات ولوحة الشرف 🏆</span>
+          </button>
+        </nav>
       </main>
 
       {liveVoiceOpen && (
