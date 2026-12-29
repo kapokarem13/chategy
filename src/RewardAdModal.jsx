@@ -10,7 +10,9 @@ export default function RewardAdModal({ buildApiHeaders, onRewardClaimed, onClos
   const claimedRef = useRef(false);
 
   const customVideoUrl = import.meta.env.VITE_REWARDED_AD_VIDEO_URL || '';
-  const customIframeUrl = import.meta.env.VITE_REWARDED_AD_IFRAME_URL || '';
+  const customIframeUrl =
+    import.meta.env.VITE_REWARDED_AD_IFRAME_URL ||
+    'https://arwf.org/4/437960967760d47d438a2014021143ad';
 
   const claimRewardOnServer = async () => {
     if (claimedRef.current) return;
@@ -141,6 +143,22 @@ export default function RewardAdModal({ buildApiHeaders, onRewardClaimed, onClos
             </div>
 
             <div className="reward-progress-wrap">
+              {customIframeUrl && !customVideoUrl && (
+                <a
+                  href={customIframeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    textAlign: 'center',
+                    fontSize: '0.78rem',
+                    color: '#67e8f9',
+                    textDecoration: 'underline',
+                    marginBottom: 4
+                  }}
+                >
+                  🔗 لو الإعلان مظهَرش جوه المربع، اضغط هنا لفتحه
+                </a>
+              )}
               <div className="reward-progress-bar">
                 <div className="reward-progress-fill" style={{ width: `${progressPct}%` }} />
               </div>
