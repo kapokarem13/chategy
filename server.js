@@ -917,32 +917,31 @@ async function synthesizeWithEdgeEgyptian(cleanedText, safeVoice, timeoutMs = 75
   }
 }
 
-async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, allowElevenLabs = false) {
+async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, isOwnerOnly = false) {
   const cleaned = normalizeTextForTts(rawText);
   if (!cleaned) return null;
 
   const safeVoice = ALLOWED_VOICES.includes(voice) ? voice : 'Puck';
-  const cacheKey = `${safeVoice}::${cleaned}`;
+  const cacheKey = `${isOwnerOnly ? 'owner' : 'std'}::${safeVoice}::${cleaned}`;
   if (ttsAudioCache.has(cacheKey)) {
     return ttsAudioCache.get(cacheKey);
   }
 
-  // 1. Primary (Original Charismatic Egyptian Puck / Kore): Gemini 3.8 / 2.5 Studio TTS (supports multi-key rotation!)
-  let result = await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs);
+  let result = null;
 
-  // 2. Fallback (Genuine Egyptian Cairo Neural Voices — Shakir / Salma): Azure Speech F0
+  // Developer Account ONLY (kapokarem13@gmail.com): Ultra-fast ElevenLabs Flash v2.5 first (~0.25s!)
+  if (isOwnerOnly) {
+    result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 10000));
+  }
+
+  // Standard (All users & Owner fallback): Gemini 3.8 / 2.5 Studio TTS (supports multi-key rotation!)
+  if (!result) {
+    result = await synthesizeWithGeminiTts(cleaned, safeVoice, apiKey, timeoutMs);
+  }
+
+  // Optional Azure Egyptian fallback if configured
   if (!result) {
     result = await synthesizeWithAzureEgyptian(cleaned, safeVoice, Math.min(timeoutMs, 10000));
-  }
-
-  // 3. Free Zero-Key Egyptian Neural Fallback (ar-EG-ShakirNeural / ar-EG-SalmaNeural): Edge Neural TTS
-  if (!result) {
-    result = await synthesizeWithEdgeEgyptian(cleaned, safeVoice, Math.min(timeoutMs, 7500));
-  }
-
-  // 4. Fallback (Owner & Paid users only): ElevenLabs Flash v2.5
-  if (!result && allowElevenLabs) {
-    result = await synthesizeWithElevenLabs(cleaned, safeVoice, Math.min(timeoutMs, 9000));
   }
 
   if (result) {
@@ -2149,9 +2148,9 @@ app.post('/api/tts', async (req, res) => {
 
     const user = await authenticateRequest(req);
     const status = await getCreditStatus(req, user);
-    const allowElevenLabs = Boolean(status.isUnlimited || (status.plan && status.plan !== 'free'));
+    const isOwnerOnly = Boolean(status.isUnlimited);
 
-    const result = await synthesizeTtsBase64(text, voice, apiKey, 14000, allowElevenLabs);
+    const result = await synthesizeTtsBase64(text, voice, apiKey, 14000, isOwnerOnly);
     if (!result) {
       return res.status(503).json({ error: 'تعذر تجهيز الصوت دلوقتي، جرب تاني بعد لحظات.' });
     }
@@ -2290,8 +2289,8 @@ app.post('/api/live-voice', async (req, res) => {
     }
 
     // Immediately synthesize human Egyptian voice on the SAME server call
-    const allowElevenLabs = Boolean(status.isUnlimited || (status.plan && status.plan !== 'free'));
-    const audioResult = await synthesizeTtsBase64(replyText, voice, apiKey, 12000, allowElevenLabs).catch(() => null);
+    const isOwnerOnly = Boolean(status.isUnlimited);
+    const audioResult = await synthesizeTtsBase64(replyText, voice, apiKey, 12000, isOwnerOnly).catch(() => null);
     const updatedQuota = await chargeCredits(req, user, COST_MESSAGE);
 
     return res.json({
