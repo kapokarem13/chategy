@@ -36,6 +36,7 @@ import {
   Trash2,
   Tv,
   UserRound,
+  Users,
   Volume2,
   VolumeX,
   X
@@ -68,6 +69,7 @@ import VideoPlayerCard from './VideoPlayerCard.jsx';
 import PricingModal from './PricingModal.jsx';
 import RewardAdModal from './RewardAdModal.jsx';
 import DonationsModal from './DonationsModal.jsx';
+import CommunityChatModal from './CommunityChatModal.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
 const VALID_MODES = ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
@@ -287,6 +289,7 @@ export default function App() {
   const [showPricing, setShowPricing] = useState(false);
   const [showRewardAd, setShowRewardAd] = useState(false);
   const [showDonations, setShowDonations] = useState(false);
+  const [showCommunityChat, setShowCommunityChat] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
@@ -2217,6 +2220,15 @@ export default function App() {
             </button>
             <button
               type="button"
+              className="install-btn community-cta-btn"
+              style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
+              onClick={() => setShowCommunityChat(true)}
+            >
+              <Users size={15} />
+              شات المجتمع أونلاين 🌍
+            </button>
+            <button
+              type="button"
               className="install-btn donor-cta-btn"
               style={{ marginTop: 4, padding: '7px 10px', fontSize: '0.78rem' }}
               onClick={() => setShowDonations(true)}
@@ -2664,6 +2676,15 @@ export default function App() {
           isOwner={isOwner}
           buildApiHeaders={buildApiHeaders}
           onClose={() => setShowDonations(false)}
+        />
+      )}
+
+      {showCommunityChat && (
+        <CommunityChatModal
+          user={user}
+          isOwner={isOwner}
+          onSignIn={handleGoogleSignIn}
+          onClose={() => setShowCommunityChat(false)}
         />
       )}
 

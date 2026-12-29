@@ -36,12 +36,22 @@ rules_version = '2';
 // Collection topDonors (ID: ownerId or manual_{ts}) ->
 //   displayName, totalAmountEgp, donationsCount, lastMessage, updatedAt (public zero-PII leaderboard)
 //
+// Collection communityMessages (ID: auto-generated) ->
+//   senderId: string (required, immutable, == request.auth.uid, size 1..128)
+//   senderName: string (required, immutable, size 1..60, zero PII)
+//   senderPhoto: string (required, immutable, '' or https:// URL size <= 512)
+//   isOwner: bool (required, immutable, true only if isAdmin())
+//   room: string (required, immutable, enum: general | games | tech)
+//   text: string (required, immutable, size 1..500)
+//   createdAt: int (required, immutable, within server time window)
+//
 // Access Matrix:
 // - conversations: get/list/create/update/delete -> owner only (ownerId == request.auth.uid)
 // - wallets: get -> owner or admin; list -> admin only; create -> owner (free/0 credits only, verified email) or admin; update/delete -> admin only
 // - upgradeRequests: get/list -> owner or admin; create -> owner (pending only, verified email); update -> admin only; delete -> owner (pending) or admin
 // - donationRequests: get/list -> owner or admin; create -> owner (pending only, verified email, instapay); update -> admin only; delete -> owner (pending) or admin
 // - topDonors: get/list -> public (zero PII); create/update/delete -> admin only
+// - communityMessages: get/list -> authenticated users (zero PII); create -> verified-email user (senderId == uid, isOwner only if admin); update -> denied; delete -> sender or admin
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -311,6 +321,28 @@ service cloud.firestore {
           && resource.data.status == 'pending');
     }
 
+    function isValidCommunityMessage(data) {
+      return hasRequiredFields(data, ['senderId', 'senderName', 'senderPhoto', 'isOwner', 'room', 'text', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['senderId', 'senderName', 'senderPhoto', 'isOwner', 'room', 'text', 'createdAt'])
+        && data.senderId is string
+        && data.senderId.size() >= 1
+        && data.senderId.size() <= 128
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 60
+        && data.senderPhoto is string
+        && data.senderPhoto.size() <= 512
+        && (data.senderPhoto == '' || data.senderPhoto.matches('^https://.*'))
+        && data.isOwner is bool
+        && data.room is string
+        && data.room in ['general', 'games', 'tech']
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 500
+        && data.createdAt is int
+        && data.createdAt > 0;
+    }
+
     match /topDonors/{donorId} {
       allow get, list: if true;
 
@@ -321,6 +353,22 @@ service cloud.firestore {
         && isValidTopDonor(request.resource.data);
 
       allow delete: if isAdmin();
+    }
+
+    match /communityMessages/{messageId} {
+      allow get, list: if isAuthenticated();
+
+      allow create: if hasVerifiedEmail()
+        && isValidCommunityMessage(request.resource.data)
+        && request.resource.data.senderId == request.auth.uid
+        && (request.resource.data.isOwner == false || isAdmin())
+        && request.resource.data.createdAt <= request.time.toMillis() + 60000
+        && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.senderId == request.auth.uid);
     }
 
     match /{document=**} {
