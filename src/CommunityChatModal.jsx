@@ -14,6 +14,7 @@ import {
   where
 } from 'firebase/firestore';
 import {
+  ArrowRight,
   Bot,
   Crown,
   Gamepad2,
@@ -507,129 +508,202 @@ export default function CommunityChatModal({ user, isOwner, buildApiHeaders, onS
     </>
   );
 
+  const activeRoomTitle =
+    section === 'public'
+      ? '🌍 الشات العام — كل الناس أونلاين'
+      : section === 'match'
+        ? matchStatus === 'matched'
+          ? `🎲 شات خاص (2 بس) مع ${partnerName || 'مستخدم أونلاين'}`
+          : '🎲 ماتشميكنج ثنائي (2 بس)'
+        : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 غرفة جيمنج'}`;
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal community-chat-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="pricing-head">
-          <div className="pricing-title">
-            <Users size={20} color="#34d399" />
-            <h3>شات المجتمع أونلاين</h3>
-            <span className="community-live-pill">● أونلاين</span>
+    <div className="community-fullscreen-backdrop">
+      <div className="community-chat-modal">
+        {/* Top Full-Screen App Header */}
+        <header className="community-app-header">
+          <div className="community-app-brand">
+            <button
+              type="button"
+              className="community-back-btn"
+              onClick={onClose}
+              aria-label="رجوع لشات إيجي"
+            >
+              <ArrowRight size={17} />
+              <span>رجوع لشات إيجي</span>
+            </button>
+            <div className="community-app-title-wrap">
+              <Users size={20} color="#34d399" />
+              <h3>شات المجتمع أونلاين</h3>
+              <span className="community-live-pill">● أونلاين</span>
+            </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
             <X size={18} />
           </button>
-        </div>
+        </header>
 
-        {/* Main 3 Mode Tabs: Public | 1v1 Matchmaking | Gaming Rooms */}
-        <div className="community-rooms-bar">
-          <button
-            type="button"
-            className={`community-room-tab ${section === 'public' ? 'active' : ''}`}
-            onClick={() => setSection('public')}
-          >
-            <Globe size={14} style={{ verticalAlign: 'middle', marginLeft: 5 }} />
-            الشات العام
-          </button>
-          <button
-            type="button"
-            className={`community-room-tab ${section === 'match' ? 'active' : ''}`}
-            onClick={() => setSection('match')}
-          >
-            <Shuffle size={14} style={{ verticalAlign: 'middle', marginLeft: 5 }} />
-            ماتشميكنج (2 بس)
-          </button>
-          <button
-            type="button"
-            className={`community-room-tab ${section === 'gaming' ? 'active' : ''}`}
-            onClick={() => setSection('gaming')}
-          >
-            <Gamepad2 size={14} style={{ verticalAlign: 'middle', marginLeft: 5 }} />
-            غرف الجيمنج (7 ألعاب)
-          </button>
-        </div>
-
-        {/* Sub-tabs for the 7 Gaming Rooms */}
-        {section === 'gaming' && (
-          <div className="community-games-strip">
-            {GAMING_ROOMS.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                className={`community-game-pill ${gamingRoom === g.id ? 'active' : ''}`}
-                onClick={() => setGamingRoom(g.id)}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {!user ? (
-          <div className="community-guest-gate">
-            <Users size={38} color="#34d399" />
-            <h4>ادخل اتكلم أونلاين مع الناس والـ AI! 🌍💬</h4>
-            <p>
-              سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، غرف الجيمنج، أو الماتشميكنج الثنائي وتستدعي شات إيجي معاكم!
-            </p>
-            <button type="button" className="btn-primary" onClick={() => onSignIn?.()}>
-              <LogIn size={16} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
-              سجّل بحساب Google وادخل الشات
+        {/* Mobile Compact Tabs (hidden on desktop where sidebar is shown) */}
+        <div className="community-mobile-nav">
+          <div className="community-rooms-bar">
+            <button
+              type="button"
+              className={`community-room-tab ${section === 'public' ? 'active' : ''}`}
+              onClick={() => setSection('public')}
+            >
+              <Globe size={14} style={{ verticalAlign: 'middle', marginLeft: 5 }} />
+              الشات العام
+            </button>
+            <button
+              type="button"
+              className={`community-room-tab ${section === 'match' ? 'active' : ''}`}
+              onClick={() => setSection('match')}
+            >
+              <Shuffle size={14} style={{ verticalAlign: 'middle', marginLeft: 5 }} />
+              ماتشميكنج (2 بس)
+            </button>
+            <button
+              type="button"
+              className={`community-room-tab ${section === 'gaming' ? 'active' : ''}`}
+              onClick={() => setSection('gaming')}
+            >
+              <Gamepad2 size={14} style={{ verticalAlign: 'middle', marginLeft: 5 }} />
+              غرف الجيمنج (7)
             </button>
           </div>
-        ) : section === 'match' && matchStatus !== 'matched' ? (
-          <div className="community-guest-gate">
-            <Shuffle size={42} color="#67e8f9" className={matchStatus === 'searching' ? 'spin-slow' : ''} />
-            <h4>
-              {matchStatus === 'searching'
-                ? 'جاري البحث عن شخص أونلاين دلوقتي... 🔍'
-                : 'شات ماتشميكنج ثنائي (2 بس مع بعض!) 🎲'}
-            </h4>
-            <p>
-              {matchStatus === 'searching'
-                ? 'أول ما شخص تاني يضغط بحث، هتدخلوا سوا في غرفة خاصة بيكم إنتوا الاتنين بس — وتقدروا تستدعوا شات إيجي AI يهزّر معاكم!'
-                : 'اضغط بحث وهندخّلك في شات خاص 1 ضد 1 مع شخص عشوائي أونلاين — وتقدروا تستدعوا شات إيجي مع بعض في أي لحظة!'}
-            </p>
-            {errorMsg && <div className="community-error">{errorMsg}</div>}
-            {matchStatus === 'searching' ? (
-              <button type="button" className="btn-secondary" onClick={() => leaveMatch(false)}>
-                إلغاء البحث
+          {section === 'gaming' && (
+            <div className="community-games-strip">
+              {GAMING_ROOMS.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`community-game-pill ${gamingRoom === g.id ? 'active' : ''}`}
+                  onClick={() => setGamingRoom(g.id)}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Full-Screen App Body: Desktop Sidebar + Main Chat Stage */}
+        <div className="community-app-body">
+          <aside className="community-sidebar">
+            <div className="community-sidebar-section">
+              <div className="community-sidebar-label">الغرف الرئيسية</div>
+              <button
+                type="button"
+                className={`community-channel-btn ${section === 'public' ? 'active' : ''}`}
+                onClick={() => setSection('public')}
+              >
+                <Globe size={16} />
+                <span>الشات العام</span>
               </button>
-            ) : (
-              <button type="button" className="btn-primary" onClick={startMatchmaking}>
-                <Shuffle size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
-                ابحث عن شخص أونلاين الآن 🔍
+              <button
+                type="button"
+                className={`community-channel-btn ${section === 'match' ? 'active' : ''}`}
+                onClick={() => setSection('match')}
+              >
+                <Shuffle size={16} />
+                <span>ماتشميكنج (2 بس)</span>
               </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {section === 'match' && matchStatus === 'matched' && (
-              <div className="community-match-bar">
-                <span>
-                  💬 شات خاص مع: <strong>{partnerName || 'مستخدم أونلاين'}</strong> (2 فقط)
-                </span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="community-match-action"
-                    onClick={() => leaveMatch(true)}
-                  >
-                    <RefreshCw size={12} /> حد تاني
-                  </button>
-                  <button
-                    type="button"
-                    className="community-match-action danger"
-                    onClick={() => leaveMatch(false)}
-                  >
-                    إنهاء
-                  </button>
-                </div>
+            </div>
+
+            <div className="community-sidebar-section">
+              <div className="community-sidebar-label">
+                <Gamepad2 size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
+                غرف الجيمنج (7 ألعاب)
               </div>
+              {GAMING_ROOMS.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`community-channel-btn ${section === 'gaming' && gamingRoom === g.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setSection('gaming');
+                    setGamingRoom(g.id);
+                  }}
+                >
+                  <span>{g.label}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <main className="community-main-stage">
+            <div className="community-stage-banner">
+              <span>{activeRoomTitle}</span>
+              <span className="community-stage-hint">تقدر تستدعي شات إيجي 🤖 في أي لحظة</span>
+            </div>
+
+            {!user ? (
+              <div className="community-guest-gate">
+                <Users size={44} color="#34d399" />
+                <h4>ادخل اتكلم أونلاين مع الناس والـ AI! 🌍💬</h4>
+                <p>
+                  سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، غرف الجيمنج، أو الماتشميكنج الثنائي وتستدعي شات إيجي معاكم!
+                </p>
+                <button type="button" className="btn-primary" onClick={() => onSignIn?.()}>
+                  <LogIn size={16} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
+                  سجّل بحساب Google وادخل الشات
+                </button>
+              </div>
+            ) : section === 'match' && matchStatus !== 'matched' ? (
+              <div className="community-guest-gate">
+                <Shuffle size={48} color="#67e8f9" className={matchStatus === 'searching' ? 'spin-slow' : ''} />
+                <h4>
+                  {matchStatus === 'searching'
+                    ? 'جاري البحث عن شخص أونلاين دلوقتي... 🔍'
+                    : 'شات ماتشميكنج ثنائي (2 بس مع بعض!) 🎲'}
+                </h4>
+                <p>
+                  {matchStatus === 'searching'
+                    ? 'أول ما شخص تاني يضغط بحث، هتدخلوا سوا في غرفة خاصة بيكم إنتوا الاتنين بس — وتقدروا تستدعوا شات إيجي AI يهزّر معاكم!'
+                    : 'اضغط بحث وهندخّلك في شات خاص 1 ضد 1 مع شخص عشوائي أونلاين — وتقدروا تستدعوا شات إيجي مع بعض في أي لحظة!'}
+                </p>
+                {errorMsg && <div className="community-error">{errorMsg}</div>}
+                {matchStatus === 'searching' ? (
+                  <button type="button" className="btn-secondary" onClick={() => leaveMatch(false)}>
+                    إلغاء البحث
+                  </button>
+                ) : (
+                  <button type="button" className="btn-primary" onClick={startMatchmaking}>
+                    <Shuffle size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
+                    ابحث عن شخص أونلاين الآن 🔍
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {section === 'match' && matchStatus === 'matched' && (
+                  <div className="community-match-bar">
+                    <span>
+                      💬 شات خاص مع: <strong>{partnerName || 'مستخدم أونلاين'}</strong> (2 فقط)
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="community-match-action"
+                        onClick={() => leaveMatch(true)}
+                      >
+                        <RefreshCw size={12} /> حد تاني
+                      </button>
+                      <button
+                        type="button"
+                        className="community-match-action danger"
+                        onClick={() => leaveMatch(false)}
+                      >
+                        إنهاء
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {renderMessagesArea()}
+              </>
             )}
-            {renderMessagesArea()}
-          </>
-        )}
+          </main>
+        </div>
       </div>
     </div>
   );
