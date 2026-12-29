@@ -2083,68 +2083,6 @@ export default function App() {
           </div>
 
           <div className="sidebar-group">
-            <button
-              type="button"
-              className={`voice-settings-toggle ${voiceSettingsOpen ? 'open' : ''}`}
-              onClick={() => setVoiceSettingsOpen((v) => !v)}
-              aria-expanded={voiceSettingsOpen}
-            >
-              <span className="voice-settings-title">
-                <SlidersHorizontal size={15} />
-                إعدادات الصوت
-              </span>
-              <ChevronDown
-                size={15}
-                className={`voice-settings-chevron ${voiceSettingsOpen ? 'open' : ''}`}
-              />
-            </button>
-
-            {voiceSettingsOpen && (
-              <div className="voice-settings-panel">
-                <div className="voice-settings-field">
-                  <div className="sidebar-label">أسلوب الكلام</div>
-                  <select
-                    className="sidebar-tone-select"
-                    value={tone}
-                    onChange={(e) => setTone(e.target.value)}
-                    aria-label="أسلوب الكلام"
-                  >
-                    <option value="egyptian">لهجة مصرية طبيعية</option>
-                    <option value="bilingual">مصري + مصطلحات إنجليزية</option>
-                    <option value="arabic">فصحى مبسطة</option>
-                  </select>
-                </div>
-
-                <div className="voice-settings-field">
-                  <div className="sidebar-label">الشخص اللي بيتكلم (10 أصوات)</div>
-                  <select
-                    className="sidebar-tone-select"
-                    value={voiceName}
-                    onChange={(e) => setVoiceName(e.target.value)}
-                    aria-label="الشخص اللي بيتكلم"
-                  >
-                    {VOICES.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <button
-                  type="button"
-                  className={`sidebar-mode-btn ${autoPlayVoice ? 'active' : ''}`}
-                  onClick={() => setAutoPlayVoice((v) => !v)}
-                  title="تشغيل الريكورد تلقائياً أول ما يتحمل أو الانتظار لحد ما تدوس تشغيل"
-                >
-                  {autoPlayVoice ? <Volume2 size={15} /> : <VolumeX size={15} />}
-                  {autoPlayVoice ? 'تشغيل الريكورد تلقائياً: شغال' : 'تشغيل الريكورد تلقائياً: مقفول'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="sidebar-group">
             <div className="sidebar-label">المحادثات المحفوظة</div>
             {!user ? (
               <div className="conv-empty">أنت داخل كزائر — سجّل دخولك بـ Google لحفظ محادثاتك.</div>
@@ -2280,6 +2218,67 @@ export default function App() {
                 {savingNotice || (user ? 'حفظ' : 'حفظ')}
               </button>
             )}
+
+            <div className="header-voice-wrap">
+              <button
+                type="button"
+                className={`header-voice-btn ${voiceSettingsOpen ? 'open' : ''}`}
+                onClick={() => setVoiceSettingsOpen((v) => !v)}
+                aria-expanded={voiceSettingsOpen}
+                title="إعدادات الصوت واللهجة"
+              >
+                <SlidersHorizontal size={15} />
+                <span>إعدادات الصوت</span>
+                <ChevronDown
+                  size={14}
+                  className={`voice-settings-chevron ${voiceSettingsOpen ? 'open' : ''}`}
+                />
+              </button>
+
+              {voiceSettingsOpen && (
+                <div className="header-voice-popover">
+                  <div className="voice-settings-field">
+                    <div className="sidebar-label">أسلوب الكلام</div>
+                    <select
+                      className="sidebar-tone-select"
+                      value={tone}
+                      onChange={(e) => setTone(e.target.value)}
+                      aria-label="أسلوب الكلام"
+                    >
+                      <option value="egyptian">لهجة مصرية طبيعية</option>
+                      <option value="bilingual">مصري + مصطلحات إنجليزية</option>
+                      <option value="arabic">فصحى مبسطة</option>
+                    </select>
+                  </div>
+
+                  <div className="voice-settings-field">
+                    <div className="sidebar-label">الشخص اللي بيتكلم</div>
+                    <select
+                      className="sidebar-tone-select"
+                      value={voiceName}
+                      onChange={(e) => setVoiceName(e.target.value)}
+                      aria-label="الشخص اللي بيتكلم"
+                    >
+                      {VOICES.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    className={`sidebar-mode-btn ${autoPlayVoice ? 'active' : ''}`}
+                    onClick={() => setAutoPlayVoice((v) => !v)}
+                    title="تشغيل الريكورد تلقائياً أول ما يتحمل أو الانتظار لحد ما تدوس تشغيل"
+                  >
+                    {autoPlayVoice ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                    {autoPlayVoice ? 'تشغيل الريكورد تلقائياً: شغال' : 'تشغيل الريكورد تلقائياً: مقفول'}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

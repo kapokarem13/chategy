@@ -3242,3 +3242,55 @@ select {
     font-size: 0.74rem;
   }
 }
+
+/* ================= TOP-LEFT VOICE SETTINGS POPOVER ================= */
+.header-voice-wrap {
+  position: relative;
+}
+
+.header-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-accent);
+  background: rgba(9, 30, 42, 0.82);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.header-voice-btn:hover,
+.header-voice-btn.open {
+  background: rgba(16, 62, 74, 0.92);
+  border-color: rgba(52, 211, 153, 0.75);
+}
+
+.header-voice-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(275px, 86vw);
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(7, 24, 34, 0.95);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-accent);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 65;
+}
+
+@media (max-width: 560px) {
+  .header-voice-btn span {
+    display: none;
+  }
+}
