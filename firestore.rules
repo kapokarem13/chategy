@@ -1167,6 +1167,37 @@ service cloud.firestore {
         || (isAuthenticated() && resource.data.hostUid == request.auth.uid);
     }
 
+    function isValidRoomMusic(data, roomId) {
+      return hasRequiredFields(data, ['room', 'videoId', 'title', 'requestedByUid', 'requestedByName', 'startedAt'])
+        && hasOnlyAllowedFields(data, ['room', 'videoId', 'title', 'requestedByUid', 'requestedByName', 'startedAt'])
+        && data.room is string
+        && data.room == roomId
+        && data.room in ['general', 'gta5', 'fortnite', 'rocket', 'efootball', 'fifa', 'pubg', 'roblox']
+        && data.videoId is string
+        && data.videoId.matches('^[A-Za-z0-9_-]{11}$')
+        && data.title is string
+        && data.title.trim().size() >= 1
+        && data.title.size() <= 140
+        && data.requestedByUid is string
+        && data.requestedByUid == request.auth.uid
+        && data.requestedByName is string
+        && data.requestedByName.trim().size() >= 1
+        && data.requestedByName.size() <= 60
+        && data.startedAt is int
+        && data.startedAt <= request.time.toMillis() + 60000
+        && data.startedAt >= request.time.toMillis() - 300000;
+    }
+
+    match /communityMusic/{roomId} {
+      allow get, list: if isAuthenticated();
+
+      allow create, update: if hasVerifiedEmail()
+        && isValidRoomMusic(request.resource.data, roomId);
+
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.requestedByUid == request.auth.uid);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

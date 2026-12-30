@@ -24,6 +24,7 @@ import {
   LogIn,
   Mic,
   MicOff,
+  Music,
   Phone,
   PhoneCall,
   PhoneIncoming,
@@ -36,6 +37,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  VolumeX,
   X
 } from 'lucide-react';
 import { db } from './firebase';
@@ -177,6 +179,86 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     }
     return { col: 'communityGames', parentId: '', room: activePublicRoom };
   }, [section, activeFriendChatId, matchStatus, activeMatchId, activePublicRoom]);
+
+  // Live Room DJ Music Player state (each user can close/mute locally without stopping it for others!)
+  const [roomMusic, setRoomMusic] = useState(null);
+  const [dismissedMusicKey, setDismissedMusicKey] = useState('');
+  const [musicBusy, setMusicBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user || (section !== 'public' && section !== 'gaming')) {
+      setRoomMusic(null);
+      return undefined;
+    }
+    const musicRef = doc(db, 'communityMusic', activePublicRoom);
+    const unsub = onSnapshot(
+      musicRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setRoomMusic(null);
+          return;
+        }
+        const data = snap.data();
+        // Auto-expire songs older than 30 minutes
+        if (Date.now() - (data.startedAt || 0) > 30 * 60 * 1000) {
+          setRoomMusic(null);
+          return;
+        }
+        setRoomMusic(data);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [user, section, activePublicRoom]);
+
+  const playSongInRoom = async (songQuery) => {
+    if (!user || musicBusy) return;
+    if (section !== 'public' && section !== 'gaming') return;
+    const cleanQ = String(songQuery || '').trim();
+    if (!cleanQ) return;
+    setMusicBusy(true);
+    setErrorMsg('');
+    try {
+      const headers = buildApiHeaders ? await buildApiHeaders() : { 'Content-Type': 'application/json' };
+      const resp = await fetch('/api/search-song', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ query: cleanQ })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.videoId) {
+        throw new Error(data.error || 'ملقتش الأغنية دي، جرّب اسم تاني!');
+      }
+      const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+      const now = Date.now();
+      await setDoc(doc(db, 'communityMusic', activePublicRoom), {
+        room: activePublicRoom,
+        videoId: data.videoId,
+        title: String(data.title || cleanQ).trim().slice(0, 140),
+        requestedByUid: user.uid,
+        requestedByName: safeName,
+        startedAt: now
+      });
+      // Re-open locally for the requester
+      setDismissedMusicKey('');
+      // Announce in chat as ChatEGY DJ
+      await addDoc(collection(db, 'communityMessages'), {
+        senderId: user.uid,
+        senderName: 'شات إيجي AI 🤖',
+        senderPhoto: '',
+        isOwner: false,
+        isAi: true,
+        room: activePublicRoom,
+        text: `🎵 شغّلتلكوا أغنية "${String(data.title || cleanQ).slice(0, 90)}" للغرفة كلها دلوقتي! 🎧🔥 (اللي عايز يقفلها عنده بس يضغط "إغلاق عندي")`,
+        createdAt: Date.now()
+      });
+    } catch (err) {
+      console.warn('Play song error:', err);
+      setErrorMsg(err.message || 'تعذر تشغيل الأغنية حالياً.');
+    } finally {
+      setMusicBusy(false);
+    }
+  };
 
   const friendUidSet = useMemo(() => {
     const s = new Set();
@@ -1055,7 +1137,17 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       }
       setDraft('');
 
-      if (/(@شات\s*ايجي|@شات\s*إيجي|@ai|يا\s*شات\s*ايجي|يا\s*شات\s*إيجي)/i.test(clean)) {
+      // Detect live DJ song request: "شغل اغنية ..." / "شغل ..." / "play ..."
+      const songMatch =
+        (section === 'public' || section === 'gaming')
+          ? clean.match(
+              /(?:(?:@شات\s*[إا]يجي|@ai|يا\s*شات\s*[إا]يجي|يا\s*ذكاء|ذكاء)\s*)?(?:شغّ?ل(?:لي|لنا|نا)?|حط(?:لي|لنا)?|اسمعنا|سمّ?عنا)\s*(?:اغني[ةه]|أغني[ةه]|مهرجان|موسيق[ىي]|تراك|أغاني|اغاني)?\s+(.+)/i
+            ) || clean.match(/^(?:play|\/play)\s+(.+)/i)
+          : null;
+
+      if (songMatch && songMatch[1]?.trim()) {
+        playSongInRoom(songMatch[1].trim());
+      } else if (/(@شات\s*ايجي|@شات\s*إيجي|@ai|يا\s*شات\s*ايجي|يا\s*شات\s*إيجي)/i.test(clean)) {
         summonAiInRoom(clean);
       }
     } catch (err) {
@@ -1080,12 +1172,61 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     }
   };
 
+  const musicTrackKey = roomMusic ? `${roomMusic.videoId}_${roomMusic.startedAt}` : '';
+  const isMusicLocallyClosed = Boolean(musicTrackKey && dismissedMusicKey === musicTrackKey);
+
   const renderMessagesArea = () => (
     <>
+      {(section === 'public' || section === 'gaming') && roomMusic && !isMusicLocallyClosed && (
+        <div className="community-music-bar">
+          <div className="community-music-head">
+            <div className="community-music-meta">
+              <Music size={16} color="#e879f9" className="pulse-icon" />
+              <div style={{ minWidth: 0 }}>
+                <div className="community-music-title" title={roomMusic.title}>
+                  🎵 {roomMusic.title}
+                </div>
+                <div className="community-music-by">
+                  شغّلها: {roomMusic.requestedByName} • شغالة لكل الغرفة (اكتب "شغل اغنية [الاسم]" لتغييرها)
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="community-match-action danger"
+              onClick={() => setDismissedMusicKey(musicTrackKey)}
+              title="اقفل الأغنية عندك أنت بس (هتفضل شغالة عند الباقي)"
+            >
+              <VolumeX size={13} /> إغلاق عندي بس
+            </button>
+          </div>
+          <iframe
+            key={musicTrackKey}
+            className="community-music-frame"
+            src={`https://www.youtube.com/embed/${roomMusic.videoId}?autoplay=1&rel=0&modestbranding=1`}
+            title={roomMusic.title}
+            allow="autoplay; encrypted-media; picture-in-picture"
+          />
+        </div>
+      )}
+
+      {(section === 'public' || section === 'gaming') && roomMusic && isMusicLocallyClosed && (
+        <div className="community-music-reopen">
+          <span>🎵 شغالة حالياً في الغرفة: <strong>{roomMusic.title.slice(0, 48)}</strong> (مقفولة عندك بس)</span>
+          <button
+            type="button"
+            className="community-match-action accept"
+            onClick={() => setDismissedMusicKey('')}
+          >
+            <Music size={12} /> تشغيل عندي
+          </button>
+        </div>
+      )}
+
       <div className="community-messages-list">
         {visibleMessages.length === 0 && (
           <div className="community-empty">
-            مفيش رسايل هنا لسه — ابدأ الكلام أو اضغط <strong>استدعاء شات إيجي 🤖</strong> عشان يهزّر معاكم! 👋
+            مفيش رسايل هنا لسه — ابدأ الكلام، أو اكتب <strong>شغل اغنية [اسم الأغنية] 🎵</strong>، أو اضغط <strong>استدعاء شات إيجي 🤖</strong>! 👋
           </div>
         )}
         {visibleMessages.map((m) => {

@@ -2626,6 +2626,57 @@ app.post('/api/community-ai', async (req, res) => {
   }
 });
 
+// Live Community Room DJ: search any Arabic/Egyptian/English song on YouTube (zero API key needed!)
+app.post('/api/search-song', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({ error: 'سجّل بحساب Google الأول عشان تشغّل أغاني في الشات.' });
+    }
+    const rawQuery = String(req.body?.query || '').trim().slice(0, 120);
+    if (!rawQuery) {
+      return res.status(400).json({ error: 'اكتب اسم الأغنية اللي عايز تشغّلها.' });
+    }
+
+    const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${rawQuery} audio`)}`;
+    const r = await fetch(ytUrl, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language': 'ar,en;q=0.9'
+      },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!r.ok) {
+      return res.status(503).json({ error: 'تعذر البحث عن الأغنية حالياً، جرّب تاني.' });
+    }
+
+    const html = await r.text();
+    const match = html.match(
+      /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"/
+    );
+    if (!match) {
+      return res.status(404).json({ error: 'ملقتش الأغنية دي، جرّب تكتب اسم الأغنية والمطرب أوضح!' });
+    }
+
+    const videoId = match[1];
+    let title = match[2];
+    try {
+      title = JSON.parse(`"${title.replace(/"/g, '\\"')}"`);
+    } catch {
+      // keep raw title
+    }
+
+    return res.json({
+      videoId,
+      title: String(title || rawQuery).trim().slice(0, 140)
+    });
+  } catch (err) {
+    console.error('Song search error:', err);
+    return res.status(500).json({ error: 'حصلت مشكلة أثناء البحث عن الأغنية.' });
+  }
+});
+
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir));
 
