@@ -12,14 +12,13 @@ import {
   setDoc
 } from 'firebase/firestore';
 import {
-  ChevronDown,
-  ChevronUp,
+  ArrowRight,
   ExternalLink,
   Heart,
+  Home,
   MessageCircle,
   Play,
   Plus,
-  RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
@@ -306,7 +305,7 @@ function ReelItemCard({
           <iframe
             ref={iframeRef}
             className="reel-iframe"
-            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&loop=1&playlist=${reel.videoId}&modestbranding=1&enablejsapi=1`}
+            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
             title="ChatEGY Reel"
             allow="autoplay; encrypted-media"
           />
@@ -426,28 +425,13 @@ function ReelSponsorAdSlide({ isActive }) {
   }, [isActive]);
 
   return (
-    <article className="reel-slide reel-ad-slide">
-      <div className="reel-ad-card native-live">
-        <span className="reel-ad-badge">
-          <Sparkles size={13} /> إعلان ممول
-        </span>
-        <div ref={slotHostRef} className="reel-native-ad-slot" />
-        <a
-          href={ADSTERRA_SMARTLINK}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="reel-ad-cta-mini"
-        >
-          <ExternalLink size={14} />
-          <span>عرض إضافي من الراعي</span>
-        </a>
-        <span className="reel-ad-skip-hint">اسحب لفوق لتكملة الريلز ↑</span>
-      </div>
+    <article className="reel-slide reel-ad-slide-full">
+      <div ref={slotHostRef} className="reel-native-ad-full" />
     </article>
   );
 }
 
-export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
+export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const [reels, setReels] = useState([]);
   const [egyptianReels, setEgyptianReels] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
@@ -745,60 +729,12 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
 
   return (
     <div className="reels-stage">
-      {/* Floating Top Overlay Controls */}
-      <div className="reels-top-controls">
-        <div className="reels-nav-btns">
-          <button
-            type="button"
-            className="reels-mini-btn"
-            onClick={() => {
-              loadEgyptianReels(true);
-              scrollToSlide(0);
-            }}
-            disabled={loadingFeed}
-            title="تحديث الريلز المصرية"
-          >
-            <RefreshCw size={15} />
-          </button>
-          <button
-            type="button"
-            className="reels-mini-btn"
-            onClick={() => scrollToSlide(activeIndex - 1)}
-            disabled={activeIndex <= 0}
-            title="الريل السابق"
-          >
-            <ChevronUp size={16} />
-          </button>
-          <button
-            type="button"
-            className="reels-mini-btn"
-            onClick={() => scrollToSlide(activeIndex + 1)}
-            disabled={activeIndex >= feedItems.length - 1}
-            title="الريل التالي"
-          >
-            <ChevronDown size={16} />
-          </button>
-          <button
-            type="button"
-            className="reels-publish-btn"
-            onClick={() => {
-              setErrorMsg('');
-              setReviewMsg('');
-              setPublishOpen(true);
-            }}
-          >
-            <Plus size={14} />
-            <span>نشر ريل</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Vertical Snap-Scroll Reels Feed */}
+      {/* Vertical Snap-Scroll Reels Feed (100% full-screen edge-to-edge!) */}
       <div ref={feedRef} className="reels-feed" onScroll={handleFeedScroll}>
         {feedItems.length === 0 ? (
           <div className="reel-slide">
             <div className="community-empty">
-              {loadingFeed ? 'جاري تحميل أحدث الريلز المصرية الحقيقية 🇪🇬🎬...' : 'اضغط تحديث لتحميل الريلز!'}
+              {loadingFeed ? 'جاري تحميل أحدث الريلز المصرية الحقيقية 🇪🇬🎬...' : 'اضغط علامة البيت لتحديث الريلز!'}
             </div>
           </div>
         ) : (
@@ -818,6 +754,47 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
             )
           )
         )}
+      </div>
+
+      {/* Floating Transparent Bottom Overlay Buttons (Home Refresh + Publish + Back) */}
+      <div className="reels-floating-bottom-nav">
+        <button
+          type="button"
+          className="reels-float-btn"
+          onClick={() => onBack?.()}
+          title="رجوع خطوة لورا"
+          aria-label="رجوع"
+        >
+          <ArrowRight size={20} />
+        </button>
+
+        <button
+          type="button"
+          className="reels-float-btn publish"
+          onClick={() => {
+            setErrorMsg('');
+            setReviewMsg('');
+            setPublishOpen(true);
+          }}
+          title="نشر ريل من المعرض"
+        >
+          <Plus size={16} />
+          <span>نشر ريل</span>
+        </button>
+
+        <button
+          type="button"
+          className="reels-float-btn"
+          onClick={() => {
+            loadEgyptianReels(true);
+            scrollToSlide(0);
+          }}
+          disabled={loadingFeed}
+          title="تحديث كل الفيديوهات"
+          aria-label="تحديث الفيديوهات"
+        >
+          <Home size={20} />
+        </button>
       </div>
 
       {/* Publish Reel From Gallery + Full AI Safety Check Sheet */}

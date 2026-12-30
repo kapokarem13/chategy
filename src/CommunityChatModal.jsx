@@ -1536,7 +1536,9 @@ export default function CommunityChatModal({
           allow="autoplay; encrypted-media"
         />
       )}
-      <div className={`community-chat-modal ${mobileMenuOpen ? 'mobile-menu-open' : 'mobile-room-open'}`}>
+      <div
+        className={`community-chat-modal ${mobileMenuOpen ? 'mobile-menu-open' : 'mobile-room-open'} ${section === 'reels' && !mobileMenuOpen ? 'reels-immersive' : ''}`}
+      >
         {/* Top Full-Screen App Header */}
         <header className="community-app-header">
           <div className="community-app-brand">
@@ -1869,7 +1871,12 @@ export default function CommunityChatModal({
                 </button>
               </div>
             ) : section === 'reels' ? (
-              <ReelsPanel user={user} isOwner={isOwner} buildApiHeaders={buildApiHeaders} />
+              <ReelsPanel
+                user={user}
+                isOwner={isOwner}
+                buildApiHeaders={buildApiHeaders}
+                onBack={onClose}
+              />
             ) : section === 'groups' ? (
               <GroupChatPanel
                 user={user}
