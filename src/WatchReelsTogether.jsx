@@ -37,9 +37,19 @@ function extractYouTubeId(input) {
 export default function WatchReelsTogether({ user, collectionName, docId, forceOpen, onCloseLocal }) {
   const [party, setParty] = useState(null);
   const [reels, setReels] = useState([]);
+  const [egyptianReels, setEgyptianReels] = useState([]);
   const [searchInput, setSearchInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [hiddenKey, setHiddenKey] = useState('');
+
+  useEffect(() => {
+    fetch('/api/egyptian-reels')
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.reels)) setEgyptianReels(d.reels);
+      })
+      .catch(() => {});
+  }, []);
 
   // Subscribe to synchronized watchParty/active
   useEffect(() => {
@@ -78,9 +88,10 @@ export default function WatchReelsTogether({ user, collectionName, docId, forceO
   }, [user]);
 
   const playlist = useMemo(() => {
-    if (reels.length > 0) return reels;
+    const merged = [...reels, ...egyptianReels];
+    if (merged.length > 0) return merged;
     return FALLBACK_REELS;
-  }, [reels]);
+  }, [reels, egyptianReels]);
 
   const publishWatchReel = async (videoId, caption) => {
     if (!user || !collectionName || !docId || !videoId) return;

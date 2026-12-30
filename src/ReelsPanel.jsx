@@ -18,6 +18,7 @@ import {
   Heart,
   MessageCircle,
   Plus,
+  RefreshCw,
   Send,
   Sparkles,
   Trash2,
@@ -26,33 +27,6 @@ import {
 import { db } from './firebase';
 
 const ADSTERRA_SMARTLINK = 'https://arwf.org/4/437960967760d47d438a2014021143ad';
-
-const STARTER_REELS = [
-  {
-    id: 'starter-1',
-    videoId: 'b7QlX3yR2xs',
-    caption: '🎬 أهلاً بيك في ريلز شات إيجي! اسحب لفوق أو انشر ريلك دلوقتي 🔥',
-    authorName: 'شات إيجي الرسمي',
-    authorPhoto: '',
-    isStarter: true
-  },
-  {
-    id: 'starter-2',
-    videoId: 'dQw4w9WgXcQ',
-    caption: '🎵 اسحب وشوف الريلز الجاية — وتقدر تنشر أي فيديو YouTube Shorts في ثانية!',
-    authorName: 'ChatEGY Reels',
-    authorPhoto: '',
-    isStarter: true
-  },
-  {
-    id: 'starter-3',
-    videoId: 'jNQXAC9IVRw',
-    caption: '🎮 شارك لقطاتك في الجيمنج والكورة والضحك مع كل مجتمع ChatEGY!',
-    authorName: 'مجتمع الجيمنج',
-    authorPhoto: '',
-    isStarter: true
-  }
-];
 
 function extractYouTubeId(input) {
   const raw = String(input || '').trim();
@@ -214,6 +188,8 @@ function ReelSponsorAdSlide() {
 
 export default function ReelsPanel({ user, isOwner }) {
   const [reels, setReels] = useState([]);
+  const [egyptianReels, setEgyptianReels] = useState([]);
+  const [loadingFeed, setLoadingFeed] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [publishOpen, setPublishOpen] = useState(false);
   const [videoInput, setVideoInput] = useState('');
@@ -228,6 +204,25 @@ export default function ReelsPanel({ user, isOwner }) {
   const [sendingComment, setSendingComment] = useState(false);
 
   const feedRef = useRef(null);
+
+  const loadEgyptianReels = async (refresh = false) => {
+    setLoadingFeed(true);
+    try {
+      const resp = await fetch(`/api/egyptian-reels${refresh ? '?refresh=1' : ''}`);
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && Array.isArray(data.reels)) {
+        setEgyptianReels(data.reels);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingFeed(false);
+    }
+  };
+
+  useEffect(() => {
+    loadEgyptianReels(false);
+  }, []);
 
   // Subscribe to community reels
   useEffect(() => {
@@ -262,16 +257,20 @@ export default function ReelsPanel({ user, isOwner }) {
 
   // Interleave an in-feed Sponsor Ad card after every 3 reels!
   const feedItems = useMemo(() => {
-    const source = reels.length > 0 ? [...reels, ...STARTER_REELS] : STARTER_REELS;
+    const seenIds = new Set(reels.map((r) => r.videoId));
+    const merged = [
+      ...reels,
+      ...egyptianReels.filter((r) => !seenIds.has(r.videoId))
+    ];
     const out = [];
-    source.forEach((r, idx) => {
-      out.push({ kind: 'reel', key: r.id, reel: r });
+    merged.forEach((r, idx) => {
+      out.push({ kind: 'reel', key: r.id || r.videoId, reel: r });
       if ((idx + 1) % 3 === 0) {
         out.push({ kind: 'ad', key: `ad-after-${idx}` });
       }
     });
     return out;
-  }, [reels]);
+  }, [reels, egyptianReels]);
 
   // Track currently visible slide on scroll
   const handleFeedScroll = () => {
@@ -393,6 +392,18 @@ export default function ReelsPanel({ user, isOwner }) {
           <button
             type="button"
             className="reels-mini-btn"
+            onClick={() => {
+              loadEgyptianReels(true);
+              scrollToSlide(0);
+            }}
+            disabled={loadingFeed}
+            title="تحديث الريلز المصرية"
+          >
+            <RefreshCw size={15} />
+          </button>
+          <button
+            type="button"
+            className="reels-mini-btn"
             onClick={() => scrollToSlide(activeIndex - 1)}
             disabled={activeIndex <= 0}
             title="الريل السابق"
@@ -421,19 +432,27 @@ export default function ReelsPanel({ user, isOwner }) {
 
       {/* Vertical Snap-Scroll Reels Feed */}
       <div ref={feedRef} className="reels-feed" onScroll={handleFeedScroll}>
-        {feedItems.map((item, idx) =>
-          item.kind === 'ad' ? (
-            <ReelSponsorAdSlide key={item.key} />
-          ) : (
-            <ReelItemCard
-              key={item.key}
-              reel={item.reel}
-              isActive={idx === activeIndex}
-              user={user}
-              isOwner={isOwner}
-              onOpenComments={(r) => setCommentReel(r)}
-              onDeleteReel={handleDeleteReel}
-            />
+        {feedItems.length === 0 ? (
+          <div className="reel-slide">
+            <div className="community-empty">
+              {loadingFeed ? 'جاري تحميل أحدث الريلز المصرية الحقيقية 🇪🇬🎬...' : 'اضغط تحديث لتحميل الريلز!'}
+            </div>
+          </div>
+        ) : (
+          feedItems.map((item, idx) =>
+            item.kind === 'ad' ? (
+              <ReelSponsorAdSlide key={item.key} />
+            ) : (
+              <ReelItemCard
+                key={item.key}
+                reel={item.reel}
+                isActive={idx === activeIndex}
+                user={user}
+                isOwner={isOwner}
+                onOpenComments={(r) => setCommentReel(r)}
+                onDeleteReel={handleDeleteReel}
+              />
+            )
           )
         )}
       </div>

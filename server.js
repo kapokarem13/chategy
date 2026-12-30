@@ -2677,6 +2677,113 @@ app.post('/api/search-song', async (req, res) => {
   }
 });
 
+// Live Real Egyptian Reels (Trending Egyptian TikTok & YouTube Shorts) — cached 10 min
+const EGYPTIAN_REEL_QUERIES = [
+  { q: 'ترند تيك توك مصري shorts', tag: '🔥 ترند تيك توك مصري' },
+  { q: 'كوميديا مصرية ضحك shorts', tag: '😂 كوميديا مصرية' },
+  { q: 'محمد صلاح كورة مصر shorts', tag: '⚽ كورة ومصر' },
+  { q: 'جيمنج مصري ببجي فورتنايت shorts', tag: '🎮 جيمنج مصري' },
+  { q: 'مقالب ومواقف مصرية shorts', tag: '🇪🇬 ترند مصر' }
+];
+
+let egyptianReelsCache = { ts: 0, items: [] };
+
+function decodeYtString(str) {
+  try {
+    return JSON.parse(`"${String(str || '').replace(/\\"/g, '"').replace(/"/g, '\\"')}"`);
+  } catch {
+    return String(str || '');
+  }
+}
+
+async function fetchYouTubeShortsForQuery(searchQuery, tag) {
+  const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&sp=EgIYAQ%253D%253D`;
+  const r = await fetch(ytUrl, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8'
+    },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!r.ok) return [];
+  const html = await r.text();
+
+  const found = [];
+  const seen = new Set();
+
+  // Match Shorts lockups / videoRenderers with videoId + title
+  const videoRegex =
+    /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]{2,140})"/g;
+  let m;
+  while ((m = videoRegex.exec(html)) !== null && found.length < 7) {
+    const videoId = m[1];
+    if (seen.has(videoId)) continue;
+    seen.add(videoId);
+    found.push({
+      id: `eg-${videoId}`,
+      videoId,
+      caption: decodeYtString(m[2]).trim().slice(0, 150),
+      authorName: tag,
+      authorPhoto: '',
+      isStarter: true
+    });
+  }
+
+  // Also match reelWatchEndpoint shorts if present
+  const reelRegex = /"reelWatchEndpoint":\{"videoId":"([A-Za-z0-9_-]{11})"/g;
+  while ((m = reelRegex.exec(html)) !== null && found.length < 8) {
+    const videoId = m[1];
+    if (seen.has(videoId)) continue;
+    seen.add(videoId);
+    found.push({
+      id: `eg-${videoId}`,
+      videoId,
+      caption: `${tag} — ريل مصري لايف 🎬🔥`,
+      authorName: tag,
+      authorPhoto: '',
+      isStarter: true
+    });
+  }
+
+  return found;
+}
+
+app.get('/api/egyptian-reels', async (req, res) => {
+  try {
+    const forceRefresh = req.query?.refresh === '1';
+    const now = Date.now();
+    if (!forceRefresh && egyptianReelsCache.items.length >= 8 && now - egyptianReelsCache.ts < 600000) {
+      const shuffled = [...egyptianReelsCache.items].sort(() => Math.random() - 0.5);
+      return res.json({ reels: shuffled.slice(0, 24) });
+    }
+
+    const results = await Promise.allSettled(
+      EGYPTIAN_REEL_QUERIES.map((item) => fetchYouTubeShortsForQuery(item.q, item.tag))
+    );
+
+    const byId = new Map();
+    for (const r of results) {
+      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+        for (const reel of r.value) {
+          if (!byId.has(reel.videoId)) {
+            byId.set(reel.videoId, reel);
+          }
+        }
+      }
+    }
+
+    const merged = Array.from(byId.values()).sort(() => Math.random() - 0.5);
+    if (merged.length > 0) {
+      egyptianReelsCache = { ts: now, items: merged };
+    }
+    return res.json({ reels: merged.slice(0, 24) });
+  } catch (err) {
+    console.error('Egyptian reels fetch error:', err);
+    return res.json({ reels: egyptianReelsCache.items.slice(0, 24) });
+  }
+});
+
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir));
 
