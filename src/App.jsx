@@ -357,8 +357,8 @@ export default function App() {
   const [attachments, setAttachments] = useState([]);
   const [screenActive, setScreenActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [autoPlayVoice, setAutoPlayVoice] = useState(true);
-  const autoPlayVoiceRef = useRef(true);
+  const [autoPlayVoice, setAutoPlayVoice] = useState(false);
+  const autoPlayVoiceRef = useRef(false);
   const [voiceName, setVoiceName] = useState('Puck');
   const [modesOpen, setModesOpen] = useState(false);
   const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
@@ -682,8 +682,8 @@ export default function App() {
 
     try {
       let audioUrl = null;
-      const retryDelays = [0, 1200, 2200, 3500, 5000, 7000, 9000, 10000];
-      for (let attempt = 0; attempt < 25; attempt++) {
+      const retryDelays = [0, 1500];
+      for (let attempt = 0; attempt < retryDelays.length; attempt++) {
         const waitMs = retryDelays[Math.min(attempt, retryDelays.length - 1)];
         if (waitMs > 0) {
           await new Promise((r) => setTimeout(r, waitMs));
@@ -1986,8 +1986,13 @@ export default function App() {
           } else if (liveVoiceOpenRef.current) {
             setLiveStatus('idle');
           }
-        } else {
-          generateVoiceNote(finalReply, botTimestamp, autoPlayVoiceRef.current, true);
+        } else if (
+          autoPlayVoiceRef.current &&
+          activeMode !== 'tutor' &&
+          finalReply.length <= 450 &&
+          !/سلايد|slide|محاضر|lecture|ملخص المنهج/i.test(finalReply)
+        ) {
+          generateVoiceNote(finalReply, botTimestamp, true);
         }
 
         if (auth.currentUser) {
