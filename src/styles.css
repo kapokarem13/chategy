@@ -3453,3 +3453,35 @@ select {
     opacity: 0.75;
   }
 }
+
+/* ================= MAIN SCREEN DOWNLOAD APP BUTTON ================= */
+.download-gate-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 16px;
+  border-radius: 13px;
+  text-decoration: none;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #0b1120;
+  background: linear-gradient(135deg, #facc15 0%, #f59e0b 55%, #fb923c 100%);
+  border: 1px solid rgba(254, 240, 138, 0.75);
+  box-shadow: 0 10px 26px rgba(250, 204, 21, 0.28);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.download-gate-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(250, 204, 21, 0.42);
+}
+
+.download-gate-btn.sidebar-download-link {
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  border-radius: 10px;
+}

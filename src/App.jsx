@@ -1983,6 +1983,11 @@ export default function App() {
               تسجيل الدخول بحساب Google
             </button>
 
+            <a href="/download.html" className="download-gate-btn">
+              <Download size={18} />
+              تحميل تطبيق ChatEGY (ويندوز • أندرويد • آيفون)
+            </a>
+
             <button
               type="button"
               className="guest-gate-btn"
@@ -1998,7 +2003,7 @@ export default function App() {
             {installPrompt && (
               <button type="button" className="install-btn" onClick={handleInstallApp}>
                 <Download size={16} />
-                تثبيت تطبيق ChatEGY
+                تثبيت فوري على جهازك
               </button>
             )}
 
@@ -2180,6 +2185,11 @@ export default function App() {
               تسجيل الدخول بـ Google
             </button>
           )}
+
+          <a href="/download.html" className="download-gate-btn sidebar-download-link">
+            <Download size={15} />
+            تحميل التطبيق (ويندوز • أندرويد • آيفون)
+          </a>
         </div>
       </aside>
 
