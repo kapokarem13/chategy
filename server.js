@@ -1097,14 +1097,6 @@ app.post('/api/reward-ad', async (req, res) => {
     const list = getAdRewardEntries(adKey);
     const now = Date.now();
 
-    if (list.length >= MAX_ADS_PER_DAY) {
-      const status = await getCreditStatus(req, user);
-      return res.status(429).json({
-        quota: status,
-        error: `وصلت للحد اليومي لمشاهدة الإعلانات (${MAX_ADS_PER_DAY} إعلان / 24 ساعة). تقدر تشحن 100 كريدت بـ 10 ج.م أو تجرب بكرة!`
-      });
-    }
-
     const lastClaim = list[list.length - 1]?.ts || 0;
     if (now - lastClaim < MIN_AD_INTERVAL_MS) {
       const status = await getCreditStatus(req, user);
@@ -1121,7 +1113,7 @@ app.post('/api/reward-ad', async (req, res) => {
     return res.json({
       ok: true,
       added: AD_REWARD_CREDITS,
-      message: `مبروك! اتضافلك +${AD_REWARD_CREDITS} كريدت مجاناً على رصيدك (شاهدت ${list.length}/${MAX_ADS_PER_DAY} اليوم) 🎉`,
+      message: `مبروك! اتضافلك +${AD_REWARD_CREDITS} كريدت مجاناً على رصيدك (شاهدت ${list.length} إعلان اليوم — بلا حدود!) 🎉`,
       quota: updatedQuota
     });
   } catch (err) {

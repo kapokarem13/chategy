@@ -394,9 +394,9 @@ export default function PricingModal({
             <strong>🎬 كريدت مجاني بمشاهدة فيديو إعلاني</strong>
             <small>
               شاهد فيديو قصير واحصل فوراً على <strong>+10 كريدت</strong> مجاناً
-              {typeof quota?.adsWatchedToday === 'number' && typeof quota?.adsDailyLimit === 'number'
-                ? ` (شاهدت ${quota.adsWatchedToday}/${quota.adsDailyLimit} اليوم)`
-                : ''}
+              {typeof quota?.adsWatchedToday === 'number' && quota.adsWatchedToday > 0
+                ? ` (شاهدت ${quota.adsWatchedToday} إعلان اليوم — بلا حدود!)`
+                : ' (بلا حدود يومياً!)'}
             </small>
           </div>
           <button
