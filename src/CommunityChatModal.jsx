@@ -39,6 +39,7 @@ import {
   X
 } from 'lucide-react';
 import { db } from './firebase';
+import ChatGamesPanel from './ChatGamesPanel.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -164,6 +165,18 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   }, [section, activeFriendChatId, activeFriendName, matchStatus, activeMatchId, partnerName]);
 
   const callScopeKey = activeCallScope ? `${activeCallScope.col}:${activeCallScope.id}` : '';
+
+  const [gamesOpen, setGamesOpen] = useState(false);
+
+  const activeGameScope = useMemo(() => {
+    if (section === 'friends' && activeFriendChatId) {
+      return { col: 'friendChats', parentId: activeFriendChatId, room: 'private' };
+    }
+    if (section === 'match' && matchStatus === 'matched' && activeMatchId) {
+      return { col: 'privateMatches', parentId: activeMatchId, room: 'private' };
+    }
+    return { col: 'communityGames', parentId: '', room: activePublicRoom };
+  }, [section, activeFriendChatId, matchStatus, activeMatchId, activePublicRoom]);
 
   const friendUidSet = useMemo(() => {
     const s = new Set();
@@ -1153,6 +1166,43 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
         <div ref={bottomRef} />
       </div>
 
+      {gamesOpen && (
+        <ChatGamesPanel
+          user={user}
+          isOwner={isOwner}
+          scope={activeGameScope}
+          onClose={() => setGamesOpen(false)}
+          onPostChatNote={async (noteText) => {
+            if (!user || !noteText) return;
+            const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+            const safePhoto =
+              typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
+                ? user.photoURL.slice(0, 512)
+                : '';
+            const payload = {
+              senderId: user.uid,
+              senderName: safeName,
+              senderPhoto: safePhoto,
+              isOwner: Boolean(isOwner),
+              isAi: false,
+              text: String(noteText).trim().slice(0, 500),
+              createdAt: Date.now()
+            };
+            try {
+              if (section === 'match' && activeMatchId) {
+                await addDoc(collection(db, 'privateMatches', activeMatchId, 'messages'), payload);
+              } else if (section === 'friends' && activeFriendChatId) {
+                await addDoc(collection(db, 'friendChats', activeFriendChatId, 'messages'), payload);
+              } else {
+                await addDoc(collection(db, 'communityMessages'), { ...payload, room: activePublicRoom });
+              }
+            } catch {
+              // ignore
+            }
+          }}
+        />
+      )}
+
       {friendNotice && <div className="community-notice">{friendNotice}</div>}
       {errorMsg && <div className="community-error">{errorMsg}</div>}
 
@@ -1167,6 +1217,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
             {em}
           </button>
         ))}
+        <button
+          type="button"
+          className="chat-game-start-btn"
+          onClick={() => setGamesOpen((v) => !v)}
+          title="افتح ألعاب أونلاين جوه الشات (إكس أو، تحدي الـ 21، فوازير)"
+        >
+          <Gamepad2 size={14} />
+          {gamesOpen ? 'إخفاء الألعاب' : 'ألعاب الشات 🎮'}
+        </button>
         <button
           type="button"
           className="community-summon-ai-btn"

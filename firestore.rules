@@ -645,6 +645,23 @@ service cloud.firestore {
           allow delete: if isMatchParticipant(matchId) || isAdmin();
         }
       }
+
+      match /games/{gameId} {
+        allow get, list: if isMatchParticipant(matchId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && isMatchParticipant(matchId)
+          && get(/databases/$(database)/documents/privateMatches/$(matchId)).data.status == 'active'
+          && isValidChatGameCreate(request.resource.data);
+
+        allow update: if hasVerifiedEmail()
+          && isMatchParticipant(matchId)
+          && get(/databases/$(database)/documents/privateMatches/$(matchId)).data.status == 'active'
+          && isValidChatGameUpdate();
+
+        allow delete: if isAdmin()
+          || (isMatchParticipant(matchId) && resource.data.hostUid == request.auth.uid);
+      }
     }
 
     function isValidFriendRequest(data, reqId) {
@@ -882,6 +899,272 @@ service cloud.firestore {
           allow delete: if isFriendChatParticipant(chatId) || isAdmin();
         }
       }
+
+      match /games/{gameId} {
+        allow get, list: if isFriendChatParticipant(chatId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && isFriendChatParticipant(chatId)
+          && isValidChatGameCreate(request.resource.data);
+
+        allow update: if hasVerifiedEmail()
+          && isFriendChatParticipant(chatId)
+          && isValidChatGameUpdate();
+
+        allow delete: if isAdmin()
+          || (isFriendChatParticipant(chatId) && resource.data.hostUid == request.auth.uid);
+      }
+    }
+
+    function isValidXoBoard(b) {
+      return b is list
+        && b.size() == 9
+        && b[0] is string && b[0] in ['', 'X', 'O']
+        && b[1] is string && b[1] in ['', 'X', 'O']
+        && b[2] is string && b[2] in ['', 'X', 'O']
+        && b[3] is string && b[3] in ['', 'X', 'O']
+        && b[4] is string && b[4] in ['', 'X', 'O']
+        && b[5] is string && b[5] in ['', 'X', 'O']
+        && b[6] is string && b[6] in ['', 'X', 'O']
+        && b[7] is string && b[7] in ['', 'X', 'O']
+        && b[8] is string && b[8] in ['', 'X', 'O'];
+    }
+
+    function xoCellValidTransition(oldB, newB, i, mark) {
+      return oldB[i] == newB[i] || (oldB[i] == '' && newB[i] == mark);
+    }
+
+    function xoSingleValidMove(oldB, newB, mark) {
+      return xoCellValidTransition(oldB, newB, 0, mark)
+        && xoCellValidTransition(oldB, newB, 1, mark)
+        && xoCellValidTransition(oldB, newB, 2, mark)
+        && xoCellValidTransition(oldB, newB, 3, mark)
+        && xoCellValidTransition(oldB, newB, 4, mark)
+        && xoCellValidTransition(oldB, newB, 5, mark)
+        && xoCellValidTransition(oldB, newB, 6, mark)
+        && xoCellValidTransition(oldB, newB, 7, mark)
+        && xoCellValidTransition(oldB, newB, 8, mark)
+        && (
+          (oldB[0] != newB[0] ? 1 : 0)
+          + (oldB[1] != newB[1] ? 1 : 0)
+          + (oldB[2] != newB[2] ? 1 : 0)
+          + (oldB[3] != newB[3] ? 1 : 0)
+          + (oldB[4] != newB[4] ? 1 : 0)
+          + (oldB[5] != newB[5] ? 1 : 0)
+          + (oldB[6] != newB[6] ? 1 : 0)
+          + (oldB[7] != newB[7] ? 1 : 0)
+          + (oldB[8] != newB[8] ? 1 : 0)
+        ) == 1;
+    }
+
+    function xoHasWinner(b, m) {
+      return (b[0] == m && b[1] == m && b[2] == m)
+        || (b[3] == m && b[4] == m && b[5] == m)
+        || (b[6] == m && b[7] == m && b[8] == m)
+        || (b[0] == m && b[3] == m && b[6] == m)
+        || (b[1] == m && b[4] == m && b[7] == m)
+        || (b[2] == m && b[5] == m && b[8] == m)
+        || (b[0] == m && b[4] == m && b[8] == m)
+        || (b[2] == m && b[4] == m && b[6] == m);
+    }
+
+    function xoIsFull(b) {
+      return b[0] != '' && b[1] != '' && b[2] != ''
+        && b[3] != '' && b[4] != '' && b[5] != ''
+        && b[6] != '' && b[7] != '' && b[8] != '';
+    }
+
+    function isValidChatGame(data) {
+      return hasRequiredFields(data, [
+          'type', 'room', 'status', 'hostUid', 'hostName',
+          'guestUid', 'guestName', 'turn', 'board', 'remaining',
+          'questionIndex', 'winnerUid', 'winnerName', 'resultText', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'type', 'room', 'status', 'hostUid', 'hostName',
+          'guestUid', 'guestName', 'turn', 'board', 'remaining',
+          'questionIndex', 'winnerUid', 'winnerName', 'resultText', 'createdAt', 'updatedAt'
+        ])
+        && data.type is string
+        && data.type in ['xo', 'nim21', 'trivia']
+        && data.room is string
+        && data.room.size() >= 1
+        && data.room.size() <= 30
+        && data.status is string
+        && data.status in ['waiting', 'playing', 'finished']
+        && data.hostUid is string
+        && data.hostUid.size() >= 1
+        && data.hostUid.size() <= 128
+        && data.hostName is string
+        && data.hostName.trim().size() >= 1
+        && data.hostName.size() <= 60
+        && data.guestUid is string
+        && data.guestUid.size() <= 128
+        && data.guestName is string
+        && data.guestName.size() <= 60
+        && data.turn is string
+        && data.turn in ['', 'X', 'O']
+        && ((data.type == 'xo' && isValidXoBoard(data.board)) || (data.type != 'xo' && data.board is list && data.board.size() == 0))
+        && data.remaining is int
+        && data.remaining >= 0
+        && data.remaining <= 21
+        && data.questionIndex is int
+        && data.questionIndex >= 0
+        && data.questionIndex <= 50
+        && data.winnerUid is string
+        && data.winnerUid.size() <= 128
+        && data.winnerName is string
+        && data.winnerName.size() <= 60
+        && data.resultText is string
+        && data.resultText.size() <= 140
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt;
+    }
+
+    function isValidChatGameCreate(data) {
+      return isValidChatGame(data)
+        && data.hostUid == request.auth.uid
+        && data.guestUid == ''
+        && data.guestName == ''
+        && data.winnerUid == ''
+        && data.winnerName == ''
+        && data.resultText == ''
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000
+        && data.updatedAt == data.createdAt
+        && (
+          (
+            data.type == 'xo'
+            && data.status == 'waiting'
+            && data.turn == 'X'
+            && data.board == ['', '', '', '', '', '', '', '', '']
+            && data.remaining == 0
+          )
+          || (
+            data.type == 'nim21'
+            && data.status == 'waiting'
+            && data.turn == 'X'
+            && data.board.size() == 0
+            && data.remaining == 21
+          )
+          || (
+            data.type == 'trivia'
+            && data.status == 'playing'
+            && data.turn == ''
+            && data.board.size() == 0
+            && data.remaining == 0
+          )
+        );
+    }
+
+    function isValidChatGameUpdate() {
+      return isValidChatGame(request.resource.data)
+        && areImmutableFieldsUnchanged(['type', 'room', 'hostUid', 'hostName', 'questionIndex', 'createdAt'])
+        && resource.data.status in ['waiting', 'playing']
+        && request.resource.data.updatedAt <= request.time.toMillis() + 60000
+        && request.resource.data.updatedAt >= request.time.toMillis() - 300000
+        && (
+          (
+            // 1. Joining a waiting 1v1 game (xo or nim21)
+            resource.data.status == 'waiting'
+            && resource.data.type in ['xo', 'nim21']
+            && request.auth.uid != resource.data.hostUid
+            && request.resource.data.status == 'playing'
+            && request.resource.data.guestUid == request.auth.uid
+            && request.resource.data.guestName.trim().size() >= 1
+            && request.resource.data.winnerUid == ''
+            && request.resource.data.winnerName == ''
+            && request.resource.data.resultText == ''
+            && areImmutableFieldsUnchanged(['turn', 'board', 'remaining'])
+          )
+          || (
+            // 2. Playing a verified single-cell turn in Tic-Tac-Toe (xo)
+            resource.data.status == 'playing'
+            && resource.data.type == 'xo'
+            && (
+              (resource.data.turn == 'X' && request.auth.uid == resource.data.hostUid)
+              || (resource.data.turn == 'O' && request.auth.uid == resource.data.guestUid)
+            )
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'remaining'])
+            && xoSingleValidMove(resource.data.board, request.resource.data.board, resource.data.turn)
+            && (
+              (
+                xoHasWinner(request.resource.data.board, resource.data.turn)
+                && request.resource.data.status == 'finished'
+                && request.resource.data.winnerUid == request.auth.uid
+                && request.resource.data.winnerName.trim().size() >= 1
+              )
+              || (
+                !xoHasWinner(request.resource.data.board, resource.data.turn)
+                && xoIsFull(request.resource.data.board)
+                && request.resource.data.status == 'finished'
+                && request.resource.data.winnerUid == ''
+                && request.resource.data.winnerName == ''
+              )
+              || (
+                !xoHasWinner(request.resource.data.board, resource.data.turn)
+                && !xoIsFull(request.resource.data.board)
+                && request.resource.data.status == 'playing'
+                && request.resource.data.turn == (resource.data.turn == 'X' ? 'O' : 'X')
+                && request.resource.data.winnerUid == ''
+                && request.resource.data.winnerName == ''
+                && request.resource.data.resultText == ''
+              )
+            )
+          )
+          || (
+            // 3. Playing a verified 1..3 subtraction turn in Nim-21 (nim21)
+            resource.data.status == 'playing'
+            && resource.data.type == 'nim21'
+            && (
+              (resource.data.turn == 'X' && request.auth.uid == resource.data.hostUid)
+              || (resource.data.turn == 'O' && request.auth.uid == resource.data.guestUid)
+            )
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'board'])
+            && resource.data.remaining - request.resource.data.remaining >= 1
+            && resource.data.remaining - request.resource.data.remaining <= 3
+            && (
+              (
+                request.resource.data.remaining == 0
+                && request.resource.data.status == 'finished'
+                && request.resource.data.winnerUid == request.auth.uid
+                && request.resource.data.winnerName.trim().size() >= 1
+              )
+              || (
+                request.resource.data.remaining > 0
+                && request.resource.data.status == 'playing'
+                && request.resource.data.turn == (resource.data.turn == 'X' ? 'O' : 'X')
+                && request.resource.data.winnerUid == ''
+                && request.resource.data.winnerName == ''
+                && request.resource.data.resultText == ''
+              )
+            )
+          )
+          || (
+            // 4. Host revealing/closing a live Trivia question card
+            resource.data.status == 'playing'
+            && resource.data.type == 'trivia'
+            && request.auth.uid == resource.data.hostUid
+            && request.resource.data.status == 'finished'
+            && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'turn', 'board', 'remaining', 'winnerUid', 'winnerName'])
+          )
+        );
+    }
+
+    match /communityGames/{gameId} {
+      allow get, list: if isAuthenticated();
+
+      allow create: if hasVerifiedEmail()
+        && isValidChatGameCreate(request.resource.data)
+        && request.resource.data.room in ['general', 'gta5', 'fortnite', 'rocket', 'efootball', 'fifa', 'pubg', 'roblox'];
+
+      allow update: if hasVerifiedEmail()
+        && isValidChatGameUpdate();
+
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.hostUid == request.auth.uid);
     }
 
     match /{document=**} {

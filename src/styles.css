@@ -3566,3 +3566,221 @@ select {
   font-weight: 800;
   cursor: pointer;
 }
+
+/* ================= LIVE MULTIPLAYER IN-CHAT GAMES ================= */
+.chat-games-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(8, 22, 36, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  max-height: 310px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.chat-games-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-games-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+.chat-games-launchers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chat-game-start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.52);
+  background: rgba(250, 204, 21, 0.14);
+  color: #fef08a;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.chat-game-start-btn:hover {
+  background: rgba(250, 204, 21, 0.28);
+}
+
+.chat-games-empty {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  padding: 10px 6px;
+}
+
+.chat-games-list {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.chat-game-card {
+  min-width: 230px;
+  max-width: 280px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 32, 52, 0.88);
+  border: 1px solid var(--border-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-game-card.trivia-card {
+  min-width: 265px;
+  max-width: 320px;
+}
+
+.chat-game-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text);
+}
+
+.chat-game-status {
+  font-size: 0.76rem;
+  color: #67e8f9;
+  font-weight: 700;
+}
+
+.chat-game-join-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.chat-game-win {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+
+.xo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  width: 156px;
+  margin: 0 auto;
+}
+
+.xo-cell {
+  height: 46px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(7, 18, 32, 0.9);
+  font-size: 1.25rem;
+  font-weight: 900;
+  cursor: pointer;
+  color: #f8fafc;
+}
+
+.xo-cell.cell-x {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.xo-cell.cell-o {
+  color: #fb7185;
+  border-color: rgba(251, 113, 133, 0.6);
+}
+
+.nim-counter {
+  font-size: 0.88rem;
+  color: #fef08a;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nim-rule {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.nim-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+}
+
+.trivia-q {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.trivia-opts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.trivia-opt-btn {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(9, 22, 38, 0.88);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.trivia-opt-btn.correct {
+  background: rgba(16, 185, 129, 0.32);
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+
+.trivia-opt-btn.wrong {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #fb7185;
+  color: #fecdd3;
+}
