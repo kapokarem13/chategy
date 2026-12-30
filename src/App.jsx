@@ -400,6 +400,7 @@ export default function App() {
       ...prev,
       ...(typeof d.isGuest === 'boolean' ? { isGuest: d.isGuest } : {}),
       ...(typeof d.isUnlimited === 'boolean' ? { isUnlimited: d.isUnlimited } : {}),
+      ...(typeof d.vipLabel === 'string' ? { vipLabel: d.vipLabel } : {}),
       plan: d.plan || prev.plan,
       credits: typeof d.credits === 'number' ? d.credits : prev.credits,
       dailyFreeRemaining:
@@ -2209,7 +2210,7 @@ export default function App() {
 
           <div className="quota-card">
             <div className="quota-row">
-              <span>{quota.isUnlimited ? 'حساب المطوّر' : 'رصيد الكريدت'}</span>
+              <span>{quota.isUnlimited ? (quota.vipLabel || 'حساب المطوّر') : 'رصيد الكريدت'}</span>
               <strong>
                 {quota.isUnlimited ? 'غير محدود ∞' : `${quota.credits.toLocaleString()} كريدت`}
               </strong>

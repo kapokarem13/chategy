@@ -134,8 +134,21 @@ function getGuestKey(req) {
   return rawGuestId ? `g:${rawGuestId}` : `ip:${ip}`;
 }
 
+const VIP_UNLIMITED_EMAILS = new Set([
+  UNLIMITED_OWNER_EMAIL,
+  'hamokemo700@gmail.com'
+]);
+
 function isOwnerUnlimited(user) {
   return Boolean(user && user.emailVerified && user.email === UNLIMITED_OWNER_EMAIL);
+}
+
+function isUnlimitedAccount(user) {
+  return Boolean(
+    user &&
+      user.emailVerified &&
+      VIP_UNLIMITED_EMAILS.has(String(user.email || '').trim().toLowerCase())
+  );
 }
 
 function getAdRewardKey(req, user) {
@@ -214,11 +227,13 @@ async function getCreditStatus(req, user, walletOverride = undefined) {
     };
   }
 
-  if (isOwnerUnlimited(user)) {
+  if (isUnlimitedAccount(user)) {
+    const isMainOwner = isOwnerUnlimited(user);
     return {
       isGuest: false,
       isUnlimited: true,
-      plan: 'developer_vip',
+      vipLabel: isMainOwner ? 'حساب المطوّر' : 'صاحب المطوّر VIP 👑',
+      plan: isMainOwner ? 'developer_vip' : 'friend_vip',
       credits: 999999,
       dailyFreeRemaining: FREE_DAILY_CREDITS,
       dailyFreeLimit: FREE_DAILY_CREDITS,
@@ -2310,7 +2325,7 @@ app.post('/api/tts', async (req, res) => {
 
     const user = await authenticateRequest(req);
     const status = await getCreditStatus(req, user);
-    const isOwnerOnly = Boolean(status.isUnlimited);
+    const isOwnerOnly = isOwnerUnlimited(user);
 
     const result = await synthesizeTtsBase64(text, voice, apiKey, 14000, isOwnerOnly);
     if (!result) {
@@ -2451,7 +2466,7 @@ app.post('/api/live-voice', async (req, res) => {
     }
 
     // Immediately synthesize human Egyptian voice on the SAME server call
-    const isOwnerOnly = Boolean(status.isUnlimited);
+    const isOwnerOnly = isOwnerUnlimited(user);
     const audioResult = await synthesizeTtsBase64(replyText, voice, apiKey, 12000, isOwnerOnly).catch(() => null);
     const updatedQuota = await chargeCredits(req, user, COST_MESSAGE);
 
