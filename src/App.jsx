@@ -58,6 +58,7 @@ import {
   getStandaloneUrl,
   handleFirestoreError,
   OperationType,
+  signInForApkBridge,
   signInWithGoogle,
   signOutUser
 } from './firebase.js';
@@ -1944,6 +1945,48 @@ export default function App() {
       </form>
     </div>
   );
+
+  const isApkAuthBridge =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('apk_auth') === '1';
+
+  if (isApkAuthBridge) {
+    return (
+      <div className="app-shell">
+        <Background3D />
+        <div className="auth-gate-screen">
+          <div className="auth-gate-card">
+            <div className="hero-emblem">
+              <ChatEgyEmblem size={32} />
+            </div>
+            <h2>تسجيل الدخول لتطبيق ChatEGY 🔺</h2>
+            <p>
+              اضغط الزرار تحت، اختار حساب Google بتاعك، وهيرجّعك تلقائياً جوه تطبيق ChatEGY على موبايلك في ثانية!
+            </p>
+            {errorMsg && (
+              <div className="banner error" role="alert" style={{ width: '100%', margin: 0 }}>
+                <span>{errorMsg}</span>
+              </div>
+            )}
+            <button
+              type="button"
+              className="google-gate-btn"
+              onClick={async () => {
+                setErrorMsg('');
+                try {
+                  await signInForApkBridge();
+                } catch (e) {
+                  setErrorMsg(e?.message || 'حصلت مشكلة أثناء تسجيل الدخول، جرب تاني.');
+                }
+              }}
+            >
+              <LogIn size={19} />
+              اختار حساب Google وارجع للتطبيق
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!authReady) {
     return (

@@ -3,6 +3,7 @@ import {
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut
@@ -18,6 +19,18 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Complete any pending mobile redirect login cleanly on startup
 getRedirectResult(auth).catch(() => {});
+
+// Native Android APK callback: receives Google OAuth tokens back from chategy://login deep link
+if (typeof window !== 'undefined') {
+  window.__completeApkGoogleLogin = async (idToken, accessToken) => {
+    try {
+      const cred = GoogleAuthProvider.credential(idToken || null, accessToken || null);
+      await signInWithCredential(auth, cred);
+    } catch (err) {
+      console.error('APK Google credential login error:', err);
+    }
+  };
+}
 
 export const OperationType = {
   CREATE: 'create',
@@ -59,7 +72,28 @@ export function getStandaloneUrl() {
   return url.toString();
 }
 
+export async function signInForApkBridge() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const result = await signInWithPopup(auth, provider);
+  const cred = GoogleAuthProvider.credentialFromResult(result);
+  const idToken = cred?.idToken || '';
+  const accessToken = cred?.accessToken || '';
+  if (!idToken && !accessToken) {
+    throw new Error('لم يتم استلام بيانات تسجيل الدخول من جوجل.');
+  }
+  const hash = `idToken=${encodeURIComponent(idToken)}&accessToken=${encodeURIComponent(accessToken)}`;
+  window.location.href = `chategy://login#${hash}`;
+  return result.user;
+}
+
 export async function signInWithGoogle(loginHint = '') {
+  // If running inside our standalone Android APK WebView, use native Chrome OAuth -> chategy://login bridge!
+  if (typeof window !== 'undefined' && window.ChatEGYNative && typeof window.ChatEGYNative.startGoogleLogin === 'function') {
+    window.ChatEGYNative.startGoogleLogin(typeof loginHint === 'string' ? loginHint : '');
+    return null;
+  }
+
   const currentUrl = new URL(window.location.href);
   if (currentUrl.hostname === '127.0.0.1') {
     currentUrl.hostname = 'localhost';
