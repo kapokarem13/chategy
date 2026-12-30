@@ -1177,52 +1177,6 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
 
   const renderMessagesArea = () => (
     <>
-      {(section === 'public' || section === 'gaming') && roomMusic && !isMusicLocallyClosed && (
-        <div className="community-music-bar">
-          <div className="community-music-head">
-            <div className="community-music-meta">
-              <Music size={16} color="#e879f9" className="pulse-icon" />
-              <div style={{ minWidth: 0 }}>
-                <div className="community-music-title" title={roomMusic.title}>
-                  🎵 {roomMusic.title}
-                </div>
-                <div className="community-music-by">
-                  شغّلها: {roomMusic.requestedByName} • شغالة لكل الغرفة (اكتب "شغل اغنية [الاسم]" لتغييرها)
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="community-match-action danger"
-              onClick={() => setDismissedMusicKey(musicTrackKey)}
-              title="اقفل الأغنية عندك أنت بس (هتفضل شغالة عند الباقي)"
-            >
-              <VolumeX size={13} /> إغلاق عندي بس
-            </button>
-          </div>
-          <iframe
-            key={musicTrackKey}
-            className="community-music-frame"
-            src={`https://www.youtube.com/embed/${roomMusic.videoId}?autoplay=1&rel=0&modestbranding=1`}
-            title={roomMusic.title}
-            allow="autoplay; encrypted-media; picture-in-picture"
-          />
-        </div>
-      )}
-
-      {(section === 'public' || section === 'gaming') && roomMusic && isMusicLocallyClosed && (
-        <div className="community-music-reopen">
-          <span>🎵 شغالة حالياً في الغرفة: <strong>{roomMusic.title.slice(0, 48)}</strong> (مقفولة عندك بس)</span>
-          <button
-            type="button"
-            className="community-match-action accept"
-            onClick={() => setDismissedMusicKey('')}
-          >
-            <Music size={12} /> تشغيل عندي
-          </button>
-        </div>
-      )}
-
       <div className="community-messages-list">
         {visibleMessages.length === 0 && (
           <div className="community-empty">
@@ -1417,6 +1371,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   return (
     <div className="community-fullscreen-backdrop">
       <audio ref={remoteAudioRef} autoPlay playsInline style={{ display: 'none' }} />
+      {(section === 'public' || section === 'gaming') && roomMusic && !isMusicLocallyClosed && (
+        <iframe
+          key={musicTrackKey}
+          className="community-music-hidden-audio"
+          src={`https://www.youtube.com/embed/${roomMusic.videoId}?autoplay=1&rel=0&playsinline=1`}
+          title="Room Audio"
+          allow="autoplay; encrypted-media"
+        />
+      )}
       <div className="community-chat-modal">
         {/* Top Full-Screen App Header */}
         <header className="community-app-header">
@@ -1436,9 +1399,37 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
               <span className="community-live-pill">● أونلاين</span>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
-            <X size={18} />
-          </button>
+          <div className="community-header-actions">
+            {(section === 'public' || section === 'gaming') && roomMusic && (
+              <button
+                type="button"
+                className={`community-music-toggle-btn ${isMusicLocallyClosed ? 'muted' : 'playing'}`}
+                onClick={() =>
+                  setDismissedMusicKey(isMusicLocallyClosed ? '' : musicTrackKey)
+                }
+                title={
+                  isMusicLocallyClosed
+                    ? 'تشغيل الأغنية عندي'
+                    : 'اقفل الأغنية عندي بس (هتفضل شغالة عند الباقي)'
+                }
+              >
+                {isMusicLocallyClosed ? (
+                  <>
+                    <Music size={14} />
+                    <span>تشغيل الأغنية</span>
+                  </>
+                ) : (
+                  <>
+                    <VolumeX size={14} />
+                    <span>إغلاق الأغنية</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
+              <X size={18} />
+            </button>
+          </div>
         </header>
 
         {/* Mobile Compact Tabs */}
