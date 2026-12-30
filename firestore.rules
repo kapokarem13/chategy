@@ -571,6 +571,80 @@ service cloud.firestore {
         allow delete: if isAdmin()
           || (isMatchParticipant(matchId) && resource.data.senderId == request.auth.uid);
       }
+
+      match /calls/{callId} {
+        allow get, list: if isMatchParticipant(matchId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && callId == 'active'
+          && isMatchParticipant(matchId)
+          && get(/databases/$(database)/documents/privateMatches/$(matchId)).data.status == 'active'
+          && isValidVoiceCall(request.resource.data)
+          && request.resource.data.callerUid == request.auth.uid
+          && request.resource.data.status == 'ringing'
+          && request.resource.data.offerSdp.size() >= 10
+          && request.resource.data.answerSdp == ''
+          && request.resource.data.updatedAt <= request.time.toMillis() + 60000
+          && request.resource.data.updatedAt >= request.time.toMillis() - 300000;
+
+        allow update: if hasVerifiedEmail()
+          && callId == 'active'
+          && isMatchParticipant(matchId)
+          && isValidVoiceCall(request.resource.data)
+          && request.resource.data.updatedAt <= request.time.toMillis() + 60000
+          && request.resource.data.updatedAt >= request.time.toMillis() - 300000
+          && (
+            (
+              resource.data.status == 'ended'
+              && get(/databases/$(database)/documents/privateMatches/$(matchId)).data.status == 'active'
+              && request.resource.data.callerUid == request.auth.uid
+              && request.resource.data.status == 'ringing'
+              && request.resource.data.offerSdp.size() >= 10
+              && request.resource.data.answerSdp == ''
+            )
+            || (
+              resource.data.status == 'ringing'
+              && resource.data.callerUid != request.auth.uid
+              && get(/databases/$(database)/documents/privateMatches/$(matchId)).data.status == 'active'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answerSdp', 'updatedAt'])
+              && request.resource.data.status == 'connected'
+              && request.resource.data.answerSdp.size() >= 10
+            )
+            || (
+              resource.data.status in ['ringing', 'connected']
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+              && request.resource.data.status == 'ended'
+            )
+          );
+
+        allow delete: if isMatchParticipant(matchId) || isAdmin();
+
+        match /callerCandidates/{cid} {
+          allow get, list: if isMatchParticipant(matchId) || isAdmin();
+          allow create: if hasVerifiedEmail()
+            && callId == 'active'
+            && isMatchParticipant(matchId)
+            && isValidIceCandidate(request.resource.data)
+            && exists(/databases/$(database)/documents/privateMatches/$(matchId)/calls/active)
+            && get(/databases/$(database)/documents/privateMatches/$(matchId)/calls/active).data.status in ['ringing', 'connected']
+            && get(/databases/$(database)/documents/privateMatches/$(matchId)/calls/active).data.callerUid == request.auth.uid;
+          allow update: if false;
+          allow delete: if isMatchParticipant(matchId) || isAdmin();
+        }
+
+        match /calleeCandidates/{cid} {
+          allow get, list: if isMatchParticipant(matchId) || isAdmin();
+          allow create: if hasVerifiedEmail()
+            && callId == 'active'
+            && isMatchParticipant(matchId)
+            && isValidIceCandidate(request.resource.data)
+            && exists(/databases/$(database)/documents/privateMatches/$(matchId)/calls/active)
+            && get(/databases/$(database)/documents/privateMatches/$(matchId)/calls/active).data.status in ['ringing', 'connected']
+            && get(/databases/$(database)/documents/privateMatches/$(matchId)/calls/active).data.callerUid != request.auth.uid;
+          allow update: if false;
+          allow delete: if isMatchParticipant(matchId) || isAdmin();
+        }
+      }
     }
 
     function isValidFriendRequest(data, reqId) {

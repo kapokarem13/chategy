@@ -54,8 +54,20 @@ const QUICK_EMOJIS = ['😂', '🔥', '❤️', '👏', '🎮', '😎', '👑', 
 
 const RTC_CONFIG = {
   iceServers: [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
-  ]
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] },
+    { urls: 'stun:stun.relay.metered.ca:80' },
+    {
+      urls: [
+        'turn:global.relay.metered.ca:80',
+        'turn:global.relay.metered.ca:80?transport=tcp',
+        'turn:global.relay.metered.ca:443',
+        'turns:global.relay.metered.ca:443?transport=tcp'
+      ],
+      username: 'e8dd65b92aad12a21b9d25c1',
+      credential: '86862a1d327e6879'
+    }
+  ],
+  iceCandidatePoolSize: 4
 };
 
 function formatTime(ts) {
@@ -99,17 +111,26 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   const [friendMessages, setFriendMessages] = useState([]);
   const [friendNotice, setFriendNotice] = useState('');
 
-  // WebRTC Voice Call state (for activeFriendChatId)
+  // Shared WebRTC Voice Call state (works in BOTH Friends Chat AND 1v1 Matchmaking!)
   const [callDoc, setCallDoc] = useState(null);
   const [callState, setCallState] = useState('idle'); // 'idle' | 'calling' | 'ringing_in' | 'connected'
+  const [rtcIceState, setRtcIceState] = useState(''); // '' | 'connecting' | 'connected' | 'failed'
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
+  const callStateRef = useRef('idle');
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const iceUnsubsRef = useRef([]);
   const remoteDescSetRef = useRef(false);
   const pendingIceRef = useRef([]);
+
+  const updateCallState = (next) => {
+    callStateRef.current = next;
+    setCallState(next);
+  };
 
   // Shared composer & AI summon state
   const [draft, setDraft] = useState('');
@@ -130,6 +151,19 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     const otherId = activeFriendChat.participantIds?.find((id) => id !== user.uid);
     return activeFriendChat.participantNames?.[otherId] || 'صديق';
   }, [activeFriendChat, user]);
+
+  // Unified scope for WebRTC Voice Calls (Friends Chat OR 1v1 Matchmaking Chat)
+  const activeCallScope = useMemo(() => {
+    if (section === 'friends' && activeFriendChatId) {
+      return { col: 'friendChats', id: activeFriendChatId, peerName: activeFriendName || 'صديق' };
+    }
+    if (section === 'match' && matchStatus === 'matched' && activeMatchId) {
+      return { col: 'privateMatches', id: activeMatchId, peerName: partnerName || 'مستخدم أونلاين' };
+    }
+    return null;
+  }, [section, activeFriendChatId, activeFriendName, matchStatus, activeMatchId, partnerName]);
+
+  const callScopeKey = activeCallScope ? `${activeCallScope.col}:${activeCallScope.id}` : '';
 
   const friendUidSet = useMemo(() => {
     const s = new Set();
@@ -287,6 +321,10 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     iceUnsubsRef.current = [];
     if (pcRef.current) {
       try {
+        pcRef.current.ontrack = null;
+        pcRef.current.onicecandidate = null;
+        pcRef.current.onconnectionstatechange = null;
+        pcRef.current.oniceconnectionstatechange = null;
         pcRef.current.close();
       } catch {
         // ignore
@@ -297,13 +335,80 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
     }
+    remoteStreamRef.current = null;
     if (remoteAudioRef.current) {
+      remoteAudioRef.current.pause();
       remoteAudioRef.current.srcObject = null;
     }
     remoteDescSetRef.current = false;
     pendingIceRef.current = [];
     setMicMuted(false);
+    setRtcIceState('');
+    setAudioBlocked(false);
     setCallSeconds(0);
+  };
+
+  const attachRemoteAudio = (pc) => {
+    const remoteStream = new MediaStream();
+    remoteStreamRef.current = remoteStream;
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = remoteStream;
+      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.volume = 1.0;
+    }
+
+    pc.ontrack = (event) => {
+      if (event.streams && event.streams[0]) {
+        event.streams[0].getTracks().forEach((t) => {
+          if (!remoteStream.getTracks().some((ex) => ex.id === t.id)) {
+            remoteStream.addTrack(t);
+          }
+        });
+      } else if (event.track) {
+        if (!remoteStream.getTracks().some((ex) => ex.id === event.track.id)) {
+          remoteStream.addTrack(event.track);
+        }
+      }
+
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = remoteStream;
+        remoteAudioRef.current.muted = false;
+        remoteAudioRef.current.volume = 1.0;
+        remoteAudioRef.current
+          .play()
+          .then(() => setAudioBlocked(false))
+          .catch(() => setAudioBlocked(true));
+      }
+    };
+
+    const syncConnState = () => {
+      const state = pc.iceConnectionState || pc.connectionState;
+      if (state === 'connected' || state === 'completed') {
+        setRtcIceState('connected');
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current
+            .play()
+            .then(() => setAudioBlocked(false))
+            .catch(() => setAudioBlocked(true));
+        }
+      } else if (state === 'failed' || state === 'disconnected') {
+        setRtcIceState('failed');
+      } else if (state === 'checking' || state === 'new') {
+        setRtcIceState('connecting');
+      }
+    };
+    pc.oniceconnectionstatechange = syncConnState;
+    pc.onconnectionstatechange = syncConnState;
+  };
+
+  const forcePlayRemoteAudio = () => {
+    if (!remoteAudioRef.current) return;
+    remoteAudioRef.current.muted = false;
+    remoteAudioRef.current.volume = 1.0;
+    remoteAudioRef.current
+      .play()
+      .then(() => setAudioBlocked(false))
+      .catch(() => setAudioBlocked(true));
   };
 
   // Call duration timer
@@ -316,22 +421,23 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     return () => clearInterval(iv);
   }, [callState]);
 
-  // 5. Live WebRTC Call Signaling listener on activeFriendChatId
+  // 5. Live WebRTC Call Signaling listener on activeCallScope (Friends OR Matchmaking)
   useEffect(() => {
-    if (!user || !activeFriendChatId) {
+    if (!user || !callScopeKey) {
       setCallDoc(null);
-      setCallState('idle');
+      updateCallState('idle');
       cleanupRtc();
       return undefined;
     }
 
-    const callRef = doc(db, 'friendChats', activeFriendChatId, 'calls', 'active');
+    const [colName, roomId] = callScopeKey.split(':');
+    const callRef = doc(db, colName, roomId, 'calls', 'active');
     const unsub = onSnapshot(callRef, async (snap) => {
       if (!snap.exists()) {
         setCallDoc(null);
-        if (callState !== 'idle') {
+        if (callStateRef.current !== 'idle') {
           cleanupRtc();
-          setCallState('idle');
+          updateCallState('idle');
         }
         return;
       }
@@ -339,25 +445,25 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       const data = snap.data();
       setCallDoc(data);
 
-      // Stale call older than 2 minutes
+      // Ignore stale calls older than 2 minutes
       const isFresh = Date.now() - (data.updatedAt || 0) < 120000;
 
       if (data.status === 'ended' || !isFresh) {
-        if (pcRef.current || callState !== 'idle') {
+        if (pcRef.current || callStateRef.current !== 'idle') {
           cleanupRtc();
-          setCallState('idle');
+          updateCallState('idle');
         }
         return;
       }
 
       if (data.status === 'ringing') {
         if (data.callerUid === user.uid) {
-          setCallState('calling');
+          updateCallState('calling');
         } else {
-          setCallState('ringing_in');
+          updateCallState('ringing_in');
         }
       } else if (data.status === 'connected') {
-        setCallState('connected');
+        updateCallState('connected');
         // Caller receives callee's SDP answer
         if (
           data.callerUid === user.uid &&
@@ -377,6 +483,7 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
               }
             }
             pendingIceRef.current = [];
+            forcePlayRemoteAudio();
           } catch (err) {
             console.warn('Error applying remote answer:', err);
           }
@@ -387,13 +494,13 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     return () => {
       unsub();
       cleanupRtc();
-      setCallState('idle');
+      updateCallState('idle');
     };
-  }, [user, activeFriendChatId]);
+  }, [user, callScopeKey]);
 
-  const clearCandidatesCollection = async (chatId, subName) => {
+  const clearCandidatesCollection = async (colName, roomId, subName) => {
     try {
-      const snap = await getDocs(collection(db, 'friendChats', chatId, 'calls', 'active', subName));
+      const snap = await getDocs(collection(db, colName, roomId, 'calls', 'active', subName));
       await Promise.all(snap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
     } catch {
       // ignore
@@ -401,33 +508,64 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   };
 
   const startVoiceCall = async () => {
-    if (!user || !activeFriendChatId) return;
+    if (!user || !activeCallScope) return;
+    const { col: colName, id: roomId } = activeCallScope;
     setErrorMsg('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Unlock audio element directly inside user click gesture
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.muted = false;
+        remoteAudioRef.current.volume = 1.0;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
       cleanupRtc();
       localStreamRef.current = stream;
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       pcRef.current = pc;
+      setRtcIceState('connecting');
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      attachRemoteAudio(pc);
 
-      pc.ontrack = (event) => {
-        if (remoteAudioRef.current && event.streams[0]) {
-          remoteAudioRef.current.srcObject = event.streams[0];
-          remoteAudioRef.current.play().catch(() => {});
+      // Buffer ICE candidates BEFORE setLocalDescription so ZERO candidates are lost!
+      let callDocReady = false;
+      const bufferedLocalIce = [];
+      const pushCallerIce = async (cand) => {
+        if (!cand?.candidate) return;
+        try {
+          await addDoc(collection(db, colName, roomId, 'calls', 'active', 'callerCandidates'), {
+            candidate: String(cand.candidate).slice(0, 2000),
+            sdpMid: String(cand.sdpMid || '').slice(0, 100),
+            sdpMLineIndex: Number.isInteger(cand.sdpMLineIndex) ? cand.sdpMLineIndex : 0,
+            senderUid: user.uid,
+            createdAt: Date.now()
+          });
+        } catch {
+          // ignore
         }
       };
 
-      await clearCandidatesCollection(activeFriendChatId, 'callerCandidates');
-      await clearCandidatesCollection(activeFriendChatId, 'calleeCandidates');
+      pc.onicecandidate = (event) => {
+        if (!event.candidate) return;
+        if (callDocReady) {
+          pushCallerIce(event.candidate);
+        } else {
+          bufferedLocalIce.push(event.candidate);
+        }
+      };
 
-      const offer = await pc.createOffer();
+      await clearCandidatesCollection(colName, roomId, 'callerCandidates');
+      await clearCandidatesCollection(colName, roomId, 'calleeCandidates');
+
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
 
       const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
-      const callRef = doc(db, 'friendChats', activeFriendChatId, 'calls', 'active');
+      const callRef = doc(db, colName, roomId, 'calls', 'active');
       const existing = await getDoc(callRef);
       const payload = {
         callerUid: user.uid,
@@ -442,25 +580,16 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
         await updateDoc(callRef, { status: 'ended', updatedAt: Date.now() }).catch(() => {});
       }
       await setDoc(callRef, payload);
-      setCallState('calling');
+      updateCallState('calling');
 
-      pc.onicecandidate = async (event) => {
-        if (!event.candidate) return;
-        try {
-          await addDoc(collection(db, 'friendChats', activeFriendChatId, 'calls', 'active', 'callerCandidates'), {
-            candidate: String(event.candidate.candidate || '').slice(0, 2000),
-            sdpMid: String(event.candidate.sdpMid || '').slice(0, 100),
-            sdpMLineIndex: Number.isInteger(event.candidate.sdpMLineIndex) ? event.candidate.sdpMLineIndex : 0,
-            senderUid: user.uid,
-            createdAt: Date.now()
-          });
-        } catch {
-          // ignore
-        }
-      };
+      // Flush buffered local ICE candidates now that calls/active exists & is ringing!
+      callDocReady = true;
+      for (const c of bufferedLocalIce) {
+        pushCallerIce(c);
+      }
 
       const unsubCalleeIce = onSnapshot(
-        collection(db, 'friendChats', activeFriendChatId, 'calls', 'active', 'calleeCandidates'),
+        collection(db, colName, roomId, 'calls', 'active', 'calleeCandidates'),
         (snap) => {
           snap.docChanges().forEach(async (change) => {
             if (change.type !== 'added') return;
@@ -482,43 +611,57 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     } catch (err) {
       console.warn('Voice call start error:', err);
       cleanupRtc();
-      setCallState('idle');
+      updateCallState('idle');
       setErrorMsg('اسمح بالوصول للميكروفون عشان تبدأ المكالمة الصوتية 🎤');
     }
   };
 
   const answerVoiceCall = async () => {
-    if (!user || !activeFriendChatId || !callDoc?.offerSdp) return;
+    if (!user || !activeCallScope || !callDoc?.offerSdp) return;
+    const { col: colName, id: roomId } = activeCallScope;
     setErrorMsg('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.muted = false;
+        remoteAudioRef.current.volume = 1.0;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
       cleanupRtc();
       localStreamRef.current = stream;
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       pcRef.current = pc;
+      setRtcIceState('connecting');
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      attachRemoteAudio(pc);
 
-      pc.ontrack = (event) => {
-        if (remoteAudioRef.current && event.streams[0]) {
-          remoteAudioRef.current.srcObject = event.streams[0];
-          remoteAudioRef.current.play().catch(() => {});
-        }
-      };
-
-      pc.onicecandidate = async (event) => {
-        if (!event.candidate) return;
+      let answerReady = false;
+      const bufferedCalleeIce = [];
+      const pushCalleeIce = async (cand) => {
+        if (!cand?.candidate) return;
         try {
-          await addDoc(collection(db, 'friendChats', activeFriendChatId, 'calls', 'active', 'calleeCandidates'), {
-            candidate: String(event.candidate.candidate || '').slice(0, 2000),
-            sdpMid: String(event.candidate.sdpMid || '').slice(0, 100),
-            sdpMLineIndex: Number.isInteger(event.candidate.sdpMLineIndex) ? event.candidate.sdpMLineIndex : 0,
+          await addDoc(collection(db, colName, roomId, 'calls', 'active', 'calleeCandidates'), {
+            candidate: String(cand.candidate).slice(0, 2000),
+            sdpMid: String(cand.sdpMid || '').slice(0, 100),
+            sdpMLineIndex: Number.isInteger(cand.sdpMLineIndex) ? cand.sdpMLineIndex : 0,
             senderUid: user.uid,
             createdAt: Date.now()
           });
         } catch {
           // ignore
+        }
+      };
+
+      pc.onicecandidate = (event) => {
+        if (!event.candidate) return;
+        if (answerReady) {
+          pushCalleeIce(event.candidate);
+        } else {
+          bufferedCalleeIce.push(event.candidate);
         }
       };
 
@@ -529,16 +672,21 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
-      const callRef = doc(db, 'friendChats', activeFriendChatId, 'calls', 'active');
+      const callRef = doc(db, colName, roomId, 'calls', 'active');
       await updateDoc(callRef, {
         status: 'connected',
         answerSdp: JSON.stringify(answer),
         updatedAt: Date.now()
       });
-      setCallState('connected');
+      updateCallState('connected');
+
+      answerReady = true;
+      for (const c of bufferedCalleeIce) {
+        pushCalleeIce(c);
+      }
 
       const unsubCallerIce = onSnapshot(
-        collection(db, 'friendChats', activeFriendChatId, 'calls', 'active', 'callerCandidates'),
+        collection(db, colName, roomId, 'calls', 'active', 'callerCandidates'),
         (snap) => {
           snap.docChanges().forEach(async (change) => {
             if (change.type !== 'added') return;
@@ -555,21 +703,22 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
         }
       );
       iceUnsubsRef.current.push(unsubCallerIce);
+      forcePlayRemoteAudio();
     } catch (err) {
       console.warn('Voice call answer error:', err);
       cleanupRtc();
-      setCallState('idle');
+      updateCallState('idle');
       setErrorMsg('اسمح بالوصول للميكروفون عشان ترد على المكالمة 🎤');
     }
   };
 
   const endVoiceCall = async () => {
-    const chatId = activeFriendChatId;
+    const scope = activeCallScope;
     cleanupRtc();
-    setCallState('idle');
-    if (chatId) {
+    updateCallState('idle');
+    if (scope) {
       try {
-        const callRef = doc(db, 'friendChats', chatId, 'calls', 'active');
+        const callRef = doc(db, scope.col, scope.id, 'calls', 'active');
         await updateDoc(callRef, {
           status: 'ended',
           updatedAt: Date.now()
@@ -1331,7 +1480,12 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                           <>
                             <PhoneCall size={18} color="#34d399" />
                             <span>
-                              متصل صوتياً مع <strong>{activeFriendName}</strong> • {formatDuration(callSeconds)}
+                              {rtcIceState === 'connected'
+                                ? `الصوت شغال 🔊 مع ${activeFriendName}`
+                                : rtcIceState === 'failed'
+                                  ? `الشبكة بتعيد الربط... 🔄`
+                                  : `جاري توصيل الصوت مع ${activeFriendName}... 🔄`}{' '}
+                              • {formatDuration(callSeconds)}
                             </span>
                           </>
                         ) : (
@@ -1375,6 +1529,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                         )}
                         {(callState === 'calling' || callState === 'connected') && (
                           <>
+                            {audioBlocked && (
+                              <button
+                                type="button"
+                                className="community-call-btn start"
+                                onClick={forcePlayRemoteAudio}
+                              >
+                                <span>🔊 تشغيل السماعة</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className={`community-call-btn ${micMuted ? 'muted' : ''}`}
@@ -1410,8 +1573,8 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                 </h4>
                 <p>
                   {matchStatus === 'searching'
-                    ? 'أول ما شخص تاني يضغط بحث، هتدخلوا سوا في غرفة خاصة بيكم إنتوا الاتنين بس — وتقدروا تضيفوا بعض أصدقاء أو تستدعوا شات إيجي!'
-                    : 'اضغط بحث وهندخّلك في شات خاص 1 ضد 1 مع شخص عشوائي أونلاين — وتقدروا تضيفوا بعض في قائمة الأصدقاء!'}
+                    ? 'أول ما شخص تاني يضغط بحث، هتدخلوا سوا في غرفة خاصة بيكم إنتوا الاتنين بس — وتقدروا تتصلوا صوتياً 📞 أو تضيفوا بعض أصدقاء!'
+                    : 'اضغط بحث وهندخّلك في شات خاص 1 ضد 1 مع شخص عشوائي أونلاين — وتقدروا تتكلموا مكالمة صوتية 📞 وتضيفوا بعض في قائمة الأصدقاء!'}
                 </p>
                 {errorMsg && <div className="community-error">{errorMsg}</div>}
                 {matchStatus === 'searching' ? (
@@ -1428,38 +1591,141 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
             ) : (
               <>
                 {section === 'match' && matchStatus === 'matched' && (
-                  <div className="community-match-bar">
-                    <span>
-                      💬 شات خاص مع: <strong>{partnerName || 'مستخدم أونلاين'}</strong> (2 فقط)
-                    </span>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {partnerUid && !friendUidSet.has(partnerUid) && (
+                  <>
+                    <div className="community-match-bar">
+                      <span>
+                        💬 شات خاص مع: <strong>{partnerName || 'مستخدم أونلاين'}</strong> (2 فقط)
+                      </span>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {partnerUid && !friendUidSet.has(partnerUid) && (
+                          <button
+                            type="button"
+                            className="community-match-action accept"
+                            disabled={Boolean(sentRequestUids[partnerUid])}
+                            onClick={() => sendFriendRequest(partnerUid, partnerName)}
+                          >
+                            <UserPlus size={12} />
+                            {sentRequestUids[partnerUid] ? 'تم الإرسال' : 'إضافة صديق'}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="community-match-action accept"
-                          disabled={Boolean(sentRequestUids[partnerUid])}
-                          onClick={() => sendFriendRequest(partnerUid, partnerName)}
+                          className="community-match-action"
+                          onClick={() => leaveMatch(true)}
                         >
-                          <UserPlus size={12} />
-                          {sentRequestUids[partnerUid] ? 'تم الإرسال' : 'إضافة صديق'}
+                          <RefreshCw size={12} /> حد تاني
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="community-match-action"
-                        onClick={() => leaveMatch(true)}
-                      >
-                        <RefreshCw size={12} /> حد تاني
-                      </button>
-                      <button
-                        type="button"
-                        className="community-match-action danger"
-                        onClick={() => leaveMatch(false)}
-                      >
-                        إنهاء
-                      </button>
+                        <button
+                          type="button"
+                          className="community-match-action danger"
+                          onClick={() => leaveMatch(false)}
+                        >
+                          إنهاء
+                        </button>
+                      </div>
                     </div>
-                  </div>
+
+                    {/* Real-Time WebRTC Voice Call Bar inside 1v1 Matchmaking */}
+                    <div className={`community-call-bar ${callState !== 'idle' ? 'active-call' : ''}`}>
+                      <div className="community-call-info">
+                        {callState === 'ringing_in' ? (
+                          <>
+                            <PhoneIncoming size={18} color="#34d399" className="pulse-icon" />
+                            <span>
+                              مكالمة صوتية واردة من <strong>{callDoc?.callerName || partnerName}</strong>...
+                            </span>
+                          </>
+                        ) : callState === 'calling' ? (
+                          <>
+                            <PhoneCall size={18} color="#38bdf8" className="pulse-icon" />
+                            <span>
+                              جاري الاتصال بـ <strong>{partnerName}</strong>... 🔔
+                            </span>
+                          </>
+                        ) : callState === 'connected' ? (
+                          <>
+                            <PhoneCall size={18} color="#34d399" />
+                            <span>
+                              {rtcIceState === 'connected'
+                                ? `الصوت شغال 🔊 مع ${partnerName}`
+                                : rtcIceState === 'failed'
+                                  ? `الشبكة بتعيد الربط... 🔄`
+                                  : `جاري توصيل الصوت مع ${partnerName}... 🔄`}{' '}
+                              • {formatDuration(callSeconds)}
+                            </span>
+                          </>
+                        ) : (
+                          <span>
+                            🎙️ تقدر تعمل مكالمة صوتية لايف مع <strong>{partnerName || 'شريكك'}</strong>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="community-call-actions">
+                        {callState === 'idle' && (
+                          <button
+                            type="button"
+                            className="community-call-btn start"
+                            onClick={startVoiceCall}
+                            title="ابدأ مكالمة صوتية أونلاين"
+                          >
+                            <Phone size={14} />
+                            <span>مكالمة صوتية 📞</span>
+                          </button>
+                        )}
+                        {callState === 'ringing_in' && (
+                          <>
+                            <button
+                              type="button"
+                              className="community-call-btn start"
+                              onClick={answerVoiceCall}
+                            >
+                              <PhoneCall size={14} />
+                              <span>رد على المكالمة</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="community-call-btn hangup"
+                              onClick={endVoiceCall}
+                            >
+                              <PhoneOff size={14} />
+                              <span>رفض</span>
+                            </button>
+                          </>
+                        )}
+                        {(callState === 'calling' || callState === 'connected') && (
+                          <>
+                            {audioBlocked && (
+                              <button
+                                type="button"
+                                className="community-call-btn start"
+                                onClick={forcePlayRemoteAudio}
+                              >
+                                <span>🔊 تشغيل السماعة</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={`community-call-btn ${micMuted ? 'muted' : ''}`}
+                              onClick={toggleMute}
+                              title={micMuted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}
+                            >
+                              {micMuted ? <MicOff size={14} /> : <Mic size={14} />}
+                              <span>{micMuted ? 'مكتوم' : 'الميكروفون'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="community-call-btn hangup"
+                              onClick={endVoiceCall}
+                            >
+                              <PhoneOff size={14} />
+                              <span>إنهاء</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </>
                 )}
                 {renderMessagesArea()}
               </>
