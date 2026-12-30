@@ -469,44 +469,71 @@ function normalizeTextForTts(raw) {
 async function translatePromptToEnglish(rawPrompt, apiKey) {
   const text = String(rawPrompt || '').trim();
   if (!text) return '';
-  // If already mostly Latin/English, return as-is
-  if (!/[\u0600-\u06FF]/.test(text)) return text;
-  if (!apiKey) return text;
+  const keys = getGeminiKeys(apiKey);
+  if (!keys.length) return text;
 
-  try {
-    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
-    const r = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `Translate and expand this Arabic image/video prompt into one concise, vivid English visual generation prompt (max 35 words, output ONLY the English prompt, no quotes, no explanation): ${text}`
-              }
-            ]
-          }
-        ],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 120 }
-      }),
-      signal: AbortSignal.timeout(8000)
-    });
-    if (r.ok) {
-      const json = await r.json().catch(() => ({}));
-      const out = json?.candidates?.[0]?.content?.parts
-        ?.filter((p) => !p.thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join('')
-        .trim();
-      if (out) return out;
+  const translationPrompt = `You are a strict, ultra-accurate visual prompt translator for an AI image generator.
+Convert the user's request below into ONE precise, detailed English visual generation prompt (35 to 90 words).
+
+CRITICAL RULES:
+1. Preserve EVERY SINGLE detail the user asked for: exact subject(s), number of people/objects, gender/age, clothing, exact colors, poses, actions, background, setting, lighting, mood, and art style (photorealistic by default unless they asked for anime/cartoon/3D/logo/diagram).
+2. Remove conversational Arabic/English filler ("عايز صورة", "اعملي صورة", "هات صورة", "ارسملي", "make me an image of").
+3. STRICTLY DO NOT invent random unrelated objects, weird extra characters, text overlays, or fantasy elements the user did NOT request.
+4. HUMAN & FULL-BODY FRAMING RULE: Whenever the user asks for a human or "جسم إنسان كامل" / "شخص واقف" / "full body", ALWAYS describe the person as fully clothed in normal modest everyday casual clothing (unless they explicitly asked for a medical/educational anatomy diagram) so safety filters never block it, AND explicitly specify: "wide zoomed-out full-length head-to-toe shot showing the entire person from the top of the head down to the shoes/feet with clear space above the head and below the feet, standing upright".
+5. Output ONLY the clean English prompt — no quotes, no bullet points, no explanations.
+
+User request: ${text}`;
+
+  const models = [
+    cachedWorkingModel,
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-2.5-flash'
+  ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+  for (const key of keys) {
+    for (const rawModelId of models) {
+      const cleanId = String(rawModelId).replace(/^models\//, '');
+      try {
+        const generationConfig = { maxOutputTokens: 512 };
+        if (cleanId.includes('flash-lite')) {
+          generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+        } else if (cleanId.includes('gemini-3.')) {
+          generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+        }
+        if (!cleanId.includes('3.5-flash-lite')) {
+          generationConfig.temperature = 0.25;
+        }
+
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: translationPrompt }] }],
+            generationConfig
+          }),
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!r.ok) continue;
+        const json = await r.json().catch(() => ({}));
+        const out = json?.candidates?.[0]?.content?.parts
+          ?.filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .replace(/^["']|["']$/g, '')
+          .trim();
+        if (out && out.length >= 6) {
+          cachedWorkingModel = cleanId;
+          return out;
+        }
+      } catch {
+        // Try next model/key
+      }
     }
-  } catch {
-    // Fallback to raw prompt
   }
   return text;
 }
@@ -514,62 +541,72 @@ async function translatePromptToEnglish(rawPrompt, apiKey) {
 let geminiImageSkipUntil = 0;
 
 async function generateImageBuffer(prompt, apiKey, opts = {}) {
-  const rawPrompt = String(prompt || '').trim().slice(0, 800);
+  const rawPrompt = String(prompt || '').trim().slice(0, 900);
   if (!rawPrompt) return null;
   const cleanPrompt = opts.skipTranslation
     ? rawPrompt
     : await translatePromptToEnglish(rawPrompt, apiKey);
 
+  // Auto-use vertical portrait framing when user asks for a full-body standing person
+  const wantsPortrait =
+    !opts.width &&
+    !opts.height &&
+    /(?:جسم\s*(?:انسان|إنسان)\s*كامل|واقف|واقفة|بطوله|كامل\s*واقف|full[\s-]*body|head[\s-]*to[\s-]*toe|standing\s+(?:person|man|woman|human|figure))/i.test(
+      `${rawPrompt} ${cleanPrompt}`
+    );
+
   // 1. Try Gemini Native Image models first if API key exists and not in cooldown
-  if (apiKey && Date.now() >= geminiImageSkipUntil) {
+  const keys = getGeminiKeys(apiKey);
+  if (keys.length && Date.now() >= geminiImageSkipUntil) {
     const imgModels = [
       'gemini-nano-banana-3',
       'gemini-3.1-flash-image',
       'gemini-3-pro-image'
     ];
     let allUnavailable = true;
-    for (const modelId of imgModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
-            generationConfig: {
-              responseModalities: ['TEXT', 'IMAGE']
-            }
-          }),
-          signal: AbortSignal.timeout(14000)
-        });
-        if (!r.ok) {
-          if (r.status === 401 || r.status === 403) break;
-          continue;
+    for (const key of keys.slice(0, 2)) {
+      for (const modelId of imgModels) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`;
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': key
+            },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: cleanPrompt }] }],
+              generationConfig: {
+                responseModalities: ['TEXT', 'IMAGE']
+              }
+            }),
+            signal: AbortSignal.timeout(15000)
+          });
+          if (!r.ok) {
+            if (r.status === 401 || r.status === 403) break;
+            continue;
+          }
+          allUnavailable = false;
+          const json = await r.json().catch(() => ({}));
+          const parts = json?.candidates?.[0]?.content?.parts || [];
+          const imgPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('image/'));
+          if (imgPart) {
+            return {
+              mimeType: imgPart.inlineData.mimeType,
+              base64: imgPart.inlineData.data
+            };
+          }
+        } catch {
+          // Try next image model
         }
-        allUnavailable = false;
-        const json = await r.json().catch(() => ({}));
-        const parts = json?.candidates?.[0]?.content?.parts || [];
-        const imgPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || '').startsWith('image/'));
-        if (imgPart) {
-          return {
-            mimeType: imgPart.inlineData.mimeType,
-            base64: imgPart.inlineData.data
-          };
-        }
-      } catch {
-        // Try next image model
       }
     }
     if (allUnavailable) {
-      // Avoid wasting time on unavailable image tier for 10 minutes
       geminiImageSkipUntil = Date.now() + 10 * 60 * 1000;
     }
   }
 
-  // 2. Try Cloudflare Workers AI (FREE 10,000 neurons/day, FLUX.1-schnell, zero watermark, 2s!)
+  // 2. Try Cloudflare Workers AI (FLUX.1-schnell at num_steps=8 for sharp, faithful details)
   const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID || '';
   const cfApiToken = process.env.CLOUDFLARE_API_TOKEN || '';
   if (cfAccountId && cfApiToken) {
@@ -581,8 +618,8 @@ async function generateImageBuffer(prompt, apiKey, opts = {}) {
           Authorization: `Bearer ${cfApiToken}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ prompt: cleanPrompt, num_steps: 4 }),
-        signal: AbortSignal.timeout(20000)
+        body: JSON.stringify({ prompt: cleanPrompt, num_steps: 8 }),
+        signal: AbortSignal.timeout(22000)
       });
       if (r.ok) {
         const json = await r.json().catch(() => null);
@@ -632,14 +669,14 @@ async function generateImageBuffer(prompt, apiKey, opts = {}) {
     }
   }
 
-  // 4. Free Pollinations fallback (supports optional POLLINATIONS_API_KEY via gen.pollinations.ai)
-  const width = opts.width || 768;
-  const height = opts.height || 512;
+  // 4. Free Pollinations fallback (enhance=false so it never hallucinates unrelated objects!)
+  const width = opts.width || (wantsPortrait ? 768 : 1024);
+  const height = opts.height || (wantsPortrait ? 1024 : 768);
   const seed = Math.floor(Math.random() * 999999);
   const pollKey = process.env.POLLINATIONS_API_KEY || '';
   const pollUrl = pollKey
-    ? `https://gen.pollinations.ai/image/${encodeURIComponent(cleanPrompt)}?model=flux&width=${width}&height=${height}&nologo=true&seed=${seed}`
-    : `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${width}&height=${height}&nologo=true&seed=${seed}`;
+    ? `https://gen.pollinations.ai/image/${encodeURIComponent(cleanPrompt)}?model=flux&width=${width}&height=${height}&nologo=true&enhance=false&seed=${seed}`
+    : `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?model=flux&width=${width}&height=${height}&nologo=true&enhance=false&seed=${seed}`;
   const pollHeaders = {
     'User-Agent': 'ChatEGY-Studio/1.0',
     ...(pollKey ? { Authorization: `Bearer ${pollKey}` } : {})
