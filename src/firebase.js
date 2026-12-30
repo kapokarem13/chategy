@@ -49,14 +49,20 @@ export function getStandaloneUrl() {
   return url.toString();
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle(loginHint = '') {
   const currentUrl = new URL(window.location.href);
   if (currentUrl.hostname === '127.0.0.1') {
     currentUrl.hostname = 'localhost';
     window.location.replace(currentUrl.toString());
     return null;
   }
-  const result = await signInWithPopup(auth, googleProvider);
+  const provider = new GoogleAuthProvider();
+  const params = { prompt: 'select_account' };
+  if (typeof loginHint === 'string' && loginHint.includes('@')) {
+    params.login_hint = loginHint.trim();
+  }
+  provider.setCustomParameters(params);
+  const result = await signInWithPopup(auth, provider);
   return result.user;
 }
 

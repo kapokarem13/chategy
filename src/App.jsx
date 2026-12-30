@@ -480,11 +480,38 @@ export default function App() {
     };
   }, []);
 
+  const [savedAccounts, setSavedAccounts] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('chategy_saved_accounts') || '[]');
+      return Array.isArray(raw) ? raw.slice(0, 6) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
+
   useEffect(() => {
     let unsubConvs = null;
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
-      if (currentUser) setGuestMode(false);
+      if (currentUser) {
+        setGuestMode(false);
+        setSavedAccounts((prev) => {
+          const entry = {
+            uid: currentUser.uid,
+            email: currentUser.email || '',
+            displayName: currentUser.displayName || 'مستخدم ChatEGY',
+            photoURL: currentUser.photoURL || ''
+          };
+          const merged = [entry, ...prev.filter((a) => a.uid !== entry.uid && a.email !== entry.email)].slice(0, 6);
+          try {
+            localStorage.setItem('chategy_saved_accounts', JSON.stringify(merged));
+          } catch {
+            // ignore
+          }
+          return merged;
+        });
+      }
       setAuthReady(true);
 
       if (unsubConvs) {
@@ -1203,18 +1230,22 @@ export default function App() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (loginHint = '') => {
     setErrorMsg('');
     setAuthFallbackUrl('');
     try {
-      return await signInWithGoogle();
+      const hint = typeof loginHint === 'string' ? loginHint : '';
+      const nextUser = await signInWithGoogle(hint);
+      setAccountSwitcherOpen(false);
+      return nextUser;
     } catch (err) {
       const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return null;
+      }
       if (
         window.self !== window.top ||
         code === 'auth/popup-blocked' ||
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request' ||
         code === 'auth/unauthorized-domain'
       ) {
         setAuthFallbackUrl(getStandaloneUrl());
@@ -2162,22 +2193,82 @@ export default function App() {
           )}
 
           {user ? (
-            <div className="user-card">
-              {user.photoURL && (
-                <img className="user-avatar" src={user.photoURL} alt={user.displayName || 'User'} />
+            <div className="account-switcher-wrap">
+              {accountSwitcherOpen && (
+                <div className="account-switcher-popover">
+                  <div className="account-switcher-title">تبديل الحساب بسرعة (من غير خروج) 🔄</div>
+                  {savedAccounts.map((acc) => {
+                    const isCurrent = acc.uid === user.uid || acc.email === user.email;
+                    return (
+                      <button
+                        key={acc.uid || acc.email}
+                        type="button"
+                        className={`account-switcher-item ${isCurrent ? 'current' : ''}`}
+                        onClick={() => {
+                          if (isCurrent) {
+                            setAccountSwitcherOpen(false);
+                          } else {
+                            handleGoogleSignIn(acc.email);
+                          }
+                        }}
+                      >
+                        {acc.photoURL ? (
+                          <img src={acc.photoURL} alt="" referrerPolicy="no-referrer" />
+                        ) : (
+                          <div className="user-avatar" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#10b981', color: '#05131c', fontWeight: 800, fontSize: '0.75rem' }}>
+                            {String(acc.displayName || 'م').slice(0, 1)}
+                          </div>
+                        )}
+                        <div className="user-info" style={{ minWidth: 0 }}>
+                          <div className="user-name" style={{ fontSize: '0.78rem' }}>
+                            {acc.displayName} {isCurrent ? '✓' : ''}
+                          </div>
+                          <div className="user-email" style={{ fontSize: '0.68rem' }}>
+                            {acc.email}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className="account-switcher-add"
+                    onClick={() => handleGoogleSignIn('')}
+                  >
+                    <LogIn size={13} />
+                    إضافة أو تبديل لحساب Google آخر
+                  </button>
+                </div>
               )}
-              <div className="user-info">
-                <div className="user-name">{user.displayName || 'مستخدم ChatEGY'}</div>
-                <div className="user-email">{user.email}</div>
+
+              <div className="user-card">
+                {user.photoURL && (
+                  <img className="user-avatar" src={user.photoURL} alt={user.displayName || 'User'} />
+                )}
+                <div className="user-info" style={{ cursor: 'pointer' }} onClick={() => setAccountSwitcherOpen((v) => !v)} title="اضغط لتبديل الحساب بسرعة">
+                  <div className="user-name">{user.displayName || 'مستخدم ChatEGY'}</div>
+                  <div className="user-email">{user.email}</div>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="تبديل الحساب بسرعة بدون خروج"
+                  onClick={() => setAccountSwitcherOpen((v) => !v)}
+                >
+                  <RotateCcw size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="تسجيل الخروج"
+                  onClick={() => {
+                    setAccountSwitcherOpen(false);
+                    signOutUser();
+                  }}
+                >
+                  <LogOut size={16} />
+                </button>
               </div>
-              <button
-                type="button"
-                className="icon-btn"
-                title="تسجيل الخروج"
-                onClick={() => signOutUser()}
-              >
-                <LogOut size={16} />
-              </button>
             </div>
           ) : (
             <button type="button" className="footer-btn" onClick={handleGoogleSignIn}>
