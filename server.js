@@ -2712,26 +2712,9 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
   const found = [];
   const seen = new Set();
 
-  // Match Shorts lockups / videoRenderers with videoId + title
-  const videoRegex =
-    /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]{2,140})"/g;
-  let m;
-  while ((m = videoRegex.exec(html)) !== null && found.length < 7) {
-    const videoId = m[1];
-    if (seen.has(videoId)) continue;
-    seen.add(videoId);
-    found.push({
-      id: `eg-${videoId}`,
-      videoId,
-      caption: decodeYtString(m[2]).trim().slice(0, 150),
-      authorName: tag,
-      authorPhoto: '',
-      isStarter: true
-    });
-  }
-
-  // Also match reelWatchEndpoint shorts if present
+  // 1. Prioritize true vertical YouTube Shorts (reelWatchEndpoint)
   const reelRegex = /"reelWatchEndpoint":\{"videoId":"([A-Za-z0-9_-]{11})"/g;
+  let m;
   while ((m = reelRegex.exec(html)) !== null && found.length < 8) {
     const videoId = m[1];
     if (seen.has(videoId)) continue;
@@ -2739,11 +2722,30 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
     found.push({
       id: `eg-${videoId}`,
       videoId,
-      caption: `${tag} — ريل مصري لايف 🎬🔥`,
+      caption: `${tag} 🔥`,
       authorName: tag,
       authorPhoto: '',
       isStarter: true
     });
+  }
+
+  // 2. Fallback to short videoRenderers if fewer than 5 vertical shorts returned
+  if (found.length < 5) {
+    const videoRegex =
+      /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]{2,140})"/g;
+    while ((m = videoRegex.exec(html)) !== null && found.length < 7) {
+      const videoId = m[1];
+      if (seen.has(videoId)) continue;
+      seen.add(videoId);
+      found.push({
+        id: `eg-${videoId}`,
+        videoId,
+        caption: `${tag} 🔥`,
+        authorName: tag,
+        authorPhoto: '',
+        isStarter: true
+      });
+    }
   }
 
   return found;

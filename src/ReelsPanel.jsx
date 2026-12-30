@@ -14,14 +14,16 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  Film,
   Heart,
   MessageCircle,
+  Play,
   Plus,
   RefreshCw,
   Send,
   Sparkles,
   Trash2,
+  Volume2,
+  VolumeX,
   X
 } from 'lucide-react';
 import { db } from './firebase';
@@ -55,6 +57,46 @@ function ReelItemCard({
   const [likesCount, setLikesCount] = useState(0);
   const [likedByMe, setLikedByMe] = useState(false);
   const [commentsCount, setCommentsCount] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const iframeRef = useRef(null);
+
+  useEffect(() => {
+    setPaused(false);
+    setMuted(false);
+  }, [isActive, reel.videoId]);
+
+  const postPlayerCmd = (func) => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args: [] }),
+        '*'
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const togglePlayPause = () => {
+    if (paused) {
+      postPlayerCmd('playVideo');
+      setPaused(false);
+    } else {
+      postPlayerCmd('pauseVideo');
+      setPaused(true);
+    }
+  };
+
+  const toggleMute = (e) => {
+    e.stopPropagation();
+    if (muted) {
+      postPlayerCmd('unMute');
+      setMuted(false);
+    } else {
+      postPlayerCmd('mute');
+      setMuted(true);
+    }
+  };
 
   useEffect(() => {
     if (!user || reel.isStarter) return undefined;
@@ -92,37 +134,63 @@ function ReelItemCard({
       <div className="reel-media-wrap">
         {isActive ? (
           <iframe
+            ref={iframeRef}
             className="reel-iframe"
-            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=1&rel=0&playsinline=1&loop=1&playlist=${reel.videoId}&modestbranding=1`}
-            title={reel.caption}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
+            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&loop=1&playlist=${reel.videoId}&modestbranding=1&enablejsapi=1`}
+            title="ChatEGY Reel"
+            allow="autoplay; encrypted-media"
           />
         ) : (
           <img
             className="reel-thumb"
             src={`https://i.ytimg.com/vi/${reel.videoId}/hqdefault.jpg`}
-            alt={reel.caption}
+            alt=""
             loading="lazy"
           />
         )}
-      </div>
 
-      {/* Bottom Caption & Author Overlay */}
-      <div className="reel-overlay-bottom">
-        <div className="reel-author-row">
-          {reel.authorPhoto ? (
-            <img src={reel.authorPhoto} alt="" className="reel-author-avatar" referrerPolicy="no-referrer" />
-          ) : (
-            <div className="reel-author-avatar fallback">{String(reel.authorName || 'م').slice(0, 1)}</div>
+        {/* Native tap shield: prevents accidental YouTube redirects and toggles play/pause like TikTok! */}
+        <div
+          className="reel-tap-shield"
+          role="button"
+          tabIndex={0}
+          aria-label={paused ? 'تشغيل' : 'إيقاف مؤقت'}
+          onClick={togglePlayPause}
+          onKeyDown={(e) => e.key === ' ' && togglePlayPause()}
+        >
+          {paused && (
+            <div className="reel-paused-indicator">
+              <Play size={34} fill="#fff" />
+            </div>
           )}
-          <strong>{reel.authorName}</strong>
         </div>
-        <p className="reel-caption">{reel.caption}</p>
       </div>
 
-      {/* Side Actions (Like, Comment, Delete) */}
+      {/* Clean Native ChatEGY Bottom Caption (only for community-posted reels or clean Egyptian tag) */}
+      {!reel.isStarter && (
+        <div className="reel-overlay-bottom">
+          <div className="reel-author-row">
+            {reel.authorPhoto ? (
+              <img src={reel.authorPhoto} alt="" className="reel-author-avatar" referrerPolicy="no-referrer" />
+            ) : (
+              <div className="reel-author-avatar fallback">{String(reel.authorName || 'م').slice(0, 1)}</div>
+            )}
+            <strong>{reel.authorName}</strong>
+          </div>
+          <p className="reel-caption">{reel.caption}</p>
+        </div>
+      )}
+
+      {/* Side Actions (Sound, Like, Comment, Delete) */}
       <div className="reel-side-actions">
+        <button
+          type="button"
+          className="reel-action-btn"
+          onClick={toggleMute}
+          title={muted ? 'تشغيل الصوت' : 'كتم الصوت'}
+        >
+          {muted ? <VolumeX size={21} /> : <Volume2 size={21} />}
+        </button>
         {!reel.isStarter && (
           <>
             <button
@@ -383,11 +451,8 @@ export default function ReelsPanel({ user, isOwner }) {
 
   return (
     <div className="reels-stage">
-      {/* Slim Top Overlay Controls */}
+      {/* Floating Top Overlay Controls */}
       <div className="reels-top-controls">
-        <span className="reels-title-pill">
-          <Film size={14} /> ريلز شات إيجي
-        </span>
         <div className="reels-nav-btns">
           <button
             type="button"

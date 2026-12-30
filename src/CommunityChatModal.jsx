@@ -1850,7 +1850,7 @@ export default function CommunityChatModal({
             </div>
           </aside>
 
-          <main className="community-main-stage">
+          <main className={`community-main-stage ${section === 'reels' ? 'reels-fullscreen-stage' : ''}`}>
             <div className="community-stage-banner">
               <span>{activeRoomTitle}</span>
               <span className="community-stage-hint">اضغط "+ إضافة صديق" جنب أي اسم عشان تضيفه وتتصل بيه 📞</span>
