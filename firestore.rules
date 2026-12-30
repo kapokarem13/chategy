@@ -1198,6 +1198,102 @@ service cloud.firestore {
         || (isAuthenticated() && resource.data.requestedByUid == request.auth.uid);
     }
 
+    function isValidVoiceRoomId(roomId) {
+      return roomId in ['lounge', 'gaming', 'music', 'football', 'night'];
+    }
+
+    function isValidVoiceMember(data, memberUid) {
+      return hasRequiredFields(data, ['uid', 'displayName', 'photoURL', 'muted', 'joinedAt', 'lastSeen'])
+        && hasOnlyAllowedFields(data, ['uid', 'displayName', 'photoURL', 'muted', 'joinedAt', 'lastSeen'])
+        && data.uid is string
+        && data.uid == memberUid
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.trim().size() >= 1
+        && data.displayName.size() <= 60
+        && data.photoURL is string
+        && data.photoURL.size() <= 512
+        && (data.photoURL == '' || data.photoURL == request.auth.token.get('picture', ''))
+        && data.muted is bool
+        && data.joinedAt is int
+        && data.joinedAt > 0
+        && data.lastSeen is int
+        && data.lastSeen >= data.joinedAt
+        && data.lastSeen <= request.time.toMillis() + 60000
+        && data.lastSeen >= request.time.toMillis() - 300000;
+    }
+
+    function isActiveVoiceMember(roomId, uid) {
+      return exists(/databases/$(database)/documents/voiceRooms/$(roomId)/members/$(uid))
+        && get(/databases/$(database)/documents/voiceRooms/$(roomId)/members/$(uid)).data.lastSeen >= request.time.toMillis() - 120000;
+    }
+
+    function isValidVoiceSignal(data) {
+      return hasRequiredFields(data, ['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
+        && data.fromUid is string
+        && data.fromUid == request.auth.uid
+        && data.toUid is string
+        && data.toUid.size() >= 1
+        && data.toUid.size() <= 128
+        && data.toUid != data.fromUid
+        && data.type is string
+        && data.type in ['offer', 'answer', 'ice']
+        && data.payload is string
+        && data.payload.size() >= 1
+        && data.payload.size() <= 15000
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    match /voiceRooms/{roomId} {
+      allow read, write: if false;
+
+      match /members/{memberUid} {
+        allow get, list: if isAuthenticated() && isValidVoiceRoomId(roomId);
+
+        allow create: if hasVerifiedEmail()
+          && isValidVoiceRoomId(roomId)
+          && isValidVoiceMember(request.resource.data, memberUid)
+          && request.resource.data.joinedAt <= request.time.toMillis() + 60000
+          && request.resource.data.joinedAt >= request.time.toMillis() - 300000;
+
+        allow update: if hasVerifiedEmail()
+          && isValidVoiceRoomId(roomId)
+          && isValidVoiceMember(request.resource.data, memberUid)
+          && (
+            request.resource.data.joinedAt == resource.data.joinedAt
+            || (
+              request.resource.data.joinedAt == request.resource.data.lastSeen
+              && request.resource.data.joinedAt >= resource.data.joinedAt
+            )
+          );
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && isValidVoiceRoomId(roomId) && request.auth.uid == memberUid);
+      }
+
+      match /signals/{signalId} {
+        allow get, list: if isAuthenticated()
+          && isValidVoiceRoomId(roomId)
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+        allow create: if hasVerifiedEmail()
+          && isValidVoiceRoomId(roomId)
+          && isValidVoiceSignal(request.resource.data)
+          && isActiveVoiceMember(roomId, request.auth.uid)
+          && isActiveVoiceMember(roomId, request.resource.data.toUid);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated()
+            && isValidVoiceRoomId(roomId)
+            && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid));
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

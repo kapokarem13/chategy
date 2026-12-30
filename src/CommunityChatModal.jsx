@@ -21,7 +21,9 @@ import {
   Crown,
   Gamepad2,
   Globe,
+  Headphones,
   LogIn,
+  Menu,
   Mic,
   MicOff,
   Music,
@@ -42,6 +44,7 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 import ChatGamesPanel from './ChatGamesPanel.jsx';
+import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -52,8 +55,6 @@ const GAMING_ROOMS = [
   { id: 'pubg', label: '🔫 ببجي موبايل' },
   { id: 'roblox', label: '🧱 روبلوكس' }
 ];
-
-const QUICK_EMOJIS = ['😂', '🔥', '❤️', '👏', '🎮', '😎', '👑', '🇪🇬'];
 
 const RTC_CONFIG = {
   iceServers: [
@@ -91,9 +92,19 @@ function formatDuration(sec) {
 }
 
 export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, buildApiHeaders }) {
-  // Top-level mode: 'public' | 'friends' | 'match' | 'gaming'
+  // Top-level mode: 'public' | 'voice' | 'friends' | 'match' | 'gaming'
   const [section, setSection] = useState('public');
   const [gamingRoom, setGamingRoom] = useState('gta5');
+  const [voiceRoom, setVoiceRoom] = useState('lounge');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
+
+  const openSection = (nextSection, opts = {}) => {
+    setSection(nextSection);
+    if (opts.gamingRoom) setGamingRoom(opts.gamingRoom);
+    if (opts.voiceRoom) setVoiceRoom(opts.voiceRoom);
+    if (opts.friendChatId) setActiveFriendChatId(opts.friendChatId);
+    setMobileMenuOpen(false);
+  };
 
   // Public & gaming messages (single query, client-filtered -> zero composite index!)
   const [allPublicMessages, setAllPublicMessages] = useState([]);
@@ -1301,43 +1312,11 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       {friendNotice && <div className="community-notice">{friendNotice}</div>}
       {errorMsg && <div className="community-error">{errorMsg}</div>}
 
-      <div className="community-emoji-bar">
-        {QUICK_EMOJIS.map((em) => (
-          <button
-            key={em}
-            type="button"
-            className="community-emoji-btn"
-            onClick={() => setDraft((prev) => `${prev}${em}`)}
-          >
-            {em}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="chat-game-start-btn"
-          onClick={() => setGamesOpen((v) => !v)}
-          title="افتح ألعاب أونلاين جوه الشات (إكس أو، تحدي الـ 21، فوازير)"
-        >
-          <Gamepad2 size={14} />
-          {gamesOpen ? 'إخفاء الألعاب' : 'ألعاب الشات 🎮'}
-        </button>
-        <button
-          type="button"
-          className="community-summon-ai-btn"
-          disabled={aiBusy}
-          onClick={() => summonAiInRoom(draft.trim())}
-          title="استدعي شات إيجي يرد معاكم في الشات"
-        >
-          <Bot size={14} />
-          {aiBusy ? 'شات إيجي بيكتب...' : 'استدعاء شات إيجي 🤖'}
-        </button>
-      </div>
-
       <form className="community-composer" onSubmit={handleSend}>
         <input
           type="text"
           className="community-input"
-          placeholder="اكتب رسالة (أو اكتب @شات إيجي عشان يرد معاكم)..."
+          placeholder="اكتب رسالة أو شغل اغنية..."
           value={draft}
           maxLength={500}
           onChange={(e) => setDraft(e.target.value)}
@@ -1357,16 +1336,26 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
 
   const activeRoomTitle =
     section === 'public'
-      ? '🌍 الشات العام — كل الناس أونلاين'
-      : section === 'friends'
-        ? activeFriendChat
-          ? `💬 شات خاص مع صديقك: ${activeFriendName}`
-          : '👥 قائمة الأصدقاء وطلبات الصداقة'
-        : section === 'match'
-          ? matchStatus === 'matched'
-            ? `🎲 شات خاص (2 بس) مع ${partnerName || 'مستخدم أونلاين'}`
-            : '🎲 ماتشميكنج ثنائي (2 بس)'
-          : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 غرفة جيمنج'}`;
+      ? '🌍 الشات العام'
+      : section === 'voice'
+        ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
+        : section === 'friends'
+          ? activeFriendChat
+            ? `💬 ${activeFriendName}`
+            : '👥 الأصدقاء'
+          : section === 'match'
+            ? matchStatus === 'matched'
+              ? `🎲 ${partnerName || 'شات ثنائي'}`
+              : '🎲 ماتشميكنج (2 بس)'
+            : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
+
+  const canShowChatTools =
+    Boolean(user) &&
+    section !== 'voice' &&
+    (section === 'public' ||
+      section === 'gaming' ||
+      (section === 'match' && matchStatus === 'matched') ||
+      (section === 'friends' && Boolean(activeFriendChat)));
 
   return (
     <div className="community-fullscreen-backdrop">
@@ -1380,26 +1369,59 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
           allow="autoplay; encrypted-media"
         />
       )}
-      <div className="community-chat-modal">
+      <div className={`community-chat-modal ${mobileMenuOpen ? 'mobile-menu-open' : 'mobile-room-open'}`}>
         {/* Top Full-Screen App Header */}
         <header className="community-app-header">
           <div className="community-app-brand">
             <button
               type="button"
-              className="community-back-btn"
+              className="community-back-btn desktop-only-back"
               onClick={onClose}
               aria-label="رجوع لشات إيجي"
             >
               <ArrowRight size={17} />
-              <span>رجوع لشات إيجي</span>
+              <span>رجوع</span>
+            </button>
+            <button
+              type="button"
+              className="community-mobile-menu-btn"
+              onClick={() => (mobileMenuOpen ? onClose() : setMobileMenuOpen(true))}
+              aria-label={mobileMenuOpen ? 'رجوع لشات إيجي' : 'القائمة'}
+            >
+              {mobileMenuOpen ? <ArrowRight size={16} /> : <Menu size={16} />}
+              <span>{mobileMenuOpen ? 'رجوع' : 'القائمة'}</span>
             </button>
             <div className="community-app-title-wrap">
-              <Users size={20} color="#34d399" />
-              <h3>شات المجتمع أونلاين</h3>
-              <span className="community-live-pill">● أونلاين</span>
+              <h3 className="community-header-title">
+                {mobileMenuOpen ? 'شات المجتمع أونلاين' : activeRoomTitle}
+              </h3>
             </div>
           </div>
+
           <div className="community-header-actions">
+            {canShowChatTools && (
+              <>
+                <button
+                  type="button"
+                  className={`community-top-tool-btn games ${gamesOpen ? 'active' : ''}`}
+                  onClick={() => setGamesOpen((v) => !v)}
+                  title="ألعاب الشات أونلاين"
+                >
+                  <Gamepad2 size={15} />
+                  <span className="tool-label">ألعاب</span>
+                </button>
+                <button
+                  type="button"
+                  className="community-top-tool-btn ai"
+                  disabled={aiBusy}
+                  onClick={() => summonAiInRoom(draft.trim())}
+                  title="استدعي شات إيجي يرد معاكم"
+                >
+                  <Bot size={15} />
+                  <span className="tool-label">{aiBusy ? '...' : 'AI'}</span>
+                </button>
+              </>
+            )}
             {(section === 'public' || section === 'gaming') && roomMusic && (
               <button
                 type="button"
@@ -1413,17 +1435,10 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                     : 'اقفل الأغنية عندي بس (هتفضل شغالة عند الباقي)'
                 }
               >
-                {isMusicLocallyClosed ? (
-                  <>
-                    <Music size={14} />
-                    <span>تشغيل الأغنية</span>
-                  </>
-                ) : (
-                  <>
-                    <VolumeX size={14} />
-                    <span>إغلاق الأغنية</span>
-                  </>
-                )}
+                {isMusicLocallyClosed ? <Music size={14} /> : <VolumeX size={14} />}
+                <span className="tool-label">
+                  {isMusicLocallyClosed ? 'تشغيل' : 'إغلاق الصوت'}
+                </span>
               </button>
             )}
             <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -1432,77 +1447,108 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
           </div>
         </header>
 
-        {/* Mobile Compact Tabs */}
-        <div className="community-mobile-nav">
-          <div className="community-rooms-bar">
-            <button
-              type="button"
-              className={`community-room-tab ${section === 'public' ? 'active' : ''}`}
-              onClick={() => setSection('public')}
-            >
-              <Globe size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              العام
-            </button>
-            <button
-              type="button"
-              className={`community-room-tab ${section === 'friends' ? 'active' : ''}`}
-              onClick={() => setSection('friends')}
-            >
-              <UserCheck size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              الأصدقاء
-              {incomingRequests.length > 0 && (
-                <span className="community-req-badge">{incomingRequests.length}</span>
-              )}
-            </button>
-            <button
-              type="button"
-              className={`community-room-tab ${section === 'match' ? 'active' : ''}`}
-              onClick={() => setSection('match')}
-            >
-              <Shuffle size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              ماتشميكنج
-            </button>
-            <button
-              type="button"
-              className={`community-room-tab ${section === 'gaming' ? 'active' : ''}`}
-              onClick={() => setSection('gaming')}
-            >
-              <Gamepad2 size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-              الجيمنج
-            </button>
+        {/* Full-Screen Mobile Rooms Lobby Menu (shown outside chat so chat stays HUGE!) */}
+        <div className="community-mobile-lobby">
+          <div className="mobile-lobby-section">
+            <div className="mobile-lobby-label">الأقسام الرئيسية</div>
+            <div className="mobile-lobby-grid">
+              <button
+                type="button"
+                className="mobile-lobby-card accent-green"
+                onClick={() => openSection('public')}
+              >
+                <Globe size={22} />
+                <strong>الشات العام</strong>
+                <span>كل الناس أونلاين</span>
+              </button>
+              <button
+                type="button"
+                className="mobile-lobby-card accent-purple"
+                onClick={() => openSection('voice', { voiceRoom: 'lounge' })}
+              >
+                <Headphones size={22} />
+                <strong>غرف صوتية بس 🎙️</strong>
+                <span>كلام صوتي لايف</span>
+              </button>
+              <button
+                type="button"
+                className="mobile-lobby-card accent-blue"
+                onClick={() => openSection('friends')}
+              >
+                <UserCheck size={22} />
+                <strong>
+                  الأصدقاء 📞
+                  {incomingRequests.length > 0 && (
+                    <span className="community-req-badge">{incomingRequests.length}</span>
+                  )}
+                </strong>
+                <span>شات خاص ومكالمات</span>
+              </button>
+              <button
+                type="button"
+                className="mobile-lobby-card accent-amber"
+                onClick={() => openSection('match')}
+              >
+                <Shuffle size={22} />
+                <strong>ماتشميكنج (2 بس)</strong>
+                <span>تعرّف على حد عشوائي</span>
+              </button>
+            </div>
           </div>
-          {section === 'gaming' && (
-            <div className="community-games-strip">
+
+          <div className="mobile-lobby-section">
+            <div className="mobile-lobby-label">🎙️ غرف صوتية بس (اضغط وادخل لايف)</div>
+            <div className="mobile-lobby-pills">
+              {VOICE_ROOMS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className="mobile-lobby-pill voice"
+                  onClick={() => openSection('voice', { voiceRoom: v.id })}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {friendChats.length > 0 && (
+            <div className="mobile-lobby-section">
+              <div className="mobile-lobby-label">👥 أصدقائك ({friendChats.length})</div>
+              <div className="mobile-lobby-pills">
+                {friendChats.map((fc) => {
+                  const otherId = fc.participantIds?.find((id) => id !== user?.uid);
+                  const otherName = fc.participantNames?.[otherId] || 'صديق';
+                  return (
+                    <button
+                      key={fc.id}
+                      type="button"
+                      className="mobile-lobby-pill"
+                      onClick={() => openSection('friends', { friendChatId: fc.id })}
+                    >
+                      📞 {otherName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="mobile-lobby-section">
+            <div className="mobile-lobby-label">🎮 غرف الجيمنج (7 ألعاب)</div>
+            <div className="mobile-lobby-pills">
               {GAMING_ROOMS.map((g) => (
                 <button
                   key={g.id}
                   type="button"
-                  className={`community-game-pill ${gamingRoom === g.id ? 'active' : ''}`}
-                  onClick={() => setGamingRoom(g.id)}
+                  className="mobile-lobby-pill"
+                  onClick={() => openSection('gaming', { gamingRoom: g.id })}
                 >
                   {g.label}
                 </button>
               ))}
             </div>
-          )}
-          {section === 'friends' && friendChats.length > 0 && (
-            <div className="community-games-strip">
-              {friendChats.map((fc) => {
-                const otherId = fc.participantIds?.find((id) => id !== user?.uid);
-                const otherName = fc.participantNames?.[otherId] || 'صديق';
-                return (
-                  <button
-                    key={fc.id}
-                    type="button"
-                    className={`community-game-pill ${activeFriendChatId === fc.id ? 'active' : ''}`}
-                    onClick={() => setActiveFriendChatId(fc.id)}
-                  >
-                    👤 {otherName}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          </div>
         </div>
 
         {/* Full-Screen App Body: Desktop Sidebar + Main Chat Stage */}
@@ -1513,15 +1559,23 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
               <button
                 type="button"
                 className={`community-channel-btn ${section === 'public' ? 'active' : ''}`}
-                onClick={() => setSection('public')}
+                onClick={() => openSection('public')}
               >
                 <Globe size={16} />
                 <span>الشات العام</span>
               </button>
               <button
                 type="button"
+                className={`community-channel-btn ${section === 'voice' ? 'active' : ''}`}
+                onClick={() => openSection('voice', { voiceRoom: 'lounge' })}
+              >
+                <Headphones size={16} color="#c084fc" />
+                <span>غرف صوتية بس 🎙️</span>
+              </button>
+              <button
+                type="button"
                 className={`community-channel-btn ${section === 'friends' ? 'active' : ''}`}
-                onClick={() => setSection('friends')}
+                onClick={() => openSection('friends')}
               >
                 <UserCheck size={16} />
                 <span>الأصدقاء والمكالمات 📞</span>
@@ -1532,11 +1586,28 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
               <button
                 type="button"
                 className={`community-channel-btn ${section === 'match' ? 'active' : ''}`}
-                onClick={() => setSection('match')}
+                onClick={() => openSection('match')}
               >
                 <Shuffle size={16} />
                 <span>ماتشميكنج (2 بس)</span>
               </button>
+            </div>
+
+            <div className="community-sidebar-section">
+              <div className="community-sidebar-label">
+                <Headphones size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
+                غرف الصوت لايف (5 غرف)
+              </div>
+              {VOICE_ROOMS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={`community-channel-btn ${section === 'voice' && voiceRoom === v.id ? 'active' : ''}`}
+                  onClick={() => openSection('voice', { voiceRoom: v.id })}
+                >
+                  <span>{v.label}</span>
+                </button>
+              ))}
             </div>
 
             {friendChats.length > 0 && (
@@ -1550,10 +1621,7 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                       key={fc.id}
                       type="button"
                       className={`community-channel-btn ${section === 'friends' && activeFriendChatId === fc.id ? 'active' : ''}`}
-                      onClick={() => {
-                        setSection('friends');
-                        setActiveFriendChatId(fc.id);
-                      }}
+                      onClick={() => openSection('friends', { friendChatId: fc.id })}
                     >
                       <Phone size={14} color="#34d399" />
                       <span>{otherName}</span>
@@ -1573,10 +1641,7 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                   key={g.id}
                   type="button"
                   className={`community-channel-btn ${section === 'gaming' && gamingRoom === g.id ? 'active' : ''}`}
-                  onClick={() => {
-                    setSection('gaming');
-                    setGamingRoom(g.id);
-                  }}
+                  onClick={() => openSection('gaming', { gamingRoom: g.id })}
                 >
                   <span>{g.label}</span>
                 </button>
@@ -1595,13 +1660,19 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                 <Users size={44} color="#34d399" />
                 <h4>ادخل اتكلم أونلاين مع الناس والـ AI! 🌍💬</h4>
                 <p>
-                  سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، تضيف أصدقاء وتتصل بيهم صوتياً، وتدخل غرف الجيمنج والماتشميكنج!
+                  سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، الغرف الصوتية، وتضيف أصدقاء وتتصل بيهم صوتياً!
                 </p>
                 <button type="button" className="btn-primary" onClick={() => onSignIn?.()}>
                   <LogIn size={16} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
                   سجّل بحساب Google وادخل الشات
                 </button>
               </div>
+            ) : section === 'voice' ? (
+              <VoiceRoomsPanel
+                user={user}
+                activeRoomId={voiceRoom}
+                onSelectRoom={setVoiceRoom}
+              />
             ) : section === 'friends' ? (
               <>
                 {/* Incoming Friend Requests Bar */}
