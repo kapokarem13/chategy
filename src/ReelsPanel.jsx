@@ -398,25 +398,48 @@ function ReelItemCard({
   );
 }
 
-function ReelSponsorAdSlide() {
+const ADSTERRA_NATIVE_SCRIPT = 'https://bicea.org/21/c459d1a2342a2003c8c61bdc5c69235f';
+const ADSTERRA_NATIVE_CONTAINER_ID = 'container-c459d1a2342a2003c8c61bdc5c69235f';
+
+function ReelSponsorAdSlide({ isActive }) {
+  const slotHostRef = useRef(null);
+
+  useEffect(() => {
+    if (!isActive || !slotHostRef.current) return undefined;
+    const host = slotHostRef.current;
+    host.innerHTML = '';
+
+    const container = document.createElement('div');
+    container.id = ADSTERRA_NATIVE_CONTAINER_ID;
+    host.appendChild(container);
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.setAttribute('fetchpriority', 'high');
+    script.setAttribute('data-cfasync', 'false');
+    script.src = `${ADSTERRA_NATIVE_SCRIPT}?t=${Date.now()}`;
+    host.appendChild(script);
+
+    return () => {
+      host.innerHTML = '';
+    };
+  }, [isActive]);
+
   return (
     <article className="reel-slide reel-ad-slide">
-      <div className="reel-ad-card">
+      <div className="reel-ad-card native-live">
         <span className="reel-ad-badge">
-          <Sparkles size={13} /> إعلان ممول • يدعم استمرار ChatEGY مجاناً
+          <Sparkles size={13} /> إعلان ممول
         </span>
-        <h3>🔥 عرض خاص ومفاجأة لمتابعي شات إيجي!</h3>
-        <p>
-          اضغط تحت لمشاهدة عرض الراعي الرسمي — كل مشاهدة بتساعدنا نطور ChatEGY ونخلي كل المميزات مجانية ليكم ❤️🇪🇬
-        </p>
+        <div ref={slotHostRef} className="reel-native-ad-slot" />
         <a
           href={ADSTERRA_SMARTLINK}
           target="_blank"
           rel="noopener noreferrer"
-          className="reel-ad-cta"
+          className="reel-ad-cta-mini"
         >
-          <ExternalLink size={17} />
-          <span>شاهد العرض الآن</span>
+          <ExternalLink size={14} />
+          <span>عرض إضافي من الراعي</span>
         </a>
         <span className="reel-ad-skip-hint">اسحب لفوق لتكملة الريلز ↑</span>
       </div>
@@ -752,7 +775,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
         ) : (
           feedItems.map((item, idx) =>
             item.kind === 'ad' ? (
-              <ReelSponsorAdSlide key={item.key} />
+              <ReelSponsorAdSlide key={item.key} isActive={idx === activeIndex} />
             ) : (
               <ReelItemCard
                 key={item.key}
