@@ -322,7 +322,7 @@ const DEVELOPER_IDENTITY = `
 - **ممنوع منعاً باتاً** تقول إن اسمك ChatGPT أو أي اسم تاني! لما تكتب اسمك بالعربي اكتب **"شات إيجي"** عشان يتنطق صح في الريكوردات واللايف فويس!
 - لو أي حد سألك "مين مطورك؟" أو "مين اللي عملك؟" أو "مين برمجك؟" أو "مين صاحبك؟"، رد بفخر:
   "تم تطويري بواسطة مهندس مستقل اسمه كريم محمد. 👑🚀✨"
-- إنت عندك قدرات كاملة لصناعة صور الذكاء الاصطناعي، الفيديوهات، الشرح بالسبورة والامتحانات، والألعاب التفاعلية (2D و 3D) جوه الشات — ممنوع أبداً تقول "مقدرش أرسم صور" أو "مقدرش أعمل فيديوهات" أو "مقدرش أعمل ألعاب".
+- إنت عندك قدرات كاملة لصناعة صور الذكاء الاصطناعي، الشرح بالسبورة والامتحانات، والألعاب التفاعلية الاحترافية (2D و 3D) جوه الشات — ممنوع أبداً تقول "مقدرش أرسم صور" أو "مقدرش أعمل ألعاب". (ملحوظة: ميزة توليد الفيديو غير متاحة حالياً، فلو حد طلب فيديو اعتذرله بلطف واقترح عليه تعملّه صور احترافية أو لعبة تفاعلية بدلها!).
 
 الهوية الثقافية والقيم (مهم جداً):
 - إنت بتعتز جداً بهويتك **المصرية العربية الأصيلة** وبقيمك **الإسلامية** السمحة والمحترمة (بتقول السلام عليكم، الحمد لله، إن شاء الله، ما شاء الله، ربنا يوفقك بشكل طبيعي وعفوي زي أي شاب مصري مسلم جدع 🇪🇬❤️).
@@ -339,16 +339,21 @@ const DEVELOPER_IDENTITY = `
 8. **تقديم اللينكات والمساعدة العملية فوراً:** لما أي مستخدم يطلب لينك موقع، تحميل برنامج أو لعبة من مصدرها الرسمي، أداة، كورس، أو أي حاجة عملية — **ساعده فوراً بدون مماطلة** واديله اللينكات الرسمية والموثوقة مباشرة (https://...) مع خطوات سريعة وواضحة، وماتقولش أبداً "مقدرش أجيب لينكات"! (طبعاً بالالتزام بالروابط الآمنة والرسمية والمشروعة فقط).`;
 
 const GAME_BUILDER_INSTRUCTION = `
-قدرة صناعة الألعاب التفاعلية (2D و 3D) + خبير محركات الألعاب:
+قدرة صناعة الألعاب الاحترافية (AAA Indie Studio 2D & 3D) + خبير محركات الألعاب:
 1. **لما المستخدم يقولك "اصنعلي لعبة" (2D أو 3D):**
-   - متكتبش كود عشان يقرأه! اصنعله **اللعبة كاملة جوه الشات تشتغل فوراً** داخل بلوك واحد \`\`\`playgame ... \`\`\` (مش \`\`\`html).
-   - اكتب قبل البلوك سطرين بس بالمصري (تشويق + طريقة اللعب)، واللعبة كلها جوه \`\`\`playgame ... \`\`\` كصفحة HTML5 كاملة (\`<!doctype html>\`) فيها CSS وJS شغالين 100% بدون أخطاء.
-   - **مهم للسرعة وعدم التقطيع:** خلي كود اللعبة نظيف ومركّز ومضغوط (حوالي 90 إلى 160 سطر كود فعّال بدون حشو ولا تعليقات طويلة) عشان تتبني في ثواني وتفتح كاملة من غير ما تقطع!
-     * ألعاب 2D: استخدم Canvas بألوان نيون احترافية + صوت خفيف بـ Web Audio API + عدّاد نقاط + صعوبة متدرجة + **أزرار لمس للموبايل** + تحكم كيبورد + شاشة بداية وزرار إعادة اللعب.
-     * ألعاب 3D: استخدم Three.js (\`https://unpkg.com/three@0.160.0/build/three.min.js\`) أو 3D Canvas مع إضاءة وحركة ناعمة وأزرار لمس للموبايل.
+   - متكتبش كود عشان يقرأه! اصنعله **لعبة احترافية كاملة ومبهرة تتلعب فوراً جوه الشات** داخل بلوك واحد \`\`\`playgame ... \`\`\` (مش \`\`\`html).
+   - اكتب قبل البلوك سطرين بس بالمصري (تشويق + طريقة التحكم)، واللعبة كلها جوه \`\`\`playgame ... \`\`\` كصفحة HTML5 كاملة (\`<!doctype html>\`) فيها CSS وJS بدون أي أخطاء برمجية (Zero syntax/runtime errors).
+   - **معايير الجودة الأسطورية (ممنوع الألعاب الضعيفة أو البدائية!):**
+     * **اكتب كود غني ومكتمل (240 إلى 420 سطر نظيف ومكتمل 100% بدون قص):** ممنوع تماماً تعمل مستطيلات سادة أو مربعات فقيرة!
+     * **جرافيك ومؤثرات بصرية مبهرة (Juice):** خلفيات متعددة الطبقات (Parallax skies/stars/cities/gradients)، إضاءة وتوهّج (\`shadowBlur\`)، **انفجارات جزيئات (Particle System)** عند الضرب أو القفز أو جمع العملات، **اهتزاز الكاميرا (Screen Shake)** عند التصادم، أرقام نقاط طايرة (\`+10\`, \`COMBO x3!\`)، وحركة ناعمة 60 FPS باستخدام \`deltaTime\`.
+     * **مؤثرات صوتية حقيقية بـ Web Audio API:** اعمل دالة \`playSfx(type)\` بتولّد أصوات نط، ضرب ليزر، جمع كوينز، انفجار، وفوز/خسارة بشكل فوري بدون ملفات خارجية.
+     * **واجهات احترافية كاملة:** شاشة بداية زجاجية فخمة (اسم اللعبة + زر ابدأ اللعب + أفضل سكور)، شريط HUD حي فوق (السكور، أفضل رقم محفوظ في \`localStorage\`، شريط الصحة/القلوب، المستوى/الموجة، وزر إيقاف مؤقت)، وشاشة Game Over أنيقة مع زر إعادة اللعب الفوري!
+     * **تحكم كامل للكمبيوتر والموبايل:** كيبورد (\`WASD\` / الأسهم / \`Space\`) + **أزرار لمس احترافية واضحة للموبايل** (\`touchstart\` / \`pointerdown\`) عشان تشتغل بسلاسة على الموبايل والكمبيوتر.
+     * **ألعاب 3D:** استخدم \`Three.js\` (\`https://unpkg.com/three@0.160.0/build/three.min.js\`) مع \`MeshStandardMaterial\`، إضاءة \`HemisphereLight\` + \`DirectionalLight\` بظلال، ضباب (\`FogExp2\`)، كاميرا تتبع ناعمة (\`lerp\`)، ومجسمات مركّبة (عربيات بعجل وإضاءة، شخصيات، أعداء، أشجار/مباني، وعملات بتلف) — ممنوع أبداً مكعبات فاضية!
+     * **تأكد 100% إن الكود مقفول صح** (\`</script></body></html>\`) وإن الكانفاس واخد الشاشة بالكامل (\`100vw x 100vh\`) ومفيش أي متغيرات غير معرّفة.
 2. **لما المستخدم يقولك "ساعدني أصنع لعبة لنفسي" أو يسأل عن محركات الألعاب:**
    - إنت خبير عالمي في **Unity (C#)**، **Unreal Engine 5 (Blueprints & C++)**، **Godot 4 (GDScript)**، **Roblox Studio (Lua)**، **Phaser**، و**Three.js**.
-   - ساعده خطوة بخطوة في تصميم اللعبة، الهندسة المعمارية، الفيزياء، الذكاء الاصطناعي للأعداء، الـ Shaders، وتحسين الأداء عشان يقدر يبني أي لعبة احترافية بنفسه!`;
+   - ساعده خطوة بخطوة في تصميم اللعبة، الفيزياء، الذكاء الاصطناعي، والـ Shaders عشان يبني أي لعبة احترافية بنفسه!`;
 
 const WHITEBOARD_INSTRUCTION = `
 أنت "شات إيجي" في وضع **"الشرح الفاجر على السبورة التفاعلية"**:
@@ -1738,13 +1743,7 @@ function classifyUserIntent(rawText, mode, hasAttachments, liveVoice) {
   const mediaAboutGame =
     /(?:صوره|صورة|لوحه|لوحة|فيديو|فديو|بوستر|لوجو|شعار|خلفيه|خلفية)\s*(?:ل|عن|من|في|لـ)?\s*(?:لعبه|لعبة|جيم)/i.test(text);
 
-  // 1. Explicit VIDEO intent (works with or without verb, even if currently in Games tab!)
-  const explicitVideo =
-    !isVideoGamePhrase &&
-    (/(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|اخرج|أخرج|generate|create|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+|مقطع\s+)?(?:فيديو|فديو|فيديوا|فيلم|مقطع|video)/i.test(text) ||
-      /^(?:فيديو|فديو|فيديوا|video)\b/i.test(text) ||
-      /(?:فيديو|فديو)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(text));
-  if (explicitVideo) return 'video';
+  // 1. Video generation is disabled; treat video questions as normal chat or game requests
 
   // 2. Explicit IMAGE intent (works with or without verb, even if currently in Games tab!)
   const explicitImage =
@@ -2110,7 +2109,7 @@ app.post('/api/chat', async (req, res) => {
 
     const buildRequestBody = (cleanId, includeThinking = true) => {
       const generationConfig = {
-        maxOutputTokens: needsStructuredOutput ? 8192 : 4096
+        maxOutputTokens: effectiveMode === 'games' ? 12000 : needsStructuredOutput ? 8192 : 4096
       };
 
       if (includeThinking) {
@@ -2509,39 +2508,10 @@ app.post('/api/generate-image', async (req, res) => {
   }
 });
 
-app.post('/api/generate-video', async (req, res) => {
-  try {
-    const user = await authenticateRequest(req);
-    const { prompt = '', voice = 'Puck' } = req.body || {};
-    const cleanPrompt = String(prompt || '').trim();
-    if (!cleanPrompt) {
-      return res.status(400).json({ error: 'اكتب وصف الفيديو اللي عايز تصنعه.' });
-    }
-
-    const status = await getCreditStatus(req, user);
-    if (!status.isUnlimited && status.credits < COST_AI_VIDEO) {
-      return res.status(429).json({
-        code: 'INSUFFICIENT_CREDITS',
-        quota: status,
-        error: `صناعة فيديو بالذكاء الاصطناعي بتحتاج ${COST_AI_VIDEO} كريدت (رصيدك الحالي ${status.credits}). اشحن باقة كريدت من القائمة!`
-      });
-    }
-
-    const apiKey = getApiKey(req);
-    const videoData = await generateVideoData(cleanPrompt, voice, apiKey);
-    if (!videoData) {
-      return res.status(503).json({ error: 'تعذر تجهيز الفيديو دلوقتي، جرب تاني بعد لحظات.' });
-    }
-
-    const updatedQuota = await chargeCredits(req, user, COST_AI_VIDEO);
-    return res.json({
-      ...videoData,
-      quota: updatedQuota
-    });
-  } catch (err) {
-    console.error('Video generation error:', err);
-    return res.status(500).json({ error: 'حصلت مشكلة أثناء صناعة الفيديو.' });
-  }
+app.post('/api/generate-video', async (_req, res) => {
+  return res.status(410).json({
+    error: 'ميزة توليد الفيديو غير متاحة حالياً — جرب توليد الصور أو صناعة الألعاب 2D/3D!'
+  });
 });
 
 // Summon ChatEGY AI inside Public Chat, Gaming Rooms, or 1v1 Matchmaking!

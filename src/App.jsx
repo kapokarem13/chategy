@@ -78,7 +78,7 @@ const MODES = [
   { id: 'general', label: 'شات إيجي العام', icon: Sparkles },
   { id: 'tutor', label: 'الشرح بالسبورة والامتحان', icon: BookOpen },
   { id: 'games', label: 'صانع الألعاب (2D / 3D)', icon: Gamepad2 },
-  { id: 'media', label: 'استوديو الصور والفيديو', icon: Film },
+  { id: 'media', label: 'استوديو الصور AI', icon: ImageIcon },
   { id: 'coder', label: 'البشمهندس (برمجة ومحركات)', icon: Code2 },
   { id: 'marketing', label: 'التسويق والمحتوى', icon: Megaphone },
   { id: 'guide', label: 'دليل مصر', icon: Compass }
@@ -1387,22 +1387,11 @@ export default function App() {
         /(?:لعبه|لعبة|العاب|ألعاب)\s*(?:فيديو|فديو)|(?:فيديو|فديو)\s*جيم|video\s*game/i.test(rawText);
 
       if (!isTutorLesson) {
-        const wantsVideo =
-          !isVideoGamePhrase &&
-          (/(?:اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|اخرج|أخرج|generate|create|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+|مقطع\s+)?(?:فيديو|فديو|فيديوا|فيلم|مقطع|video)/i.test(rawText) ||
-            /^(?:فيديو|فديو|فيديوا|video)\b/i.test(rawText) ||
-            /(?:فيديو|فديو)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(rawText));
-
         const wantsImage =
           /(?:ارسم|رسم|اصنع|صنع|اعمل|عمل|ولد|ولّد|توليد|صمم|سوي|عايز|ابني|هات|ابعت|انشئ|أنشئ|تخيل|generate|create|draw|make)\s*(?:لي|لى|لنا|لينا|ي|ى)?\s*(?:كمان\s+|دلوقتي\s+|بسرعة\s+)?(?:صوره|صورة|صور|لوحه|لوحة|بوستر|لوجو|شعار|خلفيه|خلفية|image|picture|photo|poster|logo|art)/i.test(rawText) ||
           /^(?:صوره|صورة|لوحه|لوحة|ارسم|رسم|لوجو|بوستر|خلفية|خلفيه|draw|image|photo)\b/i.test(rawText) ||
           /(?:صوره|صورة)\s*(?:بالذكاء|ذكاء\s*اصطناعي|ai|عن|ل|لـ)/i.test(rawText);
 
-        if (wantsVideo) {
-          if (Array.isArray(baseMessagesOverride)) setMessages(baseMessages);
-          await handleGenerateAiVideo(rawText);
-          return;
-        }
         if (wantsImage || activeMode === 'media') {
           if (Array.isArray(baseMessagesOverride)) setMessages(baseMessages);
           await handleGenerateAiImage(rawText);
@@ -1873,17 +1862,6 @@ export default function App() {
           <ImageIcon size={14} />
           {mediaBusy === 'image' ? 'جاري الرسم...' : 'صورة AI'}
         </button>
-
-        <button
-          type="button"
-          className="quick-pill"
-          onClick={handleGenerateAiVideo}
-          disabled={Boolean(mediaBusy) || loading || streaming}
-          title="توليد فيديو بالذكاء الاصطناعي من النص المكتوب (50 كريدت)"
-        >
-          <Film size={14} />
-          {mediaBusy === 'video' ? 'جاري الإنتاج...' : 'فيديو AI'}
-        </button>
       </div>
 
       <form
@@ -1945,7 +1923,7 @@ export default function App() {
           placeholder={
             isListening
               ? 'اتكلم دلوقتي، شات إيجي سامعك...'
-              : 'اسأل شات إيجي أو اكتب وصف صورة/فيديو/لعبة...'
+              : 'اسأل شات إيجي أو اكتب وصف صورة أو لعبة 2D/3D...'
           }
           disabled={loading || streaming || Boolean(mediaBusy)}
         />
@@ -1995,7 +1973,7 @@ export default function App() {
             </div>
             <h2>أهلاً بيك في شات إيجي</h2>
             <p>
-              أول ذكاء اصطناعي مصري — لايف فويس، ريكوردات، ألعاب 2D/3D، سبورة شرح وامتحانات، وصور وفيديوهات AI!
+              أول ذكاء اصطناعي مصري — ريكوردات ولايف فويس، شات أونلاين وماتشميكنج ومكالمات صوتية، 7 غرف جيمنج، صانع ألعاب 2D/3D، صور AI، وسبورة مذاكرة!
             </p>
 
             {errorMsg && (
@@ -2423,7 +2401,7 @@ export default function App() {
                 <ChatEgyEmblem size={30} />
               </div>
               <h2>أهلاً بيك في شات إيجي</h2>
-              <p>ذكاء اصطناعي مصري — سبورة شرح وامتحانات، ألعاب 2D/3D، صور وفيديوهات، ولايف فويس</p>
+              <p>ذكاء اصطناعي مصري — شات أونلاين ومكالمات، 7 غرف جيمنج، صانع ألعاب 2D/3D، صور AI، سبورة شرح، ولايف فويس</p>
             </div>
 
             <div className="centered-composer">{composerElement}</div>
