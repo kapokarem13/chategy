@@ -2677,24 +2677,41 @@ app.post('/api/search-song', async (req, res) => {
   }
 });
 
-// Live Real Egyptian Reels (Trending Egyptian TikTok & YouTube Shorts) — cached 10 min
+// Live Infinite Real Egyptian Reels (36 rotating Egyptian TikTok & YouTube Shorts categories!)
 const EGYPTIAN_REEL_QUERIES = [
   { q: 'ترند تيك توك مصري shorts', tag: '🔥 ترند تيك توك مصري' },
   { q: 'كوميديا مصرية ضحك shorts', tag: '😂 كوميديا مصرية' },
   { q: 'محمد صلاح كورة مصر shorts', tag: '⚽ كورة ومصر' },
   { q: 'جيمنج مصري ببجي فورتنايت shorts', tag: '🎮 جيمنج مصري' },
-  { q: 'مقالب ومواقف مصرية shorts', tag: '🇪🇬 ترند مصر' }
+  { q: 'مقالب ومواقف مصرية shorts', tag: '🇪🇬 ترند مصر' },
+  { q: 'الاهلي والزمالك اهداف shorts', tag: '⚽ الدوري المصري' },
+  { q: 'افشات افلام مصرية مضحكة shorts', tag: '🎬 قفشات مصرية' },
+  { q: 'تيك توك مصري جديد 2026 shorts', tag: '🔥 تيك توك مصر' },
+  { q: 'راب مصري ويجز مروان بابلو shorts', tag: '🎵 راب مصري' },
+  { q: 'ببجي موبايل لقطات مصرية shorts', tag: '🔫 ببجي موبايل' },
+  { q: 'فيفا ايفوتبول اهداف اسطورية shorts', tag: '🎮 فيفا وإيفوتبول' },
+  { q: 'اكلات مصرية وشوارع مصر shorts', tag: '🍽️ أكل مصري' },
+  { q: 'ستاند اب كوميدي مصري shorts', tag: '🎤 كوميديا لايف' },
+  { q: 'مواقف مضحكة جدا مصري shorts', tag: '😂 ضحك مصري' },
+  { q: 'روبلوكس عربي مصري shorts', tag: '🧱 روبلوكس' },
+  { q: 'GTA 5 عربي مصري shorts', tag: '🚗 GTA 5' },
+  { q: 'فورتنايت لقطات اسطورية shorts', tag: '🪂 فورتنايت' },
+  { q: 'روكيت ليج اهداف اسطورية shorts', tag: '🚀 روكيت ليج' },
+  { q: 'عربيات وتفحيط وسباقات shorts', tag: '🏎️ عربيات وسباقات' },
+  { q: 'خدع سحرية ومهارات shorts', tag: '✨ خدع ومهارات' },
+  { q: 'معلومات غريبة وعجيبة shorts', tag: '🧠 معلومات سريعة' },
+  { q: 'قطط وحيوانات مضحكة shorts', tag: '🐱 حيوانات مضحكة' },
+  { q: 'تحديات تيك توك مصري shorts', tag: '🏆 تحديات مصرية' },
+  { q: 'اغاني مصرية ترند shorts', tag: '🎧 أغاني مصرية' },
+  { q: 'جيم وتمارين كمال اجسام shorts', tag: '💪 جيم ورياضة' },
+  { q: 'موبايلات وتكنولوجيا مصر shorts', tag: '📱 تكنولوجيا' },
+  { q: 'سفر وسياحة مصر الاهرامات shorts', tag: '🇪🇬 جمال مصر' },
+  { q: 'منتخب مصر اهداف shorts', tag: '🇪🇬 منتخب مصر' },
+  { q: 'مقالب شوارع مصرية shorts', tag: '😂 مقالب الشارع' },
+  { q: 'تحدي الاكل مصري shorts', tag: '🍔 تحدي الأكل' }
 ];
 
-let egyptianReelsCache = { ts: 0, items: [] };
-
-function decodeYtString(str) {
-  try {
-    return JSON.parse(`"${String(str || '').replace(/\\"/g, '"').replace(/"/g, '\\"')}"`);
-  } catch {
-    return String(str || '');
-  }
-}
+const egyptianPageCache = new Map(); // pageKey -> { ts, items }
 
 async function fetchYouTubeShortsForQuery(searchQuery, tag) {
   const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&sp=EgIYAQ%253D%253D`;
@@ -2715,7 +2732,7 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
   // 1. Prioritize true vertical YouTube Shorts (reelWatchEndpoint)
   const reelRegex = /"reelWatchEndpoint":\{"videoId":"([A-Za-z0-9_-]{11})"/g;
   let m;
-  while ((m = reelRegex.exec(html)) !== null && found.length < 8) {
+  while ((m = reelRegex.exec(html)) !== null && found.length < 10) {
     const videoId = m[1];
     if (seen.has(videoId)) continue;
     seen.add(videoId);
@@ -2733,7 +2750,7 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
   if (found.length < 5) {
     const videoRegex =
       /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]{2,140})"/g;
-    while ((m = videoRegex.exec(html)) !== null && found.length < 7) {
+    while ((m = videoRegex.exec(html)) !== null && found.length < 8) {
       const videoId = m[1];
       if (seen.has(videoId)) continue;
       seen.add(videoId);
@@ -2753,36 +2770,63 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
 
 app.get('/api/egyptian-reels', async (req, res) => {
   try {
+    const pageNum = Math.max(0, Number.parseInt(String(req.query?.page || '0'), 10) || 0);
     const forceRefresh = req.query?.refresh === '1';
-    const now = Date.now();
-    if (!forceRefresh && egyptianReelsCache.items.length >= 8 && now - egyptianReelsCache.ts < 600000) {
-      const shuffled = [...egyptianReelsCache.items].sort(() => Math.random() - 0.5);
-      return res.json({ reels: shuffled.slice(0, 24) });
-    }
-
-    const results = await Promise.allSettled(
-      EGYPTIAN_REEL_QUERIES.map((item) => fetchYouTubeShortsForQuery(item.q, item.tag))
+    const excludeRaw = String(req.query?.exclude || '');
+    const excludeSet = new Set(
+      excludeRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => /^[A-Za-z0-9_-]{11}$/.test(s))
     );
 
-    const byId = new Map();
-    for (const r of results) {
-      if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-        for (const reel of r.value) {
-          if (!byId.has(reel.videoId)) {
-            byId.set(reel.videoId, reel);
+    const totalCats = EGYPTIAN_REEL_QUERIES.length;
+    const batchSize = 5;
+    const batchIndex = pageNum % Math.ceil(totalCats / batchSize);
+    const cacheKey = `batch_${batchIndex}`;
+    const now = Date.now();
+
+    let pool = [];
+    const cached = egyptianPageCache.get(cacheKey);
+    if (!forceRefresh && cached && cached.items.length >= 6 && now - cached.ts < 600000) {
+      pool = cached.items;
+    } else {
+      const selectedQueries = [];
+      for (let i = 0; i < batchSize; i += 1) {
+        const idx = (batchIndex * batchSize + i + (forceRefresh ? Math.floor(Math.random() * totalCats) : 0)) % totalCats;
+        selectedQueries.push(EGYPTIAN_REEL_QUERIES[idx]);
+      }
+
+      const results = await Promise.allSettled(
+        selectedQueries.map((item) => fetchYouTubeShortsForQuery(item.q, item.tag))
+      );
+
+      const byId = new Map();
+      for (const r of results) {
+        if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+          for (const reel of r.value) {
+            if (!byId.has(reel.videoId)) {
+              byId.set(reel.videoId, reel);
+            }
           }
         }
       }
+      pool = Array.from(byId.values());
+      if (pool.length > 0) {
+        egyptianPageCache.set(cacheKey, { ts: now, items: pool });
+      }
     }
 
-    const merged = Array.from(byId.values()).sort(() => Math.random() - 0.5);
-    if (merged.length > 0) {
-      egyptianReelsCache = { ts: now, items: merged };
-    }
-    return res.json({ reels: merged.slice(0, 24) });
+    const freshOnly = pool.filter((r) => !excludeSet.has(r.videoId));
+    const finalList = (freshOnly.length >= 6 ? freshOnly : pool)
+      .slice()
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 20);
+
+    return res.json({ reels: finalList, nextPage: pageNum + 1 });
   } catch (err) {
     console.error('Egyptian reels fetch error:', err);
-    return res.json({ reels: egyptianReelsCache.items.slice(0, 24) });
+    return res.json({ reels: [], nextPage: 1 });
   }
 });
 

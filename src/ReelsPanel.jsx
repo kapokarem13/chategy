@@ -470,24 +470,50 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
   const [sendingComment, setSendingComment] = useState(false);
 
   const feedRef = useRef(null);
+  const pageRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const batchCounterRef = useRef(0);
 
-  const loadEgyptianReels = async (refresh = false) => {
-    setLoadingFeed(true);
+  const loadEgyptianReels = async (reset = false) => {
+    if (loadingMoreRef.current && !reset) return;
+    loadingMoreRef.current = true;
+    if (reset) setLoadingFeed(true);
     try {
-      const resp = await fetch(`/api/egyptian-reels${refresh ? '?refresh=1' : ''}`);
+      const targetPage = reset ? Math.floor(Math.random() * 6) : pageRef.current;
+      const recentExclude = reset
+        ? ''
+        : egyptianReels
+            .slice(-60)
+            .map((r) => r.videoId)
+            .filter(Boolean)
+            .join(',');
+      const url = `/api/egyptian-reels?page=${targetPage}${reset ? '&refresh=1' : ''}${recentExclude ? `&exclude=${encodeURIComponent(recentExclude)}` : ''}`;
+      const resp = await fetch(url);
       const data = await resp.json().catch(() => ({}));
-      if (resp.ok && Array.isArray(data.reels)) {
-        setEgyptianReels(data.reels);
+      if (resp.ok && Array.isArray(data.reels) && data.reels.length > 0) {
+        pageRef.current = typeof data.nextPage === 'number' ? data.nextPage : targetPage + 1;
+        batchCounterRef.current += 1;
+        const batchId = batchCounterRef.current;
+        const stamped = data.reels.map((r, i) => ({
+          ...r,
+          id: `eg-${batchId}-${i}-${r.videoId}`
+        }));
+        if (reset) {
+          setEgyptianReels(stamped);
+        } else {
+          setEgyptianReels((prev) => [...prev, ...stamped]);
+        }
       }
     } catch {
       // ignore
     } finally {
-      setLoadingFeed(false);
+      loadingMoreRef.current = false;
+      if (reset) setLoadingFeed(false);
     }
   };
 
   useEffect(() => {
-    loadEgyptianReels(false);
+    loadEgyptianReels(true);
   }, []);
 
   useEffect(() => {
@@ -527,22 +553,25 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
     return () => unsub();
   }, [user, commentReel]);
 
-  // Interleave an in-feed Sponsor Ad card after every 3 reels!
+  // Interleave an in-feed Sponsor Ad card after every 3 reels — endless!
   const feedItems = useMemo(() => {
-    const seenIds = new Set(reels.map((r) => r.videoId).filter(Boolean));
-    const merged = [
-      ...reels,
-      ...egyptianReels.filter((r) => !seenIds.has(r.videoId))
-    ];
+    const merged = [...reels, ...egyptianReels];
     const out = [];
     merged.forEach((r, idx) => {
-      out.push({ kind: 'reel', key: r.id || r.videoId, reel: r });
+      out.push({ kind: 'reel', key: `${r.id || r.videoId}-${idx}`, reel: r });
       if ((idx + 1) % 3 === 0) {
         out.push({ kind: 'ad', key: `ad-after-${idx}` });
       }
     });
     return out;
   }, [reels, egyptianReels]);
+
+  // Auto-load next fresh batch whenever user gets within 5 slides of the bottom -> NEVER ENDS!
+  useEffect(() => {
+    if (feedItems.length > 0 && activeIndex >= feedItems.length - 5) {
+      loadEgyptianReels(false);
+    }
+  }, [activeIndex, feedItems.length]);
 
   const handleFeedScroll = () => {
     const el = feedRef.current;
