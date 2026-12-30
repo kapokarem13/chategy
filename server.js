@@ -2327,6 +2327,65 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
+// Universal Speech-to-Text via Gemini Audio (works on Android APK WebView, iOS, and all browsers!)
+app.post('/api/transcribe', async (req, res) => {
+  try {
+    const rawB64 = String(req.body?.audioBase64 || '').trim();
+    const mimeType = String(req.body?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
+    if (!rawB64 || rawB64.length < 200 || rawB64.length > 6_000_000) {
+      return res.status(400).json({ text: '', error: 'مفيش صوت واضح اتسجّل.' });
+    }
+
+    const keys = getAllApiKeys(req);
+    if (!keys.length) {
+      return res.status(503).json({ text: '', error: 'الخدمة مشغولة لحظة.' });
+    }
+
+    const sttModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash'];
+    let transcript = '';
+
+    for (const apiKey of keys) {
+      const ai = new GoogleGenAI({ apiKey });
+      for (const modelName of sttModels) {
+        try {
+          const genConfig = { maxOutputTokens: 256 };
+          if (modelName.startsWith('gemini-3')) {
+            genConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+          }
+          const resp = await ai.models.generateContent({
+            model: modelName,
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: 'Transcribe the spoken Egyptian Arabic (or English) words in this audio accurately. Output ONLY the raw spoken text with zero extra commentary. If the audio is silent or unintelligible noise, output an empty string.'
+                  },
+                  { inlineData: { mimeType, data: rawB64 } }
+                ]
+              }
+            ],
+            config: genConfig
+          });
+          const out = String(resp?.text || '').trim();
+          if (out) {
+            transcript = out;
+            break;
+          }
+        } catch {
+          // try next model/key
+        }
+      }
+      if (transcript) break;
+    }
+
+    return res.json({ text: transcript });
+  } catch (err) {
+    console.error('Transcribe error:', err);
+    return res.status(500).json({ text: '', error: 'تعذر تحويل الصوت لنص دلوقتي.' });
+  }
+});
+
 app.post('/api/tts', async (req, res) => {
   try {
     const { text = '', voice = 'Puck' } = req.body || {};

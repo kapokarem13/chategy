@@ -358,6 +358,10 @@ export default function App() {
   const screenVideoRef = useRef(null);
   const screenStreamRef = useRef(null);
   const recognitionRef = useRef(null);
+  const mediaRecRef = useRef(null);
+  const mediaRecStreamRef = useRef(null);
+  const mediaRecVadRef = useRef(null);
+  const mediaRecCancelRef = useRef(false);
   const liveAudioRef = useRef(null);
   const liveVoiceOpenRef = useRef(false);
   const liveMutedRef = useRef(false);
@@ -695,8 +699,66 @@ export default function App() {
     }, delayMs);
   };
 
+  const stopMediaRecorder = (cancel = true) => {
+    mediaRecCancelRef.current = cancel;
+    if (mediaRecVadRef.current) {
+      try {
+        mediaRecVadRef.current();
+      } catch {
+        // ignore
+      }
+      mediaRecVadRef.current = null;
+    }
+    if (mediaRecRef.current) {
+      try {
+        if (mediaRecRef.current.state !== 'inactive') {
+          mediaRecRef.current.stop();
+        }
+      } catch {
+        // ignore
+      }
+      if (cancel) mediaRecRef.current = null;
+    }
+    if (cancel && mediaRecStreamRef.current) {
+      try {
+        mediaRecStreamRef.current.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      mediaRecStreamRef.current = null;
+    }
+  };
+
+  const transcribeAudioBlob = async (blob) => {
+    if (!blob || blob.size < 1200) return '';
+    const dataUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+    const audioBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+    if (!audioBase64) return '';
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/transcribe', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          audioBase64,
+          mimeType: (blob.type || 'audio/webm').split(';')[0]
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+      return typeof data?.text === 'string' ? data.text.trim() : '';
+    } catch {
+      return '';
+    }
+  };
+
   const stopLiveVoice = () => {
     clearLiveRestartTimer();
+    stopMediaRecorder(true);
     setLiveVoiceOpen(false);
     liveVoiceOpenRef.current = false;
     setLiveMuted(false);
@@ -806,14 +868,149 @@ export default function App() {
     }
   };
 
+  const startMediaRecorderLiveTurn = async () => {
+    if (!liveVoiceOpenRef.current || liveMutedRef.current) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setErrorMsg('الميكروفون غير مدعوم في الجهاز ده.');
+      stopLiveVoice();
+      return;
+    }
+
+    stopMediaRecorder(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      if (!liveVoiceOpenRef.current || liveMutedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      mediaRecStreamRef.current = stream;
+      mediaRecCancelRef.current = false;
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      const chosenType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+      const recorder = chosenType ? new MediaRecorder(stream, { mimeType: chosenType }) : new MediaRecorder(stream);
+      const chunks = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      // Voice activity detection (VAD) so Live Voice stays hands-free on mobile APK!
+      let audioCtx = null;
+      let vadTimer = null;
+      let maxCapTimer = null;
+      const cleanupVad = () => {
+        if (vadTimer) {
+          clearInterval(vadTimer);
+          vadTimer = null;
+        }
+        if (maxCapTimer) {
+          clearTimeout(maxCapTimer);
+          maxCapTimer = null;
+        }
+        if (audioCtx) {
+          audioCtx.close().catch(() => {});
+          audioCtx = null;
+        }
+      };
+      mediaRecVadRef.current = cleanupVad;
+
+      recorder.onstop = async () => {
+        cleanupVad();
+        mediaRecVadRef.current = null;
+        mediaRecRef.current = null;
+        if (mediaRecStreamRef.current === stream) {
+          mediaRecStreamRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        setIsListening(false);
+
+        if (mediaRecCancelRef.current || !liveVoiceOpenRef.current || liveMutedRef.current) return;
+
+        const blob = new Blob(chunks, { type: chosenType || recorder.mimeType || 'audio/webm' });
+        if (blob.size < 1600) {
+          scheduleLiveListen(250);
+          return;
+        }
+
+        setLivePhase('thinking');
+        setLiveTranscript('جاري فهم كلامك...');
+        const spoken = await transcribeAudioBlob(blob);
+        if (!liveVoiceOpenRef.current || liveMutedRef.current) return;
+        if (spoken) {
+          handleLiveVoiceTurn(spoken);
+        } else {
+          setLivePhase('listening');
+          setLiveTranscript('اتكلم دلوقتي، شات إيجي سامعك...');
+          scheduleLiveListen(250);
+        }
+      };
+
+      mediaRecRef.current = recorder;
+      recorder.start(250);
+      setIsListening(true);
+      setLivePhase('listening');
+      setLiveTranscript('اتكلم دلوقتي، شات إيجي سامعك... (أو اضغط الكرة للإرسال)');
+
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          audioCtx = new AudioCtx();
+          const source = audioCtx.createMediaStreamSource(stream);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 512;
+          source.connect(analyser);
+          const dataArr = new Uint8Array(analyser.fftSize);
+          let heardSpeech = false;
+          let silenceSince = 0;
+
+          vadTimer = setInterval(() => {
+            if (!liveVoiceOpenRef.current || liveMutedRef.current || recorder.state !== 'recording') {
+              cleanupVad();
+              return;
+            }
+            analyser.getByteTimeDomainData(dataArr);
+            let sum = 0;
+            for (let i = 0; i < dataArr.length; i++) {
+              const v = (dataArr[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / dataArr.length);
+            if (rms > 0.022) {
+              heardSpeech = true;
+              silenceSince = 0;
+            } else if (heardSpeech) {
+              if (!silenceSince) silenceSince = Date.now();
+              else if (Date.now() - silenceSince >= 1350) {
+                cleanupVad();
+                if (recorder.state === 'recording') recorder.stop();
+              }
+            }
+          }, 120);
+        }
+      } catch {
+        // If AudioContext fails, maxCapTimer or tapping the orb still stops and sends!
+      }
+
+      maxCapTimer = setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, 9500);
+    } catch {
+      setErrorMsg('اسمح للتطبيق باستخدام الميكروفون عشان اللايف فويس يشتغل.');
+      stopLiveVoice();
+    }
+  };
+
   const startLiveListeningTurn = () => {
     if (!liveVoiceOpenRef.current || liveMutedRef.current) return;
     if (liveStatusRef.current === 'thinking' || liveStatusRef.current === 'speaking') return;
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setErrorMsg('التعرف على الصوت غير مدعوم في المتصفح ده — استخدم Chrome.');
-      stopLiveVoice();
+      startMediaRecorderLiveTurn();
       return;
     }
 
@@ -854,8 +1051,12 @@ export default function App() {
     rec.onerror = (event) => {
       setIsListening(false);
       const errCode = event?.error || '';
-      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-        setErrorMsg('اسمح للمتصفح باستخدام الميكروفون عشان اللايف فويس يشتغل تلقائي.');
+      if (errCode === 'service-not-allowed' || errCode === 'audio-capture') {
+        startMediaRecorderLiveTurn();
+        return;
+      }
+      if (errCode === 'not-allowed') {
+        setErrorMsg('اسمح للتطبيق باستخدام الميكروفون عشان اللايف فويس يشتغل تلقائي.');
         stopLiveVoice();
         return;
       }
@@ -880,14 +1081,17 @@ export default function App() {
     try {
       rec.start();
     } catch {
-      if (liveVoiceOpenRef.current && !liveMutedRef.current) {
-        scheduleLiveListen(500);
-      }
+      startMediaRecorderLiveTurn();
     }
   };
 
   const interruptLiveVoice = () => {
     if (!liveVoiceOpenRef.current) return;
+    // In MediaRecorder mode on mobile, tapping the orb while listening immediately sends what was spoken!
+    if (mediaRecRef.current && mediaRecRef.current.state === 'recording') {
+      stopMediaRecorder(false);
+      return;
+    }
     if (liveAudioRef.current) {
       try {
         liveAudioRef.current.onended = null;
@@ -910,6 +1114,7 @@ export default function App() {
     setLiveMuted(nextMuted);
     if (nextMuted) {
       clearLiveRestartTimer();
+      stopMediaRecorder(true);
       if (recognitionRef.current) {
         try {
           recognitionRef.current.onend = null;
@@ -1030,19 +1235,50 @@ export default function App() {
       return;
     }
 
-    if (!navigator.mediaDevices?.getDisplayMedia) {
-      setErrorMsg('مشاركة الشاشة غير مدعومة في المتصفح ده — تقدر ترفع سكرين شوت بزر 📎.');
-      return;
-    }
-
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 5, max: 15 } },
-        audio: false
-      });
+      let stream = null;
+      let usingCamera = false;
+
+      if (navigator.mediaDevices?.getDisplayMedia) {
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: { ideal: 5, max: 15 } },
+            audio: false
+          });
+        } catch (dispErr) {
+          // If user explicitly cancelled desktop screen picker, stop here
+          if (dispErr?.name === 'NotAllowedError' || dispErr?.name === 'AbortError') {
+            setErrorMsg('تم إلغاء مشاركة الشاشة.');
+            return;
+          }
+        }
+      }
+
+      // Mobile / Android APK fallback: live rear camera vision so ChatEGY sees what you point at!
+      if (!stream && navigator.mediaDevices?.getUserMedia) {
+        usingCamera = true;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+            audio: false
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+      }
+
+      if (!stream) {
+        setErrorMsg('مشاركة الشاشة والكاميرا غير متاحة على الجهاز ده — تقدر ترفع صورة بزر 📎.');
+        return;
+      }
+
       screenStreamRef.current = stream;
       setScreenActive(true);
       setErrorMsg('');
+      if (usingCamera) {
+        setSavingNotice('📷 تم فتح الكاميرا المباشرة مع شات إيجي');
+        setTimeout(() => setSavingNotice(''), 2800);
+      }
 
       const videoTrack = stream.getVideoTracks()[0];
       if (videoTrack) videoTrack.onended = () => stopScreenShare();
@@ -1054,10 +1290,10 @@ export default function App() {
         }
       }, 60);
 
-      // Automatically open Live Voice when Screen Share starts!
+      // Automatically open Live Voice when Screen Share / Camera Vision starts!
       openLiveVoice();
     } catch {
-      setErrorMsg('تم إلغاء مشاركة الشاشة.');
+      setErrorMsg('اسمح للتطبيق باستخدام الكاميرا أو الشاشة عشان الميزة تشتغل.');
     }
   };
 
@@ -1086,16 +1322,93 @@ export default function App() {
     };
   };
 
+  const startMediaRecorderChatVoice = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setErrorMsg('الميكروفون غير مدعوم في الجهاز ده.');
+      return;
+    }
+
+    stopMediaRecorder(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      mediaRecStreamRef.current = stream;
+      mediaRecCancelRef.current = false;
+
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      const chosenType = preferredTypes.find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+      const recorder = chosenType ? new MediaRecorder(stream, { mimeType: chosenType }) : new MediaRecorder(stream);
+      const chunks = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const maxTimer = setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop();
+      }, 20000);
+      mediaRecVadRef.current = () => clearTimeout(maxTimer);
+
+      recorder.onstop = async () => {
+        clearTimeout(maxTimer);
+        mediaRecVadRef.current = null;
+        mediaRecRef.current = null;
+        if (mediaRecStreamRef.current === stream) {
+          mediaRecStreamRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        setIsListening(false);
+        setSavingNotice('');
+
+        if (mediaRecCancelRef.current) return;
+
+        const blob = new Blob(chunks, { type: chosenType || recorder.mimeType || 'audio/webm' });
+        if (blob.size < 1200) return;
+
+        setSavingNotice('⏳ جاري تحويل صوتك لنص...');
+        const spoken = await transcribeAudioBlob(blob);
+        setSavingNotice('');
+        if (spoken) {
+          setInput(spoken);
+          sendMessage(spoken, undefined, true, false);
+        } else {
+          setErrorMsg('مسمعتش صوت واضح — جرب تضغط المايك وتتكلم تاني.');
+        }
+      };
+
+      mediaRecRef.current = recorder;
+      recorder.start(250);
+      setIsListening(true);
+      setErrorMsg('');
+      setSavingNotice('🎤 جاري التسجيل... اضغط المايك تاني للإرسال');
+    } catch {
+      setIsListening(false);
+      setSavingNotice('');
+      setErrorMsg('اسمح للتطبيق باستخدام الميكروفون عشان التسجيل الصوتي يشتغل.');
+    }
+  };
+
   const toggleVoiceInput = () => {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setErrorMsg('التعرف على الصوت غير مدعوم في المتصفح ده — جرب Chrome.');
+    // If currently recording via MediaRecorder, tap again stops and transcribes!
+    if (isListening && mediaRecRef.current && mediaRecRef.current.state === 'recording') {
+      stopMediaRecorder(false);
       return;
     }
 
     if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
       setIsListening(false);
+      return;
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      startMediaRecorderChatVoice();
       return;
     }
 
@@ -1120,7 +1433,13 @@ export default function App() {
       setInput((finalTranscript + interim).trim());
     };
 
-    rec.onerror = () => setIsListening(false);
+    rec.onerror = (event) => {
+      setIsListening(false);
+      const code = event?.error || '';
+      if (code === 'service-not-allowed' || code === 'audio-capture') {
+        startMediaRecorderChatVoice();
+      }
+    };
     rec.onend = () => {
       setIsListening(false);
       const spoken = finalTranscript.trim();
@@ -1128,7 +1447,11 @@ export default function App() {
     };
 
     recognitionRef.current = rec;
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      startMediaRecorderChatVoice();
+    }
   };
 
   const handleGenerateAiImage = async (promptOverride, baseHistoryOverride = null) => {
