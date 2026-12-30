@@ -6464,3 +6464,62 @@ select {
   text-decoration: underline;
   color: #6ee7b7;
 }
+
+/* === Ask AI inside Reels + Premium Luxury UI Polish === */
+.reel-action-btn.ai-reel-btn {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.85), rgba(6, 182, 212, 0.85)) !important;
+  border-color: rgba(110, 231, 183, 0.9) !important;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.45);
+}
+
+.reel-ai-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 0 8px;
+}
+
+.reel-ai-chip {
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.reel-ai-chip:hover {
+  background: rgba(16, 185, 129, 0.28);
+}
+
+.reel-comment-row.ai-reel-reply {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+/* Global Clean Flagship Polish */
+.top-bar,
+.sidebar,
+.modal-card,
+.community-fullscreen-shell {
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+.modal-card {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+}
+
+.dock-action-btn,
+.mobile-lobby-card,
+.reels-hub-card,
+.support-ticket-card,
+.friend-inbox-row {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}

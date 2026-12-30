@@ -2897,14 +2897,6 @@ export default function App() {
           </div>
         )}
 
-        {mode === 'tutor' && showWhiteboard && (
-          <WhiteboardPanel
-            lesson={whiteboardLesson}
-            buildApiHeaders={buildApiHeaders}
-            onClose={() => setShowWhiteboard(false)}
-          />
-        )}
-
         {messages.length === 0 ? (
           <section className="empty-stage">
             <div className="empty-hero">
@@ -2912,7 +2904,7 @@ export default function App() {
                 <ChatEgyEmblem size={30} />
               </div>
               <h2>أهلاً بيك في شات إيجي</h2>
-              <p>ذكاء اصطناعي مصري — شات أونلاين ومكالمات، 7 غرف جيمنج، صانع ألعاب 2D/3D، صور AI، سبورة شرح، ولايف فويس</p>
+              <p>ذكاء اصطناعي مصري متكامل — شرح محاضرات سلايد سلايد، غرف مذاكرة، ريلز بـ 13 فئة، 20 غرفة جيمنج، مكالمات صوت وفيديو، ولايف فويس</p>
             </div>
 
             <div className="centered-composer">{composerElement}</div>

@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
+  Bot,
   Download,
   Heart,
   Home,
@@ -178,7 +179,8 @@ function ReelItemCard({
   onDeleteReel,
   onSaveOffline,
   onRemoveOffline,
-  onVideoEnded
+  onVideoEnded,
+  onAskAi
 }) {
   const [likesCount, setLikesCount] = useState(0);
   const [likedByMe, setLikedByMe] = useState(false);
@@ -539,6 +541,36 @@ function ReelItemCard({
           </>
         )}
 
+        <button
+          type="button"
+          className="reel-action-btn ai-reel-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            let frameBase64 = '';
+            const v = videoElRef.current;
+            if (v && v.videoWidth && v.videoHeight) {
+              try {
+                const c = document.createElement('canvas');
+                const scale = Math.min(1, 480 / v.videoWidth);
+                c.width = Math.round(v.videoWidth * scale);
+                c.height = Math.round(v.videoHeight * scale);
+                const ctx = c.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(v, 0, 0, c.width, c.height);
+                  frameBase64 = c.toDataURL('image/jpeg', 0.72);
+                }
+              } catch {
+                // ignore
+              }
+            }
+            onAskAi?.(reel, frameBase64);
+          }}
+          title="اسأل شات إيجي AI عن الفيديو ده"
+        >
+          <Bot size={21} />
+          <span>اسأل AI</span>
+        </button>
+
         {isUploadedReel && uploadedBlob && (
           <button
             type="button"
@@ -663,6 +695,49 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const [comments, setComments] = useState([]);
   const [commentDraft, setCommentDraft] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
+
+  // Ask ChatEGY AI about the active Reel on screen!
+  const [aiReel, setAiReel] = useState(null);
+  const [aiFrame, setAiFrame] = useState('');
+  const [aiMsgs, setAiMsgs] = useState([]);
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+
+  const handleAskReelAi = async (questionText) => {
+    const cleanQ = String(questionText ?? aiQuestion).trim().slice(0, 600);
+    if (!cleanQ || !aiReel || aiBusy) return;
+    setAiBusy(true);
+    setAiQuestion('');
+    setAiMsgs((prev) => [...prev, { role: 'user', text: cleanQ }]);
+    try {
+      const headers = buildApiHeaders
+        ? await buildApiHeaders(true)
+        : { 'Content-Type': 'application/json' };
+      const r = await fetch('/api/reel-ai', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          question: cleanQ,
+          videoId: aiReel.videoId || '',
+          caption: aiReel.caption || '',
+          category: aiReel.category || selectedCategory,
+          frameBase64: aiFrame || ''
+        })
+      });
+      const data = await r.json().catch(() => ({}));
+      setAiMsgs((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: data?.reply || data?.error || 'تعذر تحليل الفيديو دلوقتي، جرب تسأل تاني!'
+        }
+      ]);
+    } catch {
+      setAiMsgs((prev) => [...prev, { role: 'ai', text: 'حصل تقطع في الشبكة — جرب تاني!' }]);
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const feedRef = useRef(null);
   const pageRef = useRef(0);
@@ -1386,6 +1461,11 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                   await refreshOfflineList();
                 }}
                 onVideoEnded={() => scrollToSlide(idx + 1)}
+                onAskAi={(r, frame) => {
+                  setAiReel(r);
+                  setAiFrame(frame || '');
+                  setAiMsgs([]);
+                }}
               />
             )
           )
@@ -1594,6 +1674,83 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                 onChange={(e) => setCommentDraft(e.target.value)}
               />
               <button type="submit" className="btn-primary" disabled={sendingComment || !commentDraft.trim()}>
+                <Send size={14} />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Ask ChatEGY AI about the current Reel on screen! */}
+      {aiReel && (
+        <div className="reels-sheet-backdrop" onClick={() => setAiReel(null)}>
+          <div className="reels-sheet comments-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="reels-sheet-head">
+              <h4>🤖 اسأل شات إيجي AI عن الفيديو ده</h4>
+              <button type="button" className="icon-btn" onClick={() => setAiReel(null)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="reel-ai-quick-chips">
+              <button
+                type="button"
+                className="reel-ai-chip"
+                disabled={aiBusy}
+                onClick={() => handleAskReelAi('إيه اللي بيحصل في الفيديو ده؟ اشرحهولي بسرعة!')}
+              >
+                👀 إيه اللي في الفيديو ده؟
+              </button>
+              <button
+                type="button"
+                className="reel-ai-chip"
+                disabled={aiBusy}
+                onClick={() => handleAskReelAi('مين الشخصية أو إيه اسم الفيلم / الأنمي / العمل اللي في الفيديو؟')}
+              >
+                🔍 اسم العمل / الشخصية إيه؟
+              </button>
+              <button
+                type="button"
+                className="reel-ai-chip"
+                disabled={aiBusy}
+                onClick={() => handleAskReelAi('اديني معلومات زيادة مفيدة عن موضوع الفيديو ده!')}
+              >
+                💡 معلومات زيادة
+              </button>
+            </div>
+
+            <div className="reels-comments-list">
+              {aiMsgs.length === 0 ? (
+                <div className="community-empty">
+                  أنا شايف الفيديو اللي قدامك دلوقتي 👀✨ — اختار سؤال سريع فوق أو اكتب أي سؤال عايز تسأله!
+                </div>
+              ) : (
+                aiMsgs.map((m, i) => (
+                  <div key={i} className={`reel-comment-row ${m.role === 'ai' ? 'ai-reel-reply' : ''}`}>
+                    <strong>{m.role === 'ai' ? 'شات إيجي AI 🤖:' : 'أنت:'}</strong>{' '}
+                    <span style={{ whiteSpace: 'pre-wrap' }}>{m.text}</span>
+                  </div>
+                ))
+              )}
+              {aiBusy && <div className="community-empty">شات إيجي بيشوف الفيديو وبيفكر... 🤖✨</div>}
+            </div>
+
+            <form
+              className="community-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAskReelAi();
+              }}
+            >
+              <input
+                type="text"
+                className="community-input"
+                placeholder="اسأل شات إيجي أي سؤال عن الفيديو ده..."
+                value={aiQuestion}
+                maxLength={500}
+                onChange={(e) => setAiQuestion(e.target.value)}
+              />
+              <button type="submit" className="btn-primary" disabled={aiBusy || !aiQuestion.trim()}>
                 <Send size={14} />
               </button>
             </form>
