@@ -5,16 +5,24 @@ export default function Background3D() {
   const canvasRef = useRef(null);
 
   useEffect(() => {
+    const isTouchOrSmall =
+      window.innerWidth <= 820 ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    if (isTouchOrSmall) {
+      // Zero-overhead static photorealistic garden on mobile -> buttery 60fps!
+      return undefined;
+    }
+
     const canvas = canvasRef.current;
     const photoEl = photoRef.current;
-    if (!canvas) return;
+    if (!canvas) return undefined;
     const ctx = canvas.getContext('2d', { alpha: true });
-    if (!ctx) return;
+    if (!ctx) return undefined;
 
     let animId = 0;
     let width = 0;
     let height = 0;
-    let isMobile = window.innerWidth < 768;
+    let isMobile = false;
 
     let targetMouseX = 0;
     let targetMouseY = 0;

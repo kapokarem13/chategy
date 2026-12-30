@@ -914,6 +914,17 @@ service cloud.firestore {
         allow delete: if isAdmin()
           || (isFriendChatParticipant(chatId) && resource.data.hostUid == request.auth.uid);
       }
+
+      match /watchParty/{partyId} {
+        allow get, list: if isFriendChatParticipant(chatId) || isAdmin();
+
+        allow create, update: if hasVerifiedEmail()
+          && partyId == 'active'
+          && isFriendChatParticipant(chatId)
+          && isValidWatchParty(request.resource.data);
+
+        allow delete: if isFriendChatParticipant(chatId) || isAdmin();
+      }
     }
 
     function isValidXoBoard(b) {
@@ -1500,6 +1511,35 @@ service cloud.firestore {
           || (isAuthenticated()
             && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid));
       }
+
+      match /watchParty/{partyId} {
+        allow get, list: if isGroupMember(groupId) || isAdmin();
+
+        allow create, update: if hasVerifiedEmail()
+          && partyId == 'active'
+          && isGroupMember(groupId)
+          && isValidWatchParty(request.resource.data);
+
+        allow delete: if isGroupMember(groupId) || isAdmin();
+      }
+    }
+
+    function isValidWatchParty(data) {
+      return hasRequiredFields(data, ['videoId', 'caption', 'updatedByUid', 'updatedByName', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['videoId', 'caption', 'updatedByUid', 'updatedByName', 'updatedAt'])
+        && data.videoId is string
+        && data.videoId.matches('^[A-Za-z0-9_-]{11}$')
+        && data.caption is string
+        && data.caption.trim().size() >= 1
+        && data.caption.size() <= 160
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByName is string
+        && data.updatedByName.trim().size() >= 1
+        && data.updatedByName.size() <= 60
+        && data.updatedAt is int
+        && data.updatedAt <= request.time.toMillis() + 60000
+        && data.updatedAt >= request.time.toMillis() - 300000;
     }
 
     function isValidReel(data) {

@@ -293,6 +293,7 @@ export default function App() {
   const [showRewardAd, setShowRewardAd] = useState(false);
   const [showDonations, setShowDonations] = useState(false);
   const [showCommunityChat, setShowCommunityChat] = useState(false);
+  const [communityInitialSection, setCommunityInitialSection] = useState('public');
   const [keyDraft, setKeyDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
@@ -1841,16 +1842,32 @@ export default function App() {
         </div>
       )}
 
-      {/* Live Voice, AI Image & Online Community right beside the composer! */}
+      {/* Live Voice, AI Image, Reels & Online Community right beside the composer! */}
       <div className="composer-quick-row">
         <button
           type="button"
           className="quick-pill online-pill"
-          onClick={() => setShowCommunityChat(true)}
+          onClick={() => {
+            setCommunityInitialSection('public');
+            setShowCommunityChat(true);
+          }}
           title="ادخل شات المجتمع أونلاين، الغرف الصوتية، المجموعات، والريلز"
         >
           <Users size={14} />
           شات أونلاين 🌍
+        </button>
+
+        <button
+          type="button"
+          className="quick-pill reels-pill"
+          onClick={() => {
+            setCommunityInitialSection('reels');
+            setShowCommunityChat(true);
+          }}
+          title="اتفرج وانشر ريلز شات إيجي"
+        >
+          <Film size={14} />
+          ريلز 🎬
         </button>
 
         <button
@@ -2852,6 +2869,7 @@ export default function App() {
           user={user}
           isOwner={isOwner}
           buildApiHeaders={buildApiHeaders}
+          initialSection={communityInitialSection}
           onSignIn={handleGoogleSignIn}
           onClose={() => setShowCommunityChat(false)}
         />

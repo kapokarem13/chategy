@@ -51,6 +51,7 @@ import ChatGamesPanel from './ChatGamesPanel.jsx';
 import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
+import WatchReelsTogether from './WatchReelsTogether.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -97,12 +98,20 @@ function formatDuration(sec) {
   return `${m}:${s}`;
 }
 
-export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, buildApiHeaders }) {
-  // Top-level mode: 'public' | 'voice' | 'friends' | 'match' | 'gaming'
-  const [section, setSection] = useState('public');
+export default function CommunityChatModal({
+  user,
+  isOwner,
+  onSignIn,
+  onClose,
+  buildApiHeaders,
+  initialSection = 'public'
+}) {
+  // Top-level mode: 'public' | 'reels' | 'groups' | 'voice' | 'friends' | 'match' | 'gaming'
+  const [section, setSection] = useState(initialSection || 'public');
   const [gamingRoom, setGamingRoom] = useState('gta5');
   const [voiceRoom, setVoiceRoom] = useState('lounge');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(initialSection !== 'reels');
+  const [friendWatchPartyOpen, setFriendWatchPartyOpen] = useState(false);
 
   const openSection = (nextSection, opts = {}) => {
     setSection(nextSection);
@@ -1968,6 +1977,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                       </div>
 
                       <div className="community-call-actions">
+                        <button
+                          type="button"
+                          className={`community-match-action ${friendWatchPartyOpen ? 'accept' : ''}`}
+                          onClick={() => setFriendWatchPartyOpen((v) => !v)}
+                          title="اتفرجوا على الريلز سوا لايف!"
+                        >
+                          <Film size={13} />
+                          <span>ريلز سوا 🎬</span>
+                        </button>
                         {callState === 'idle' && (
                           <button
                             type="button"
@@ -2043,6 +2061,13 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                       </div>
                     </div>
                     {renderCallScreenStage()}
+                    <WatchReelsTogether
+                      user={user}
+                      collectionName="friendChats"
+                      docId={activeFriendChatId}
+                      forceOpen={friendWatchPartyOpen}
+                      onCloseLocal={() => setFriendWatchPartyOpen(false)}
+                    />
                     {renderMessagesArea()}
                   </>
                 )}

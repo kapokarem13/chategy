@@ -18,6 +18,7 @@ import {
   Check,
   Copy,
   Crown,
+  Film,
   LogOut,
   Maximize2,
   Mic,
@@ -37,6 +38,7 @@ import {
   Volume2
 } from 'lucide-react';
 import { db } from './firebase';
+import WatchReelsTogether from './WatchReelsTogether.jsx';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -107,6 +109,7 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
   const [newGroupName, setNewGroupName] = useState('');
   const [selectedCreateFriends, setSelectedCreateFriends] = useState([]);
   const [addFriendDrawerOpen, setAddFriendDrawerOpen] = useState(false);
+  const [watchPartyOpen, setWatchPartyOpen] = useState(false);
   const [addingFriendUid, setAddingFriendUid] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -1040,6 +1043,15 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
         <div className="group-top-actions">
           <button
             type="button"
+            className={`community-match-action ${watchPartyOpen ? 'accept' : ''}`}
+            onClick={() => setWatchPartyOpen((v) => !v)}
+            title="اتفرجوا على الريلز سوا في المجموعة لايف!"
+          >
+            <Film size={13} />
+            <span>ريلز سوا 🎬</span>
+          </button>
+          <button
+            type="button"
             className={`community-match-action ${addFriendDrawerOpen ? 'accept' : ''}`}
             onClick={() => setAddFriendDrawerOpen((v) => !v)}
             title="أضف صديق من قائمة أصدقائك للمجموعة"
@@ -1166,6 +1178,15 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
           )}
         </div>
       )}
+
+      {/* Synchronized Watch Reels Together inside Group */}
+      <WatchReelsTogether
+        user={user}
+        collectionName="groups"
+        docId={activeGroup.id}
+        forceOpen={watchPartyOpen}
+        onCloseLocal={() => setWatchPartyOpen(false)}
+      />
 
       {/* Live Group Video & Voice Call Strip */}
       {(isInThisGroupCall || callMembers.length > 0) && (
