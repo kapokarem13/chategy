@@ -615,18 +615,33 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     );
   };
 
-  // Auto-download fresh community uploaded videos into IndexedDB so "بدون نت" ALWAYS stays fresh!
-  const syncFreshOfflinePack = async (communityList = reels) => {
-    if (syncingOffline || !navigator.onLine) return;
-    const uploadedOnly = communityList.filter((r) => r.mediaType === 'upload');
-    if (uploadedOnly.length === 0) return;
+  const [offlineStatusMsg, setOfflineStatusMsg] = useState('');
+
+  // Auto-download fresh community uploaded videos + curated MP4 offline pack into IndexedDB!
+  const syncFreshOfflinePack = async (communityList = reels, manual = false) => {
+    if (syncingOffline) return;
+    if (!navigator.onLine) {
+      if (manual) {
+        setOfflineStatusMsg('مفيش إنترنت حالياً — افتح النت لحظة عشان ننزّلك فيديوهات جديدة 📶');
+      }
+      return;
+    }
+
     setSyncingOffline(true);
+    if (manual) setOfflineStatusMsg('⏳ جاري تجهيز فيديوهات جديدة لـ بدون نت...');
+    let downloadedCount = 0;
+
     try {
       const existing = await getAllOfflineReels();
       const existingIds = new Set(existing.map((e) => e.id));
-      const toDownload = uploadedOnly.filter((r) => !existingIds.has(r.id)).slice(0, 6);
-      for (const r of toDownload) {
+
+      // 1. Download any new user-uploaded community Reels from Firestore
+      const uploadedOnly = (Array.isArray(communityList) ? communityList : []).filter(
+        (r) => r?.mediaType === 'upload' && !existingIds.has(r.id)
+      );
+      for (const r of uploadedOnly.slice(0, 4)) {
         try {
+          if (manual) setOfflineStatusMsg(`⏳ جاري حفظ فيديو من المجتمع (${downloadedCount + 1})...`);
           const snap = await getDocs(collection(db, 'reels', r.id, 'chunks'));
           const ordered = snap.docs
             .map((d) => d.data())
@@ -635,12 +650,65 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           const fullB64 = ordered.map((c) => c.data || '').join('');
           const bytes = base64ToUint8Array(fullB64);
           const blob = new Blob([bytes], { type: r.mimeType || 'video/mp4' });
-          await saveOfflineReel(r, blob);
+          const ok = await saveOfflineReel(r, blob);
+          if (ok) {
+            existingIds.add(r.id);
+            downloadedCount += 1;
+            await refreshOfflineList();
+          }
         } catch {
           // continue next video
         }
       }
+
+      // 2. Also download fresh real MP4 videos from /api/offline-pack (works even with 0 community uploads!)
+      const excludeParam = Array.from(existingIds).slice(-20).join(',');
+      const packResp = await fetch(
+        `/api/offline-pack${excludeParam ? `?exclude=${encodeURIComponent(excludeParam)}` : ''}`
+      );
+      const packData = await packResp.json().catch(() => ({}));
+      const packVideos = Array.isArray(packData?.videos) ? packData.videos : [];
+
+      for (let i = 0; i < packVideos.length; i += 1) {
+        const item = packVideos[i];
+        if (!item?.downloadUrl) continue;
+        try {
+          if (manual) {
+            setOfflineStatusMsg(`⏳ جاري تحميل فيديو بدون نت (${i + 1} من ${packVideos.length})...`);
+          }
+          const vResp = await fetch(item.downloadUrl);
+          if (!vResp.ok) continue;
+          const blob = await vResp.blob();
+          if (!blob || blob.size < 10000) continue;
+          const ok = await saveOfflineReel(
+            {
+              id: item.id,
+              caption: item.caption,
+              authorName: item.authorName,
+              authorPhoto: '',
+              mimeType: blob.type || 'video/mp4'
+            },
+            blob
+          );
+          if (ok) {
+            downloadedCount += 1;
+            await refreshOfflineList();
+          }
+        } catch {
+          // continue next video
+        }
+      }
+
       await refreshOfflineList();
+      if (manual) {
+        setOfflineStatusMsg(
+          downloadedCount > 0
+            ? `✅ تم تحميل ${downloadedCount} فيديوهات جديدة — شغالة دلوقتي بدون نت!`
+            : 'تعذر تحميل الفيديوهات دلوقتي، جرب تاني بعد لحظة 🔄'
+        );
+      }
+    } catch {
+      if (manual) setOfflineStatusMsg('حصل خطأ في الشبكة — جرب تضغط تاني 🔄');
     } finally {
       setSyncingOffline(false);
     }
@@ -1005,11 +1073,14 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                     type="button"
                     className="btn-primary"
                     disabled={syncingOffline}
-                    onClick={() => syncFreshOfflinePack(reels)}
+                    onClick={() => syncFreshOfflinePack(reels, true)}
                   >
                     <RefreshCw size={14} />{' '}
                     {syncingOffline ? 'جاري تحميل فيديوهات جديدة...' : 'تحميل وتجديد فيديوهات بدون نت 🔄'}
                   </button>
+                  {offlineStatusMsg && (
+                    <div style={{ fontSize: 13, color: '#6ee7b7', marginTop: 4 }}>{offlineStatusMsg}</div>
+                  )}
                 </>
               ) : loadingFeed ? (
                 'جاري تحميل فيديوهات جديدة غير مكررة 🎬🔥...'
@@ -1078,7 +1149,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           className="reels-float-btn"
           onClick={() => {
             if (selectedCategory === 'offline') {
-              syncFreshOfflinePack(reels);
+              syncFreshOfflinePack(reels, true);
             } else {
               loadCategoryReels(selectedCategory, true);
             }

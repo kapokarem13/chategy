@@ -3164,6 +3164,117 @@ app.get('/api/egyptian-reels', async (req, res) => {
   }
 });
 
+// Curated lightweight MP4 catalog for "فيديوهات بدون نت" (auto-refreshing offline pack, strict ID allowlist!)
+const OFFLINE_VIDEO_CATALOG = [
+  {
+    id: 'off_blazes',
+    caption: '🔥 أكشن ونار بدون نت — ChatEGY Offline',
+    authorName: '💥 أكشن بدون نت',
+    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
+  },
+  {
+    id: 'off_joyrides',
+    caption: '🏎️ مغامرة وسرعة بدون نت — ChatEGY Offline',
+    authorName: '🏎️ سيارات وأكشن',
+    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4'
+  },
+  {
+    id: 'off_escapes',
+    caption: '🎬 مشهد سينمائي حماسي بدون نت',
+    authorName: '🎬 أفلام بدون نت',
+    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4'
+  },
+  {
+    id: 'off_meltdowns',
+    caption: '😂 لحظة مضحكة بدون نت — ChatEGY',
+    authorName: '😂 كوميدي بدون نت',
+    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4'
+  },
+  {
+    id: 'off_city_night',
+    caption: '🌃 أضواء المدينة بالليل — بدون نت',
+    authorName: '🤖 ذكاء وإبداع',
+    url: 'https://assets.mixkit.co/videos/preview/mixkit-aerial-view-of-city-traffic-at-night-11-large.mp4'
+  },
+  {
+    id: 'off_waves',
+    caption: '🌊 أمواج البحر والروقان — بدون نت',
+    authorName: '✨ روقان ومزاج',
+    url: 'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4'
+  },
+  {
+    id: 'off_campfire',
+    caption: '🔥 قاعدة سمر ونار — بدون نت',
+    authorName: '🏕️ أجواء وروقان',
+    url: 'https://assets.mixkit.co/videos/preview/mixkit-campfire-burning-in-the-woods-1182-large.mp4'
+  },
+  {
+    id: 'off_soccer',
+    caption: '⚽ مهارات كورة بدون نت — ChatEGY',
+    authorName: '⚽ كورة بدون نت',
+    url: 'https://assets.mixkit.co/videos/preview/mixkit-soccer-player-juggling-a-ball-43479-large.mp4'
+  },
+  {
+    id: 'off_gamer',
+    caption: '🎮 أجواء جيمنج نيون — بدون نت',
+    authorName: '🎮 جيمنج بدون نت',
+    url: 'https://assets.mixkit.co/videos/preview/mixkit-gamer-playing-on-a-pc-with-neon-lights-43525-large.mp4'
+  },
+  {
+    id: 'off_highway',
+    caption: '🚗 طريق جبلي وسفر — بدون نت',
+    authorName: '🚗 سفر وطرق',
+    url: 'https://assets.mixkit.co/videos/preview/mixkit-going-down-a-curved-highway-through-a-mountain-range-41576-large.mp4'
+  }
+];
+
+app.get('/api/offline-pack', (req, res) => {
+  const excludeRaw = String(req.query?.exclude || '');
+  const excludeSet = new Set(
+    excludeRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+  const fresh = OFFLINE_VIDEO_CATALOG.filter((v) => !excludeSet.has(v.id));
+  const pool = fresh.length > 0 ? fresh : OFFLINE_VIDEO_CATALOG;
+  const picked = pool
+    .slice()
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 4)
+    .map((v) => ({
+      id: v.id,
+      caption: v.caption,
+      authorName: v.authorName,
+      downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`
+    }));
+  return res.json({ videos: picked });
+});
+
+app.get('/api/offline-video', async (req, res) => {
+  try {
+    const id = String(req.query?.id || '').trim();
+    const item = OFFLINE_VIDEO_CATALOG.find((v) => v.id === id);
+    if (!item) {
+      return res.status(404).json({ error: 'الفيديو غير موجود.' });
+    }
+    const r = await fetch(item.url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!r.ok) {
+      return res.status(502).json({ error: 'تعذر تحميل الفيديو دلوقتي.' });
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.setHeader('Content-Type', r.headers.get('content-type') || 'video/mp4');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(buf);
+  } catch (err) {
+    console.error('Offline video proxy error:', err);
+    return res.status(502).json({ error: 'تعذر تحميل الفيديو دلوقتي.' });
+  }
+});
+
 // Full-Video AI Safety Inspection (checks 6 keyframes across the entire video + caption via Gemini Vision REST API)
 app.post('/api/review-reel-video', async (req, res) => {
   try {
