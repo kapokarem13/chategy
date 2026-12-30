@@ -1006,7 +1006,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     return () => unsub();
   }, [user, commentReel]);
 
-  // Build feed strictly for the chosen category (interleave sponsor ad after every 3 reels on online categories)
+  // Build feed strictly for the chosen category (interleave sponsor ad after 1st reel, then every 2 reels)
   const feedItems = useMemo(() => {
     if (selectedCategory === 'offline') {
       return offlineReels.map((r, idx) => ({
@@ -1019,7 +1019,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     const out = [];
     merged.forEach((r, idx) => {
       out.push({ kind: 'reel', key: `${r.id || r.videoId}-${idx}`, reel: r });
-      if ((idx + 1) % 3 === 0) {
+      if (idx % 2 === 0) {
         out.push({ kind: 'ad', key: `ad-${selectedCategory}-${idx}` });
       }
     });
