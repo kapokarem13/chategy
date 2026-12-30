@@ -1744,27 +1744,115 @@ function resolveImageUrl(img) {
   return null;
 }
 
-async function generateVideoData(cleanPrompt, voice, apiKey) {
-  // ChatEGY AI Motion Video Engine: high-res 16:9 cinematic AI scene + Egyptian human voiceover
-  const englishSceneBase = await translatePromptToEnglish(cleanPrompt, apiKey);
-  const cinematicPrompt = `Ultra cinematic dramatic movie still: ${englishSceneBase}, volumetric lighting, epic action atmosphere, sharp focus, widescreen 4k film grain`;
-  const narrationText = `أهلاً بيك في استوديو شات إيجي! ده فيديو ذكاء اصطناعي معمول مخصوص لفكرتك: ${cleanPrompt}.`;
+async function planVideoStoryboard(cleanPrompt, apiKey) {
+  const keys = getGeminiKeys(apiKey);
+  if (!keys.length) return null;
 
-  const [img, audioObj] = await Promise.all([
-    generateImageBuffer(cinematicPrompt, apiKey, {
-      skipTranslation: true,
-      width: 896,
-      height: 512
-    }),
-    synthesizeTtsBase64(narrationText, voice, apiKey, 8000).catch(() => null)
+  const directorPrompt = `You are a cinema director creating a 3-shot widescreen 16:9 AI video storyboard for the user's exact request.
+Return ONLY valid JSON (no markdown, no backticks):
+{
+  "scenes": [
+    "Shot 1 (wide establishing shot in English, 35-65 words, exact details requested by user, photorealistic cinema photography, 16:9)",
+    "Shot 2 (dynamic medium/action shot in English, 35-65 words, SAME subject/clothes/setting progressing the action)",
+    "Shot 3 (dramatic close-up or finale shot in English, 35-65 words, SAME subject/clothes/setting)"
+  ],
+  "narrationAr": "تعليق صوتي سينمائي شيّق بالمصري (جملتين أو 3 جمل قصيرة تحكي المشهد بحماس بدون مقدمات مملة)"
+}
+CRITICAL RULES:
+- Strictly keep EVERY exact detail the user asked for across all 3 shots (same character, outfit, colors, vehicle, place, action).
+- NEVER invent unrelated weird things or random text.
+
+User video idea: ${cleanPrompt}`;
+
+  const models = [
+    cachedWorkingModel,
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-2.5-flash'
+  ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+  for (const key of keys) {
+    for (const rawModelId of models) {
+      const cleanId = String(rawModelId).replace(/^models\//, '');
+      try {
+        const generationConfig = {
+          responseMimeType: 'application/json',
+          maxOutputTokens: 900
+        };
+        if (cleanId.includes('flash-lite')) {
+          generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+        } else if (cleanId.includes('gemini-3.')) {
+          generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+        }
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: directorPrompt }] }],
+            generationConfig
+          }),
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!r.ok) continue;
+        const j = await r.json().catch(() => ({}));
+        const raw = j?.candidates?.[0]?.content?.parts
+          ?.filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim();
+        if (!raw) continue;
+        const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+        if (Array.isArray(parsed?.scenes) && parsed.scenes.length >= 2) {
+          return {
+            scenes: parsed.scenes.slice(0, 3).map((s) => String(s || '').trim()).filter(Boolean),
+            narrationAr: String(parsed.narrationAr || '').trim()
+          };
+        }
+      } catch {
+        // Try next model/key
+      }
+    }
+  }
+  return null;
+}
+
+async function generateVideoData(cleanPrompt, voice, apiKey) {
+  // ChatEGY AI Cinema Engine: 3 sequential 16:9 HD AI shots + custom Egyptian Arabic voiceover!
+  const plan = await planVideoStoryboard(cleanPrompt, apiKey);
+  let scenePrompts = plan?.scenes || [];
+  if (scenePrompts.length < 2) {
+    const baseEn = await translatePromptToEnglish(cleanPrompt, apiKey);
+    scenePrompts = [
+      `Cinematic wide establishing movie shot, 16:9 widescreen, sharp focus, dramatic lighting: ${baseEn}`,
+      `Cinematic dynamic medium action shot, 16:9 widescreen, shallow depth of field, movie still: ${baseEn}`,
+      `Cinematic dramatic finale close-up shot, 16:9 widescreen, golden volumetric lighting, 4k film grain: ${baseEn}`
+    ];
+  }
+
+  const narrationText =
+    plan?.narrationAr ||
+    `استعد للمشهد ده! ${cleanPrompt}.`;
+
+  const [imgResults, audioObj] = await Promise.all([
+    Promise.all(
+      scenePrompts.map((sp) =>
+        generateImageBuffer(sp, apiKey, {
+          skipTranslation: true,
+          width: 1024,
+          height: 576
+        }).catch(() => null)
+      )
+    ),
+    synthesizeTtsBase64(narrationText, voice, apiKey, 10000).catch(() => null)
   ]);
 
-  const frameUrl = resolveImageUrl(img);
-  if (!frameUrl) return null;
+  const frames = imgResults.map((img) => resolveImageUrl(img)).filter(Boolean);
+  if (!frames.length) return null;
 
   return {
     type: 'motion_storyboard',
-    frames: [frameUrl],
+    frames,
     caption: cleanPrompt,
     audioUrl: audioObj ? `data:${audioObj.mimeType};base64,${audioObj.audioBase64}` : null
   };
