@@ -31,33 +31,41 @@ import { INSTAPAY_NUMBER } from './DonationsModal.jsx';
 
 export const CREDIT_PLANS = [
   {
-    id: 'starter_50',
+    id: 'starter_100',
     name: 'باقة البداية',
-    priceEgp: 50,
+    priceEgp: 100,
     credits: 1500,
-    perks: '150 رسالة أو 60 صورة AI أو 30 فيديو AI'
+    perks: '150 رسالة أو 60 صورة AI + لايف فويس'
   },
   {
-    id: 'pro_100',
+    id: 'pro_500',
     name: 'باقة المحترفين',
-    priceEgp: 100,
+    priceEgp: 500,
     credits: 3500,
     popular: true,
-    perks: '350 رسالة + صور وفيديوهات + أولوية سرعة'
+    perks: '350 رسالة + صور AI + ألعاب 2D/3D + أولوية سرعة'
   },
   {
-    id: 'creator_500',
+    id: 'creator_1000',
     name: 'باقة المبدعين',
-    priceEgp: 500,
+    priceEgp: 1000,
     credits: 20000,
-    perks: '2,000 رسالة + صناعة ألعاب وصور وفيديوهات بلا حدود تقريباً'
+    perks: '2,000 رسالة + صناعة ألعاب وصور AI بكميات ضخمة'
   },
   {
-    id: 'vip_1000',
+    id: 'vip_1500',
     name: 'باقة الأساطير VIP',
-    priceEgp: 1000,
+    priceEgp: 1500,
     credits: 50000,
     perks: '5,000 رسالة + أضخم رصيد كريدت + دعم مباشر من المطوّر'
+  },
+  {
+    id: 'lifetime_5000',
+    name: 'باقة الملوك مدى الحياة 👑',
+    priceEgp: 5000,
+    credits: 999999,
+    isLifetime: true,
+    perks: 'استخدام غير محدود مدى الحياة ∞ — رسائل وصور وألعاب ولايف فويس بلا حدود أبداً!'
   }
 ];
 
@@ -437,7 +445,7 @@ export default function PricingModal({
                 className={`wb-btn ${purchaseType === 'plans' ? 'active' : ''}`}
                 onClick={() => setPurchaseType('plans')}
               >
-                <Crown size={14} /> الباقات الكبيرة (50 – 1000 ج.م)
+                <Crown size={14} /> الباقات الكبيرة (100 – 5000 ج.م)
               </button>
             </div>
 
@@ -495,9 +503,12 @@ export default function PricingModal({
                     onClick={() => setSelectedPlan(plan)}
                   >
                     {plan.popular && <span className="plan-tag">الأكثر طلباً</span>}
-                    <div className="plan-price">{plan.priceEgp} ج.م</div>
+                    {plan.isLifetime && <span className="plan-tag">مدى الحياة ∞</span>}
+                    <div className="plan-price">{plan.priceEgp.toLocaleString()} ج.م</div>
                     <div className="plan-name">{plan.name}</div>
-                    <div className="plan-credits">+{plan.credits.toLocaleString()} كريدت</div>
+                    <div className="plan-credits">
+                      {plan.isLifetime ? 'غير محدود مدى الحياة ∞' : `+${plan.credits.toLocaleString()} كريدت`}
+                    </div>
                     <div className="plan-perks">{plan.perks}</div>
                   </button>
                 ))}

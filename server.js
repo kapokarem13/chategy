@@ -257,6 +257,26 @@ async function getCreditStatus(req, user, walletOverride = undefined) {
   const wallet = await fetchUserWalletFromFirestore(user);
   const signedWallet = walletOverride !== undefined ? walletOverride : getRequestWalletPayload(req, user);
   const instantCredits = signedWallet?.credits || 0;
+  const isLifetimeBuyer =
+    wallet.plan === 'lifetime_5000' || wallet.bonusCredits >= 999999 || instantCredits >= 999999;
+
+  if (isLifetimeBuyer) {
+    return {
+      isGuest: false,
+      isUnlimited: true,
+      vipLabel: 'عضوية مدى الحياة ∞ 👑',
+      plan: 'lifetime_5000',
+      credits: 999999,
+      dailyFreeRemaining: FREE_DAILY_CREDITS,
+      dailyFreeLimit: FREE_DAILY_CREDITS,
+      bonusCredits: 999999,
+      adsWatchedToday: adList.length,
+      adsDailyLimit: MAX_ADS_PER_DAY,
+      nextResetMs: 0,
+      ...(signedWallet ? { walletToken: signWalletToken(signedWallet) } : {})
+    };
+  }
+
   const localBonusUsed = bonusSpentByUid.get(user.uid) || 0;
   const bonusRemaining = Math.max(0, wallet.bonusCredits + adEarnedTotal - localBonusUsed) + instantCredits;
 
@@ -1154,10 +1174,11 @@ async function sendTelegramAlert({ caption, imageBase64 = '', mimeType = 'image/
 
 function resolveCreditsForOrder(planId, expectedAmountEgp) {
   const amt = Math.trunc(Number(expectedAmountEgp) || 0);
-  if (planId === 'starter_50' && amt === 50) return 1500;
-  if (planId === 'pro_100' && amt === 100) return 3500;
-  if (planId === 'creator_500' && amt === 500) return 20000;
-  if (planId === 'vip_1000' && amt === 1000) return 50000;
+  if (planId === 'starter_100' && amt === 100) return 1500;
+  if (planId === 'pro_500' && amt === 500) return 3500;
+  if (planId === 'creator_1000' && amt === 1000) return 20000;
+  if (planId === 'vip_1500' && amt === 1500) return 50000;
+  if (planId === 'lifetime_5000' && amt === 5000) return 999999;
   if (planId === 'extra_credits' && amt >= 10 && amt <= 10000 && amt % 10 === 0) {
     return amt * 10;
   }
