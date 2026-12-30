@@ -23,9 +23,12 @@ import {
   Globe,
   Headphones,
   LogIn,
+  Maximize2,
   Menu,
   Mic,
   MicOff,
+  Monitor,
+  MonitorOff,
   Music,
   Phone,
   PhoneCall,
@@ -132,11 +135,18 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
+  const [isCallSharingScreen, setIsCallSharingScreen] = useState(false);
+  const [localCallScreenStream, setLocalCallScreenStream] = useState(null);
+  const [remoteCallScreenStream, setRemoteCallScreenStream] = useState(null);
   const callStateRef = useRef('idle');
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
+  const callVideoSenderRef = useRef(null);
+  const callScreenStreamRef = useRef(null);
+  const remoteCallVideoRef = useRef(null);
+  const localCallVideoRef = useRef(null);
   const iceUnsubsRef = useRef([]);
   const remoteDescSetRef = useRef(false);
   const pendingIceRef = useRef([]);
@@ -437,6 +447,14 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       }
       pcRef.current = null;
     }
+    if (callScreenStreamRef.current) {
+      callScreenStreamRef.current.getTracks().forEach((t) => t.stop());
+      callScreenStreamRef.current = null;
+    }
+    callVideoSenderRef.current = null;
+    setIsCallSharingScreen(false);
+    setLocalCallScreenStream(null);
+    setRemoteCallScreenStream(null);
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -454,6 +472,67 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     setCallSeconds(0);
   };
 
+  const stopCallScreenShare = () => {
+    if (callScreenStreamRef.current) {
+      callScreenStreamRef.current.getTracks().forEach((t) => t.stop());
+      callScreenStreamRef.current = null;
+    }
+    setIsCallSharingScreen(false);
+    setLocalCallScreenStream(null);
+    if (callVideoSenderRef.current) {
+      callVideoSenderRef.current.replaceTrack(null).catch(() => {});
+    }
+  };
+
+  const startCallScreenShare = async () => {
+    setErrorMsg('');
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setErrorMsg('مشاركة الشاشة مدعومة على الكمبيوتر وتطبيق ويندوز ومتصفح Chrome/Edge 🖥️');
+      return;
+    }
+    if (!callVideoSenderRef.current) {
+      setErrorMsg('استنى المكالمة تتصل الأول وبعدين افتح مشاركة الشاشة.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 24, max: 30 }, width: { ideal: 1280 } },
+        audio: false
+      });
+      const videoTrack = stream.getVideoTracks()[0];
+      if (!videoTrack) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      if (callScreenStreamRef.current) {
+        callScreenStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      callScreenStreamRef.current = stream;
+      setLocalCallScreenStream(stream);
+      setIsCallSharingScreen(true);
+      videoTrack.onended = () => stopCallScreenShare();
+      await callVideoSenderRef.current.replaceTrack(videoTrack);
+    } catch (err) {
+      if (err?.name !== 'AbortError' && err?.name !== 'NotAllowedError') {
+        setErrorMsg('تعذر فتح مشاركة الشاشة على هذا الجهاز.');
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (remoteCallVideoRef.current && remoteCallScreenStream) {
+      remoteCallVideoRef.current.srcObject = remoteCallScreenStream;
+      remoteCallVideoRef.current.play().catch(() => {});
+    }
+  }, [remoteCallScreenStream]);
+
+  useEffect(() => {
+    if (localCallVideoRef.current && localCallScreenStream) {
+      localCallVideoRef.current.srcObject = localCallScreenStream;
+      localCallVideoRef.current.play().catch(() => {});
+    }
+  }, [localCallScreenStream]);
+
   const attachRemoteAudio = (pc) => {
     const remoteStream = new MediaStream();
     remoteStreamRef.current = remoteStream;
@@ -464,15 +543,27 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
     }
 
     pc.ontrack = (event) => {
+      const track = event.track;
+      if (track?.kind === 'video') {
+        const videoStream = new MediaStream([track]);
+        track.onunmute = () => setRemoteCallScreenStream(videoStream);
+        track.onmute = () => setRemoteCallScreenStream(null);
+        track.onended = () => setRemoteCallScreenStream(null);
+        if (!track.muted && track.readyState === 'live') {
+          setRemoteCallScreenStream(videoStream);
+        }
+        return;
+      }
+
       if (event.streams && event.streams[0]) {
-        event.streams[0].getTracks().forEach((t) => {
+        event.streams[0].getAudioTracks().forEach((t) => {
           if (!remoteStream.getTracks().some((ex) => ex.id === t.id)) {
             remoteStream.addTrack(t);
           }
         });
-      } else if (event.track) {
-        if (!remoteStream.getTracks().some((ex) => ex.id === event.track.id)) {
-          remoteStream.addTrack(event.track);
+      } else if (track && track.kind === 'audio') {
+        if (!remoteStream.getTracks().some((ex) => ex.id === track.id)) {
+          remoteStream.addTrack(track);
         }
       }
 
@@ -635,6 +726,8 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       setRtcIceState('connecting');
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
+      callVideoSenderRef.current = videoTransceiver.sender;
       attachRemoteAudio(pc);
 
       // Buffer ICE candidates BEFORE setLocalDescription so ZERO candidates are lost!
@@ -667,7 +760,7 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       await clearCandidatesCollection(colName, roomId, 'callerCandidates');
       await clearCandidatesCollection(colName, roomId, 'calleeCandidates');
 
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
       await pc.setLocalDescription(offer);
 
       const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
@@ -743,6 +836,8 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
       setRtcIceState('connecting');
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
+      callVideoSenderRef.current = videoTransceiver.sender;
       attachRemoteAudio(pc);
 
       let answerReady = false;
@@ -1185,6 +1280,60 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
 
   const musicTrackKey = roomMusic ? `${roomMusic.videoId}_${roomMusic.startedAt}` : '';
   const isMusicLocallyClosed = Boolean(musicTrackKey && dismissedMusicKey === musicTrackKey);
+
+  const renderCallScreenStage = () => {
+    if (!remoteCallScreenStream && !localCallScreenStream) return null;
+    const openFs = (videoEl) => {
+      if (!videoEl) return;
+      if (videoEl.requestFullscreen) videoEl.requestFullscreen().catch(() => {});
+      else if (videoEl.webkitEnterFullscreen) videoEl.webkitEnterFullscreen();
+    };
+    return (
+      <div className="screen-share-stage compact">
+        {remoteCallScreenStream && (
+          <div className="screen-share-tile">
+            <div className="screen-share-tile-head">
+              <span>🖥️ شاشة الطرف الآخر (لايف)</span>
+              <button
+                type="button"
+                className="screen-share-fs-btn"
+                onClick={() => openFs(remoteCallVideoRef.current)}
+              >
+                <Maximize2 size={13} /> تكبير
+              </button>
+            </div>
+            <video
+              ref={remoteCallVideoRef}
+              className="screen-share-video"
+              autoPlay
+              playsInline
+            />
+          </div>
+        )}
+        {localCallScreenStream && (
+          <div className="screen-share-tile">
+            <div className="screen-share-tile-head">
+              <span>🖥️ شاشتك لايف (صوتك شغال حتى بره التطبيق)</span>
+              <button
+                type="button"
+                className="screen-share-fs-btn"
+                onClick={() => openFs(localCallVideoRef.current)}
+              >
+                <Maximize2 size={13} /> تكبير
+              </button>
+            </div>
+            <video
+              ref={localCallVideoRef}
+              className="screen-share-video"
+              autoPlay
+              playsInline
+              muted
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderMessagesArea = () => (
     <>
@@ -1809,6 +1958,17 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                               {micMuted ? <MicOff size={14} /> : <Mic size={14} />}
                               <span>{micMuted ? 'مكتوم' : 'الميكروفون'}</span>
                             </button>
+                            {callState === 'connected' && (
+                              <button
+                                type="button"
+                                className={`community-call-btn ${isCallSharingScreen ? 'screen-active' : 'screen'}`}
+                                onClick={isCallSharingScreen ? stopCallScreenShare : startCallScreenShare}
+                                title="شارك شاشتك وأنت بتتكلم (صوتك شغال حتى بره التطبيق)"
+                              >
+                                {isCallSharingScreen ? <MonitorOff size={14} /> : <Monitor size={14} />}
+                                <span>{isCallSharingScreen ? 'إيقاف الشاشة' : 'مشاركة الشاشة'}</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="community-call-btn hangup"
@@ -1821,6 +1981,7 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                         )}
                       </div>
                     </div>
+                    {renderCallScreenStage()}
                     {renderMessagesArea()}
                   </>
                 )}
@@ -1975,6 +2136,17 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                               {micMuted ? <MicOff size={14} /> : <Mic size={14} />}
                               <span>{micMuted ? 'مكتوم' : 'الميكروفون'}</span>
                             </button>
+                            {callState === 'connected' && (
+                              <button
+                                type="button"
+                                className={`community-call-btn ${isCallSharingScreen ? 'screen-active' : 'screen'}`}
+                                onClick={isCallSharingScreen ? stopCallScreenShare : startCallScreenShare}
+                                title="شارك شاشتك وأنت بتتكلم (صوتك شغال حتى بره التطبيق)"
+                              >
+                                {isCallSharingScreen ? <MonitorOff size={14} /> : <Monitor size={14} />}
+                                <span>{isCallSharingScreen ? 'إيقاف الشاشة' : 'مشاركة الشاشة'}</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="community-call-btn hangup"
@@ -1987,6 +2159,7 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                         )}
                       </div>
                     </div>
+                    {renderCallScreenStage()}
                   </>
                 )}
                 {renderMessagesArea()}

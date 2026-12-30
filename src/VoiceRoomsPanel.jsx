@@ -10,7 +10,17 @@ import {
   updateDoc,
   where
 } from 'firebase/firestore';
-import { Headphones, Mic, MicOff, PhoneOff, Volume2, Radio } from 'lucide-react';
+import {
+  Headphones,
+  Maximize2,
+  Mic,
+  MicOff,
+  Monitor,
+  MonitorOff,
+  PhoneOff,
+  Radio,
+  Volume2
+} from 'lucide-react';
 import { db } from './firebase';
 
 export const VOICE_ROOMS = [
@@ -37,6 +47,47 @@ const RTC_CONFIG = {
   iceCandidatePoolSize: 6
 };
 
+function ScreenVideoTile({ stream, label, muted = false }) {
+  const videoRef = useRef(null);
+
+  useEffect(() => {
+    if (videoRef.current && stream) {
+      videoRef.current.srcObject = stream;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [stream]);
+
+  const handleFullscreen = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (el.webkitEnterFullscreen) el.webkitEnterFullscreen();
+  };
+
+  return (
+    <div className="screen-share-tile">
+      <div className="screen-share-tile-head">
+        <span>🖥️ {label}</span>
+        <button
+          type="button"
+          className="screen-share-fs-btn"
+          onClick={handleFullscreen}
+          title="تكبير الشاشة"
+        >
+          <Maximize2 size={13} /> تكبير
+        </button>
+      </div>
+      <video
+        ref={videoRef}
+        className="screen-share-video"
+        autoPlay
+        playsInline
+        muted={muted}
+      />
+    </div>
+  );
+}
+
 export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
   const [joinedRoomId, setJoinedRoomId] = useState(null);
   const [members, setMembers] = useState([]);
@@ -44,14 +95,29 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
   const [joining, setJoining] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [isSharingScreen, setIsSharingScreen] = useState(false);
+  const [localScreenStream, setLocalScreenStream] = useState(null);
+  const [remoteScreens, setRemoteScreens] = useState([]); // [{ peerUid, stream }]
 
   const localStreamRef = useRef(null);
-  const peersRef = useRef(new Map()); // peerUid -> { pc, audioEl, pendingIce, remoteDescSet }
+  const screenStreamRef = useRef(null);
+  const peersRef = useRef(new Map()); // peerUid -> { pc, audioEl, videoSender, pendingIce, remoteDescSet }
   const joinedRoomRef = useRef(null);
   const heartbeatRef = useRef(null);
   const activeMemberUidsRef = useRef(new Set());
 
   const currentRoom = VOICE_ROOMS.find((r) => r.id === activeRoomId) || VOICE_ROOMS[0];
+
+  const removeRemoteScreen = (peerUid) => {
+    setRemoteScreens((prev) => prev.filter((item) => item.peerUid !== peerUid));
+  };
+
+  const upsertRemoteScreen = (peerUid, stream) => {
+    setRemoteScreens((prev) => {
+      const rest = prev.filter((item) => item.peerUid !== peerUid);
+      return [...rest, { peerUid, stream }];
+    });
+  };
 
   const closePeer = (peerUid) => {
     const entry = peersRef.current.get(peerUid);
@@ -73,12 +139,69 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
       }
     }
     peersRef.current.delete(peerUid);
+    removeRemoteScreen(peerUid);
+  };
+
+  const stopScreenShare = () => {
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
+    }
+    setLocalScreenStream(null);
+    setIsSharingScreen(false);
+    for (const entry of peersRef.current.values()) {
+      if (entry.videoSender) {
+        entry.videoSender.replaceTrack(null).catch(() => {});
+      }
+    }
+  };
+
+  const startScreenShare = async () => {
+    setErrorMsg('');
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setErrorMsg('مشاركة الشاشة مدعومة على الكمبيوتر وتطبيق ويندوز ومتصفح Chrome/Edge 🖥️');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 24, max: 30 }, width: { ideal: 1280 } },
+        audio: false
+      });
+      const videoTrack = stream.getVideoTracks()[0];
+      if (!videoTrack) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      if (screenStreamRef.current) {
+        screenStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      screenStreamRef.current = stream;
+      setLocalScreenStream(stream);
+      setIsSharingScreen(true);
+
+      videoTrack.onended = () => {
+        stopScreenShare();
+      };
+
+      for (const entry of peersRef.current.values()) {
+        if (entry.videoSender) {
+          entry.videoSender.replaceTrack(videoTrack).catch(() => {});
+        }
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError' && err?.name !== 'NotAllowedError') {
+        setErrorMsg('تعذر فتح مشاركة الشاشة على هذا الجهاز.');
+      }
+    }
   };
 
   const cleanupAllPeers = () => {
+    stopScreenShare();
     for (const uid of Array.from(peersRef.current.keys())) {
       closePeer(uid);
     }
+    setRemoteScreens([]);
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -115,24 +238,54 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
     audioEl.style.display = 'none';
     document.body.appendChild(audioEl);
 
-    const entry = { pc, audioEl, pendingIce: [], remoteDescSet: false };
-    peersRef.current.set(peerUid, entry);
-
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => {
         pc.addTrack(track, localStreamRef.current);
       });
     }
 
+    // Pre-negotiate video transceiver so mid-call screen sharing is instant with ZERO audio drop!
+    const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
+    const activeScreenTrack = screenStreamRef.current?.getVideoTracks?.()[0] || null;
+    if (activeScreenTrack) {
+      videoTransceiver.sender.replaceTrack(activeScreenTrack).catch(() => {});
+    }
+
+    const entry = {
+      pc,
+      audioEl,
+      videoSender: videoTransceiver.sender,
+      pendingIce: [],
+      remoteDescSet: false
+    };
+    peersRef.current.set(peerUid, entry);
+
     pc.ontrack = (event) => {
-      const stream = event.streams?.[0];
-      if (!stream) return;
-      audioEl.srcObject = stream;
-      audioEl.muted = false;
-      audioEl.volume = 1.0;
-      const p = audioEl.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => setAudioBlocked(true));
+      const track = event.track;
+      if (!track) return;
+      if (track.kind === 'audio') {
+        const stream = event.streams?.[0] || new MediaStream([track]);
+        audioEl.srcObject = stream;
+        audioEl.muted = false;
+        audioEl.volume = 1.0;
+        const p = audioEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => setAudioBlocked(true));
+        }
+      } else if (track.kind === 'video') {
+        const videoStream = new MediaStream([track]);
+        track.onunmute = () => {
+          upsertRemoteScreen(peerUid, videoStream);
+        };
+        track.onmute = () => {
+          removeRemoteScreen(peerUid);
+        };
+        track.onended = () => {
+          removeRemoteScreen(peerUid);
+        };
+        if (!track.muted && track.readyState === 'live') {
+          upsertRemoteScreen(peerUid, videoStream);
+        }
       }
     };
 
@@ -249,14 +402,13 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
     const unsub = onSnapshot(
       collection(db, 'voiceRooms', currentRoom.id, 'members'),
       (snap) => {
-        const cutoff = Date.now() - 120000; // active within 2 min
+        const cutoff = Date.now() - 120000;
         const active = snap.docs
           .map((d) => d.data())
           .filter((m) => m && typeof m.lastSeen === 'number' && m.lastSeen >= cutoff)
           .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
         setMembers(active);
 
-        // If we are joined in THIS room, initiate WebRTC offers to peers with larger UID
         if (joinedRoomRef.current === currentRoom.id && localStreamRef.current) {
           const activeUids = new Set(active.map((m) => m.uid));
           activeMemberUidsRef.current = activeUids;
@@ -267,11 +419,13 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
           }
           active.forEach(async (m) => {
             if (m.uid === user.uid) return;
-            // Deterministic tie-breaker: smaller UID initiates the offer
             if (user.uid < m.uid && !peersRef.current.has(m.uid)) {
               const entry = ensurePeer(currentRoom.id, m.uid);
               try {
-                const offer = await entry.pc.createOffer({ offerToReceiveAudio: true });
+                const offer = await entry.pc.createOffer({
+                  offerToReceiveAudio: true,
+                  offerToReceiveVideo: true
+                });
                 await entry.pc.setLocalDescription(offer);
                 await sendSignal(currentRoom.id, m.uid, 'offer', {
                   type: offer.type,
@@ -355,7 +509,6 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
     return () => unsub();
   }, [user, joinedRoomId]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (joinedRoomRef.current) {
@@ -365,6 +518,9 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
   }, []);
 
   const isInThisRoom = joinedRoomId === currentRoom.id;
+
+  const getMemberName = (uid) =>
+    members.find((m) => m.uid === uid)?.displayName || 'مشارك';
 
   return (
     <div className="voice-rooms-stage">
@@ -388,11 +544,37 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
         <div className="voice-room-hero">
           <div className={`voice-room-badge ${isInThisRoom ? 'live' : ''}`}>
             <Radio size={15} />
-            <span>{isInThisRoom ? 'متصل بالصوت لايف 🔊' : 'غرفة صوتية بس (بدون كتابة)'}</span>
+            <span>
+              {isInThisRoom
+                ? isSharingScreen
+                  ? 'صوتك وشاشتك لايف الآن (تقدر تخرج بره التطبيق وصوتك شغال) 🖥️🔊'
+                  : 'متصل بالصوت لايف 🔊'
+                : 'غرفة صوتية بس (مع مشاركة شاشة)'}
+            </span>
           </div>
           <h4>{currentRoom.label}</h4>
           <p>{currentRoom.desc}</p>
         </div>
+
+        {/* Live Screen Share Stage (Remote + Local Preview) */}
+        {(remoteScreens.length > 0 || localScreenStream) && (
+          <div className="screen-share-stage">
+            {remoteScreens.map((sc) => (
+              <ScreenVideoTile
+                key={sc.peerUid}
+                stream={sc.stream}
+                label={`شاشة ${getMemberName(sc.peerUid)} (لايف)`}
+              />
+            ))}
+            {localScreenStream && (
+              <ScreenVideoTile
+                stream={localScreenStream}
+                label="شاشتك أنت (لايف للغرفة)"
+                muted
+              />
+            )}
+          </div>
+        )}
 
         {/* Live Participants Grid */}
         <div className="voice-members-grid">
@@ -424,7 +606,7 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
 
         {errorMsg && <div className="community-error">{errorMsg}</div>}
 
-        {/* Bottom Voice Controls */}
+        {/* Bottom Voice & Screen Share Controls */}
         <div className="voice-room-controls">
           {!isInThisRoom ? (
             <button
@@ -454,11 +636,20 @@ export default function VoiceRoomsPanel({ user, activeRoomId, onSelectRoom }) {
               </button>
               <button
                 type="button"
+                className={`voice-ctrl-btn ${isSharingScreen ? 'screen-active' : 'screen'}`}
+                onClick={isSharingScreen ? stopScreenShare : startScreenShare}
+                title="شارك شاشتك وأنت بتتكلم (صوتك هيفضل شغال حتى لو خرجت بره التطبيق)"
+              >
+                {isSharingScreen ? <MonitorOff size={18} /> : <Monitor size={18} />}
+                <span>{isSharingScreen ? 'إيقاف الشاشة' : 'مشاركة الشاشة'}</span>
+              </button>
+              <button
+                type="button"
                 className="voice-ctrl-btn leave"
                 onClick={() => leaveVoiceRoom(currentRoom.id)}
               >
                 <PhoneOff size={18} />
-                <span>خروج من الصوت</span>
+                <span>خروج</span>
               </button>
             </>
           )}
