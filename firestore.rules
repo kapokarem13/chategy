@@ -128,9 +128,9 @@ service cloud.firestore {
 
     function isValidPaidPlan(planId, amountEgp, credits) {
       return (planId == 'starter_100' && amountEgp == 100 && credits == 1500)
-        || (planId == 'pro_500' && amountEgp == 500 && credits == 3500)
-        || (planId == 'creator_1000' && amountEgp == 1000 && credits == 20000)
-        || (planId == 'vip_1500' && amountEgp == 1500 && credits == 50000)
+        || (planId == 'pro_500' && amountEgp == 500 && credits == 9000)
+        || (planId == 'creator_1000' && amountEgp == 1000 && credits == 22000)
+        || (planId == 'vip_1500' && amountEgp == 1500 && credits == 45000)
         || (planId == 'lifetime_5000' && amountEgp == 5000 && credits == 999999)
         || (planId == 'extra_credits'
             && amountEgp >= 10

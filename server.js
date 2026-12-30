@@ -1175,9 +1175,9 @@ async function sendTelegramAlert({ caption, imageBase64 = '', mimeType = 'image/
 function resolveCreditsForOrder(planId, expectedAmountEgp) {
   const amt = Math.trunc(Number(expectedAmountEgp) || 0);
   if (planId === 'starter_100' && amt === 100) return 1500;
-  if (planId === 'pro_500' && amt === 500) return 3500;
-  if (planId === 'creator_1000' && amt === 1000) return 20000;
-  if (planId === 'vip_1500' && amt === 1500) return 50000;
+  if (planId === 'pro_500' && amt === 500) return 9000;
+  if (planId === 'creator_1000' && amt === 1000) return 22000;
+  if (planId === 'vip_1500' && amt === 1500) return 45000;
   if (planId === 'lifetime_5000' && amt === 5000) return 999999;
   if (planId === 'extra_credits' && amt >= 10 && amt <= 10000 && amt % 10 === 0) {
     return amt * 10;
