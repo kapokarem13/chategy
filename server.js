@@ -2935,6 +2935,57 @@ or
   }
 });
 
+// Instant Telegram Notification whenever someone downloads ChatEGY (APK / Microsoft Store / iOS / PWA)
+const downloadAlertCooldown = new Map();
+
+app.post('/api/track-download', async (req, res) => {
+  try {
+    const ip =
+      String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
+        .split(',')[0]
+        .trim();
+    const now = Date.now();
+    const lastTs = downloadAlertCooldown.get(ip) || 0;
+    if (now - lastTs < 25000) {
+      return res.json({ ok: true, throttled: true });
+    }
+    downloadAlertCooldown.set(ip, now);
+    if (downloadAlertCooldown.size > 500) {
+      downloadAlertCooldown.clear();
+    }
+
+    const rawPlatform = String(req.body?.platform || 'app').trim().slice(0, 40);
+    const platformLabels = {
+      android_apk: '🤖 أندرويد (ملف ChatEGY.apk)',
+      windows_store: '🪟 ويندوز (Microsoft Store)',
+      ios: '🍎 آيفون (Safari / iOS)',
+      pwa: '📱 تثبيت فوري (PWA)'
+    };
+    const platformLabel = platformLabels[rawPlatform] || `📲 ${rawPlatform}`;
+    const country = String(req.headers['x-vercel-ip-country'] || '').trim();
+    const city = decodeURIComponent(String(req.headers['x-vercel-ip-city'] || '').trim());
+    const loc = [city, country].filter(Boolean).join(', ') || 'غير محدد';
+    const ua = String(req.headers['user-agent'] || '');
+    const device = /Android/i.test(ua)
+      ? 'موبايل أندرويد'
+      : /iPhone|iPad/i.test(ua)
+        ? 'آيفون / آيباد'
+        : /Windows/i.test(ua)
+          ? 'كمبيوتر ويندوز'
+          : 'جهاز آخر';
+    const cairoTime = new Date().toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' });
+
+    await sendTelegramAlert({
+      caption: `📲🎉 <b>تحميل جديد لتطبيق ChatEGY!</b>\n📦 المنصة: <b>${platformLabel}</b>\n📱 الجهاز: ${device}\n🌍 الموقع: ${loc}\n🕒 الوقت: ${cairoTime}`
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Track download error:', err);
+    return res.json({ ok: false });
+  }
+});
+
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir));
 

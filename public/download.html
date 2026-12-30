@@ -918,7 +918,30 @@
         openInstallModal('android');
       }
 
+      function trackDownload(platform) {
+        try {
+          fetch('/api/track-download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ platform }),
+            keepalive: true
+          }).catch(() => {});
+        } catch {}
+      }
+
+      document.addEventListener('click', (e) => {
+        const a = e.target.closest && e.target.closest('a');
+        if (!a) return;
+        const href = a.getAttribute('href') || '';
+        if (href.includes('ChatEGY.apk')) {
+          trackDownload('android_apk');
+        } else if (href.includes('apps.microsoft.com')) {
+          trackDownload('windows_store');
+        }
+      });
+
       function openInstallModal(platform) {
+        trackDownload(platform === 'ios' ? 'ios' : 'android_apk');
         const modal = document.getElementById('installModal');
         const title = document.getElementById('modalTitle');
         const sub = document.getElementById('modalSubtitle');

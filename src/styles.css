@@ -5326,3 +5326,11 @@ select {
   padding: 12px 10px 72px 10px;
   overflow-y: auto;
 }
+
+.reel-ad-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #000000;
+  display: block;
+}

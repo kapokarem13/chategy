@@ -397,36 +397,20 @@ function ReelItemCard({
   );
 }
 
-const ADSTERRA_NATIVE_SCRIPT = 'https://bicea.org/21/c459d1a2342a2003c8c61bdc5c69235f';
-const ADSTERRA_NATIVE_CONTAINER_ID = 'container-c459d1a2342a2003c8c61bdc5c69235f';
-
-function ReelSponsorAdSlide({ isActive }) {
-  const slotHostRef = useRef(null);
-
-  useEffect(() => {
-    if (!isActive || !slotHostRef.current) return undefined;
-    const host = slotHostRef.current;
-    host.innerHTML = '';
-
-    const container = document.createElement('div');
-    container.id = ADSTERRA_NATIVE_CONTAINER_ID;
-    host.appendChild(container);
-
-    const script = document.createElement('script');
-    script.async = true;
-    script.setAttribute('fetchpriority', 'high');
-    script.setAttribute('data-cfasync', 'false');
-    script.src = `${ADSTERRA_NATIVE_SCRIPT}?t=${Date.now()}`;
-    host.appendChild(script);
-
-    return () => {
-      host.innerHTML = '';
-    };
-  }, [isActive]);
-
+function ReelSponsorAdSlide({ isActive, slideKey }) {
   return (
     <article className="reel-slide reel-ad-slide-full">
-      <div ref={slotHostRef} className="reel-native-ad-full" />
+      {isActive ? (
+        <iframe
+          key={slideKey}
+          className="reel-ad-iframe"
+          src={`/ad-slot.html?s=${encodeURIComponent(slideKey)}`}
+          title="Sponsor"
+          scrolling="auto"
+        />
+      ) : (
+        <div className="reel-ad-iframe" />
+      )}
     </article>
   );
 }
@@ -740,7 +724,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         ) : (
           feedItems.map((item, idx) =>
             item.kind === 'ad' ? (
-              <ReelSponsorAdSlide key={item.key} isActive={idx === activeIndex} />
+              <ReelSponsorAdSlide key={item.key} isActive={idx === activeIndex} slideKey={item.key} />
             ) : (
               <ReelItemCard
                 key={item.key}
