@@ -444,7 +444,7 @@ service cloud.firestore {
         && data.isAi is bool
         && data.text is string
         && data.text.trim().size() >= 1
-        && data.text.size() <= 500
+        && data.text.size() <= (data.isAi == true ? 8000 : 1200)
         && data.createdAt is int
         && data.createdAt > 0;
     }

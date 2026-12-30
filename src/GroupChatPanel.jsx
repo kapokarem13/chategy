@@ -14,6 +14,7 @@ import {
   where
 } from 'firebase/firestore';
 import {
+  BookOpen,
   Bot,
   Check,
   Copy,
@@ -25,6 +26,7 @@ import {
   MicOff,
   Monitor,
   MonitorOff,
+  Paperclip,
   Phone,
   PhoneOff,
   Plus,
@@ -35,7 +37,8 @@ import {
   Users,
   Video,
   VideoOff,
-  Volume2
+  Volume2,
+  X
 } from 'lucide-react';
 import { db } from './firebase';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
@@ -103,7 +106,13 @@ function GroupVideoTile({ stream, label, muted = false }) {
   );
 }
 
-export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friendsList = [] }) {
+export default function GroupChatPanel({
+  user,
+  isOwner,
+  buildApiHeaders,
+  friendsList = [],
+  studyOnly = false
+}) {
   const [groups, setGroups] = useState([]);
   const [activeGroupId, setActiveGroupId] = useState('');
   const [newGroupName, setNewGroupName] = useState('');
@@ -116,11 +125,13 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
   const [busyAction, setBusyAction] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Group chat messages + AI
+  // Group chat messages + AI + Shared Lecture Study Uploads
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [studyAttachments, setStudyAttachments] = useState([]);
+  const studyFileInputRef = useRef(null);
   const bottomRef = useRef(null);
 
   // Group Voice / Video / Screen Call state
@@ -662,7 +673,8 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
 
   const handleCreateGroup = async (e) => {
     e?.preventDefault();
-    const cleanName = newGroupName.trim().slice(0, 60);
+    const rawName = newGroupName.trim();
+    const cleanName = (studyOnly && !rawName.startsWith('📚') ? `📚 ${rawName}` : rawName).slice(0, 60);
     if (!cleanName || !user || busyAction) return;
     setBusyAction(true);
     setErrorMsg('');
@@ -806,13 +818,86 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
     }
   };
 
-  const summonAiInGroup = async (promptOverride = '') => {
+  const handleStudyFilePick = async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const loaded = [];
+    for (const file of files) {
+      if (file.size > 12 * 1024 * 1024) {
+        setErrorMsg(`الملف "${file.name}" أكبر من 12 ميجا.`);
+        continue;
+      }
+      if (file.type.startsWith('image/') || file.type === 'application/pdf') {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+        if (base64) {
+          loaded.push({
+            id: `${Date.now()}-${Math.random()}`,
+            kind: 'inline',
+            name: file.name,
+            mimeType: file.type,
+            data: base64
+          });
+        }
+      } else {
+        const content = await file.text().catch(() => '');
+        if (content) {
+          loaded.push({
+            id: `${Date.now()}-${Math.random()}`,
+            kind: 'text',
+            name: file.name,
+            mimeType: file.type || 'text/plain',
+            content: content.slice(0, 24000)
+          });
+        }
+      }
+    }
+    if (loaded.length > 0) {
+      setStudyAttachments((prev) => [...prev, ...loaded].slice(0, 4));
+      setErrorMsg('');
+    }
+  };
+
+  const summonAiInGroup = async (promptOverride = '', forceStudy = false) => {
     if (!user || !activeGroup || aiBusy) return;
     setAiBusy(true);
     setErrorMsg('');
+    const currentAtts = [...studyAttachments];
+    const isStudy =
+      Boolean(forceStudy) ||
+      studyOnly ||
+      currentAtts.length > 0 ||
+      /📚|مذاكر/i.test(activeGroup.name || '');
+
     try {
+      if (currentAtts.length > 0) {
+        const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+        const safePhoto =
+          typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
+            ? user.photoURL.slice(0, 512)
+            : '';
+        const namesLabel = currentAtts.map((a) => a.name).join('، ').slice(0, 240);
+        await addDoc(collection(db, 'groups', activeGroup.id, 'messages'), {
+          senderId: user.uid,
+          senderName: safeName,
+          senderPhoto: safePhoto,
+          isOwner: Boolean(isOwner),
+          isAi: false,
+          text: `📚 رفع محاضرة للمذاكرة سوا: ${namesLabel}${promptOverride ? `\n📝 ${promptOverride}` : ''}`.slice(0, 1000),
+          createdAt: Date.now()
+        }).catch(() => {});
+        setStudyAttachments([]);
+      }
+
       const headers = buildApiHeaders
-        ? await buildApiHeaders({ 'Content-Type': 'application/json' })
+        ? await buildApiHeaders(true)
         : { 'Content-Type': 'application/json' };
       const recentContext = messages.slice(-8).map((m) => ({
         senderName: m.senderName,
@@ -823,9 +908,11 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
         headers,
         body: JSON.stringify({
           prompt: promptOverride || draft.trim(),
-          roomLabel: `مجموعة: ${activeGroup.name}`,
+          roomLabel: `${isStudy ? 'غرفة مذاكرة' : 'مجموعة'}: ${activeGroup.name}`,
           recentMessages: recentContext,
-          callerName: user.displayName || 'صاحبي'
+          callerName: user.displayName || 'صاحبي',
+          studyMode: isStudy,
+          attachments: currentAtts
         })
       });
       const data = await resp.json().catch(() => ({}));
@@ -834,11 +921,11 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
       }
       await addDoc(collection(db, 'groups', activeGroup.id, 'messages'), {
         senderId: user.uid,
-        senderName: 'شات إيجي AI 🤖',
+        senderName: isStudy ? 'شات إيجي AI 🎓' : 'شات إيجي AI 🤖',
         senderPhoto: '',
         isOwner: false,
         isAi: true,
-        text: String(data.reply).trim().slice(0, 500),
+        text: String(data.reply).trim().slice(0, 7600),
         createdAt: Date.now()
       });
     } catch (err) {
@@ -914,20 +1001,29 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
         <div className="groups-hub-cards">
           <form className="group-action-card" onSubmit={handleCreateGroup}>
             <h4>
-              <Plus size={16} /> إنشاء مجموعة جديدة
+              {studyOnly ? <BookOpen size={16} color="#34d399" /> : <Plus size={16} />}
+              {studyOnly ? ' 📚 إنشاء غرفة مذاكرة جديدة (مع AI)' : ' إنشاء مجموعة جديدة'}
             </h4>
-            <p>اعمل شلة أو جروب خاص بيكم فيه شات + مكالمات صوت وفيديو جماعية + شات إيجي AI 🤖</p>
+            <p>
+              {studyOnly
+                ? 'أول ذكاء اصطناعي تذاكر بيه أنت وصاحبك أو شلتك في نفس الشات! ارفع المحاضرة PDF أو سلايدات وشات إيجي يشرحهالكم سلايد سلايد + فيديو كول 🎓📹🔥'
+                : 'اعمل شلة أو جروب خاص بيكم فيه شات + مكالمات صوت وفيديو جماعية + مذاكرة بالـ AI 🤖'}
+            </p>
             <div className="group-inline-form">
               <input
                 type="text"
                 className="community-input"
-                placeholder="اسم المجموعة (مثلاً: شلة الجيمنج)..."
+                placeholder={
+                  studyOnly
+                    ? 'اسم المادة أو المحاضرة (مثلاً: مذاكرة باثولوجي - محاضرة 3)...'
+                    : 'اسم المجموعة (مثلاً: شلة الجيمنج)...'
+                }
                 value={newGroupName}
                 maxLength={60}
                 onChange={(e) => setNewGroupName(e.target.value)}
               />
               <button type="submit" className="btn-primary" disabled={busyAction || !newGroupName.trim()}>
-                {busyAction ? '...' : 'إنشاء'}
+                {busyAction ? '...' : studyOnly ? 'ابدأ الغرفة' : 'إنشاء'}
               </button>
             </div>
             {friendsList.length > 0 && (
@@ -1182,6 +1278,7 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
       {/* Synchronized Watch Reels Together inside Group */}
       <WatchReelsTogether
         user={user}
+        isOwner={isOwner}
         collectionName="groups"
         docId={activeGroup.id}
         forceOpen={watchPartyOpen}
@@ -1224,7 +1321,9 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
       <div className="community-messages-list">
         {messages.length === 0 && (
           <div className="community-empty">
-            المجموعة جاهزة! انسخ كود <strong>{activeGroup.code}</strong> وابعته لأصحابك، أو اكتب <strong>@شات إيجي</strong> عشان يدخل معاكم! 🚀
+            {studyOnly || /📚|مذاكر/i.test(activeGroup.name || '')
+              ? <>غرفة المذاكرة جاهزة! انسخ كود <strong>{activeGroup.code}</strong> وابعته لأصحابك، وارفع المحاضرة بزر <strong>📎</strong> عشان شات إيجي يشرحهالكم سلايد سلايد سوا! 🎓🔥</>
+              : <>المجموعة جاهزة! انسخ كود <strong>{activeGroup.code}</strong> وابعته لأصحابك، أو اكتب <strong>@شات إيجي</strong> عشان يدخل معاكم! 🚀</>}
           </div>
         )}
         {messages.map((m) => {
@@ -1273,7 +1372,7 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
                     </button>
                   )}
                 </div>
-                <div className="community-bubble-text">{m.text}</div>
+                <div className="community-bubble-text" style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
               </div>
             </div>
           );
@@ -1283,13 +1382,65 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friends
 
       {errorMsg && <div className="community-error">{errorMsg}</div>}
 
+      {studyAttachments.length > 0 && (
+        <div className="study-attach-bar">
+          <div className="study-attach-pills">
+            {studyAttachments.map((att) => (
+              <span key={att.id} className="study-attach-pill">
+                📄 {att.name}
+                <button
+                  type="button"
+                  onClick={() => setStudyAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn-primary study-explain-now-btn"
+            disabled={aiBusy}
+            onClick={() =>
+              summonAiInGroup(
+                draft.trim() || 'اشرحلنا المحاضرة دي كلها سلايد سلايد بالتفصيل الممل مع أهم نقاط الامتحان وأسئلة MCQ!',
+                true
+              )
+            }
+          >
+            <BookOpen size={14} />
+            {aiBusy ? 'شات إيجي بيشرح...' : 'اشرح المحاضرة سلايد سلايد سوا 🧠'}
+          </button>
+        </div>
+      )}
+
       <form className="community-composer" onSubmit={handleSendGroupMessage}>
+        <input
+          ref={studyFileInputRef}
+          type="file"
+          accept=".pdf,image/*,.txt,.md"
+          multiple
+          hidden
+          onChange={handleStudyFilePick}
+        />
+        <button
+          type="button"
+          className="community-attach-btn"
+          onClick={() => studyFileInputRef.current?.click()}
+          title="ارفع محاضرة PDF أو صور سلايدات للمذاكرة مع شات إيجي"
+        >
+          <Paperclip size={16} />
+        </button>
         <input
           type="text"
           className="community-input"
-          placeholder="اكتب رسالة للمجموعة أو @شات إيجي..."
+          placeholder={
+            studyOnly
+              ? 'اسأل @شات إيجي أو اتناقش مع أصحابك في المحاضرة...'
+              : 'اكتب رسالة للمجموعة أو @شات إيجي...'
+          }
           value={draft}
-          maxLength={500}
+          maxLength={1000}
           onChange={(e) => setDraft(e.target.value)}
           disabled={sending}
         />

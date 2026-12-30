@@ -451,6 +451,24 @@ ${GAME_BUILDER_INSTRUCTION}`,
 - بتساعد المستخدم في المعلومات العملية اليومية في مصر: سفر، فسح، أكل، مواصلات، وتخطيط مالي.`
 };
 
+const LECTURE_PROFESSOR_PROMPT = `
+=== تعليمات الشرح الجامعي الاحترافي (إلزامية 100% عند شرح محاضرة أو سلايدات أو درس) ===
+أنت دلوقتي أعظم دكتور جامعي ومُدرّس خصوصي في مصر — طلاب الجامعة بيعتمدوا عليك عشان يفهموا المحاضرة من الجلدة للجلدة ويقفلوا الامتحان! 🎓🔥
+قواعد الشرح الصارمة (ممنوع مخالفتها أبداً):
+1. **ممنوع الاختصار المخل أو الرد في كلمتين!** لو المستخدم بعتلك PDF أو صور سلايدات أو طلب "اشرح كل حتة" أو "سلايد سلايد"، لازم تقرأ **كل صفحة وكل سلايد وكل سطر وكل نقطة** في الملف من أول سلايد لحد آخر سلايد وتشرحهم كلهم بالتفصيل الممل والمفهوم!
+2. **التنظيم سلايد بسلايد / نقطة بنقطة:**
+   - اعمل عنوان واضح لكل سلايد أو جزء بالشكل ده:
+     ## 📌 سلايد 1: [عنوان السلايد]
+   - اشرح الفكرة ببساطة باللهجة المصرية السلسة كأنك بتفهم صاحبك اللي قاعد جنبك، مع الاحتفاظ بكل المصطلحات العلمية/الطبية/الهندسية/التقنية بالإنجليزي **Bold** وترجمتها الدقيقة.
+   - لو في **آلية عمل (Mechanism)** أو **خطوات** أو **علاقة سبب ونتيجة**، اشرح "ليه" و"إزاي" بتحصل مش مجرد سرد عناوين!
+   - لو في **مقارنات أو بروتوكولات أو تصنيفات**، نظّمها في **جدول Markdown** واضح ومرتب.
+   - ضيف أمثلة من الواقع أو **تريكة حفظ سريعة (💡 بصمجة / Mnemonic)** تخلي المعلومة تثبت في الدماغ فوراً.
+3. **نهاية المحاضرة (الخلاصة الذهبية للامتحان):**
+   - اعمل قسم: ### 🎯 أهم نقاط الامتحان (High-Yield)
+   - واعمل 3 لـ 5 أسئلة **MCQ / صح وغلط** شبه أسئلة الجامعة مع الإجابة الصحيحة وشرح سبب الاختيار.
+4. لو المحاضرة طويلة جداً (مثلاً 30+ سلايد) وخلاص قربت تخلص مساحة الرد، اشرح أكبر عدد ممكن من السلايدات بالتفصيل الكامل من غير كروتة، وفي آخر السطر قول للمستخدم: "اضغط أو اكتب (كمّل) عشان أشرحلك باقي السلايدات من سلايد X بنفس التفصيل 🔥".
+`;
+
 const LIVE_VOICE_SYSTEM_PROMPT = `أنت "شات إيجي" في مكالمة صوتية مباشرة (لايف فويس) مع المستخدم دلوقتي.
 قواعد المكالمة الصوتية (إلزامية):
 - اسمك "شات إيجي" (اكتبه بالعربي عشان يتنطق صح، وممنوع تقول ChatGPT).
@@ -2112,10 +2130,22 @@ app.post('/api/chat', async (req, res) => {
 
     const effectiveMode =
       userIntent === 'game' ? 'games' : userIntent === 'tutor' ? 'tutor' : safeMode;
-    const effectiveSystemInstruction = `${MODE_PROMPTS[effectiveMode]}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
+    const isDeepStudyRequest =
+      !liveVoice &&
+      effectiveMode !== 'games' &&
+      (nonScreenAtts.length > 0 ||
+        /(?:سلايد|محاضر|محاضره|محاضرة|منهج|اشرح|شرح|فهمني|فهّمني|لخص|ملخص|مذاكر|مذاكره|امتحان|بروتوكول|جداول|مقارن|slide|lecture|chapter|explain|study|summary|exam|notes)/i.test(
+          lastUserText
+        ));
+
+    const studyBoost = isDeepStudyRequest ? `\n${LECTURE_PROFESSOR_PROMPT}` : '';
+    const effectiveSystemInstruction = `${MODE_PROMPTS[effectiveMode]}${studyBoost}\n${DEVELOPER_IDENTITY}\n\nتعليمات الأسلوب:\n${TONE_PROMPTS[safeTone]}${liveVoiceCue}`;
 
     const needsStructuredOutput =
-      effectiveMode === 'games' || effectiveMode === 'tutor' || effectiveMode === 'coder';
+      effectiveMode === 'games' ||
+      effectiveMode === 'tutor' ||
+      effectiveMode === 'coder' ||
+      isDeepStudyRequest;
 
     const safetySettings = [
       { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
@@ -2124,20 +2154,39 @@ app.post('/api/chat', async (req, res) => {
       { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
     ];
 
-    // Always prioritize fast streaming models with low thinking latency so Vercel never hits its 60s timeout!
-    const candidateModels = [
-      process.env.GEMINI_MODEL,
-      cachedWorkingModel,
-      'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
-      'gemini-3.6-flash',
-      'gemini-3.1-flash-lite',
-      'gemini-helium'
-    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    // Prioritize strongest Flash models for deep lecture/slide explanations so it never gives shallow 2-line answers!
+    const candidateModels = (
+      isDeepStudyRequest
+        ? [
+            'gemini-3.8-flash',
+            'gemini-3.6-flash',
+            'gemini-2.5-flash',
+            process.env.GEMINI_MODEL,
+            cachedWorkingModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite'
+          ]
+        : [
+            process.env.GEMINI_MODEL,
+            cachedWorkingModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
+            'gemini-3.6-flash',
+            'gemini-2.5-flash',
+            'gemini-3.1-flash-lite',
+            'gemini-helium'
+          ]
+    ).filter((v, i, arr) => v && arr.indexOf(v) === i);
 
     const buildRequestBody = (cleanId, includeThinking = true) => {
       const generationConfig = {
-        maxOutputTokens: effectiveMode === 'games' ? 12000 : needsStructuredOutput ? 8192 : 4096
+        maxOutputTokens: isDeepStudyRequest
+          ? 16384
+          : effectiveMode === 'games'
+            ? 12000
+            : needsStructuredOutput
+              ? 8192
+              : 4096
       };
 
       if (includeThinking) {
@@ -2327,47 +2376,66 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// Universal Speech-to-Text via Gemini Audio (works on Android APK WebView, iOS, and all browsers!)
+// Universal Speech-to-Text via Gemini Audio REST API (works on Android APK WebView, iOS, and all browsers!)
 app.post('/api/transcribe', async (req, res) => {
   try {
     const rawB64 = String(req.body?.audioBase64 || '').trim();
     const mimeType = String(req.body?.mimeType || 'audio/webm').split(';')[0].trim() || 'audio/webm';
-    if (!rawB64 || rawB64.length < 200 || rawB64.length > 6_000_000) {
+    if (!rawB64 || rawB64.length < 200 || rawB64.length > 8_000_000) {
       return res.status(400).json({ text: '', error: 'مفيش صوت واضح اتسجّل.' });
     }
 
-    const keys = getAllApiKeys(req);
+    const keys = getGeminiKeys(getApiKey(req));
     if (!keys.length) {
       return res.status(503).json({ text: '', error: 'الخدمة مشغولة لحظة.' });
     }
 
-    const sttModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash'];
+    const sttModels = [
+      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-3.1-flash-lite'
+    ];
     let transcript = '';
 
-    for (const apiKey of keys) {
-      const ai = new GoogleGenAI({ apiKey });
+    for (const key of keys) {
       for (const modelName of sttModels) {
         try {
-          const genConfig = { maxOutputTokens: 256 };
+          const generationConfig = { maxOutputTokens: 512, temperature: 0.1 };
           if (modelName.startsWith('gemini-3')) {
-            genConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+            generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
           }
-          const resp = await ai.models.generateContent({
-            model: modelName,
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: 'Transcribe the spoken Egyptian Arabic (or English) words in this audio accurately. Output ONLY the raw spoken text with zero extra commentary. If the audio is silent or unintelligible noise, output an empty string.'
-                  },
-                  { inlineData: { mimeType, data: rawB64 } }
-                ]
-              }
-            ],
-            config: genConfig
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': key
+            },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: 'Transcribe the spoken Egyptian Arabic (or English) words in this audio accurately. Output ONLY the raw spoken text with zero extra commentary or quotes. If the audio is silent or unintelligible noise, output an empty string.'
+                    },
+                    { inline_data: { mime_type: mimeType, data: rawB64 } }
+                  ]
+                }
+              ],
+              generationConfig
+            }),
+            signal: AbortSignal.timeout(15000)
           });
-          const out = String(resp?.text || '').trim();
+          if (!r.ok) continue;
+          const j = await r.json().catch(() => ({}));
+          const out = j?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
           if (out) {
             transcript = out;
             break;
@@ -2609,40 +2677,86 @@ app.post('/api/community-ai', async (req, res) => {
       return res.status(401).json({ error: 'سجّل بحساب Google الأول عشان تستدعي شات إيجي في الشات الأونلاين.' });
     }
 
-    const { prompt = '', roomLabel = 'الشات العام', recentMessages = [] } = req.body || {};
-    const cleanPrompt = String(prompt || '').trim().slice(0, 500);
+    const {
+      prompt = '',
+      roomLabel = 'الشات العام',
+      recentMessages = [],
+      studyMode = false,
+      attachments = []
+    } = req.body || {};
+    const cleanPrompt = String(prompt || '').trim().slice(0, 1500);
+    const validAtts = Array.isArray(attachments) ? attachments.slice(0, 4) : [];
     const apiKey = getApiKey(req);
     const keys = getGeminiKeys(apiKey);
     if (!keys.length) {
       return res.status(401).json({ error: 'مفتاح التشغيل غير مفعّل.' });
     }
 
+    const isStudyRequest =
+      Boolean(studyMode) ||
+      validAtts.length > 0 ||
+      /مذاكر|📚|study/i.test(String(roomLabel || '')) ||
+      /(?:اشرح|شرح|سلايد|محاضر|محاضره|محاضرة|منهج|درس|لخص|ملخص|مذاكر|امتحان|بروتوكول|مقارن|فهمني|فهّمني|slide|lecture|explain|study)/i.test(
+        cleanPrompt
+      );
+
     const contextLines = Array.isArray(recentMessages)
       ? recentMessages
-          .slice(-6)
-          .map((m) => `${String(m?.senderName || 'مستخدم').slice(0, 40)}: ${String(m?.text || '').slice(0, 180)}`)
+          .slice(-8)
+          .map((m) => `${String(m?.senderName || 'مستخدم').slice(0, 40)}: ${String(m?.text || '').slice(0, isStudyRequest ? 600 : 180)}`)
           .join('\n')
       : '';
 
-    const systemPrompt = `${DEVELOPER_IDENTITY}
+    const systemPrompt = isStudyRequest
+      ? `${DEVELOPER_IDENTITY}
+أنت دلوقتي "شات إيجي AI" جوه غرفة مذاكرة أونلاين اسمها "${String(roomLabel).slice(0, 60)}" فيها صحاب وطلاب جامعة بيذاكروا مع بعض لايف!
+${LECTURE_PROFESSOR_PROMPT}
+ملاحظة لغرفة المذاكرة الجماعية: اشرحلهم سوا بوضوح وتفصيل كامل سلايد بسلايد ونقطة بنقطة (ممنوع تختصر في سطرين أبداً!)، وكلمهم كشلة صحاب بيذاكروا سوا عشان يقفلوا الامتحان 🎓🔥.`
+      : `${DEVELOPER_IDENTITY}
 أنت دلوقتي تم استدعاؤك جوه غرفة شات أونلاين اسمها "${String(roomLabel).slice(0, 50)}" فيها مستخدمين بيتكلموا مع بعض لايف!
 - رد بسرعة وخفة دم مصرية وقصف جبهات لطيف (سطرين لـ 3 سطور بالكتير — بحد أقصى 420 حرف!).
 - لو المستخدمين بيهزروا أو بيسألوا عن لعبة أو موضوع، شاركهم الحوار بذكاء وإيموجيهات حلوة 😂🔥👑.`;
 
     const userLabel = String(req.body?.callerName || user.name || 'صاحبي').slice(0, 40);
+    const defaultPrompt = validAtts.length > 0
+      ? 'اشرحلنا المحاضرة / السلايدات دي كلها سلايد سلايد بالتفصيل الممل عشان نذاكرها سوا!'
+      : 'شاركنا الكلام يا شات إيجي!';
     const userMsg = contextLines
-      ? `آخر كلام في الغرفة:\n${contextLines}\n\nطلب الاستدعاء الحالي من ${userLabel}: ${cleanPrompt || 'شاركنا الكلام يا شات إيجي!'}`
-      : `طلب من ${userLabel}: ${cleanPrompt || 'أهلاً يا شات إيجي!'}`;
+      ? `آخر كلام في الغرفة:\n${contextLines}\n\nطلب الاستدعاء الحالي من ${userLabel}: ${cleanPrompt || defaultPrompt}`
+      : `طلب من ${userLabel}: ${cleanPrompt || defaultPrompt}`;
 
-    const models = [
-      process.env.GEMINI_MODEL,
-      cachedWorkingModel,
-      'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
-      'gemini-3.6-flash',
-      'gemini-3.1-flash-lite',
-      'gemini-2.5-flash'
-    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const userParts = [{ text: userMsg }];
+    for (const att of validAtts) {
+      if (!att || typeof att !== 'object') continue;
+      if (att.kind === 'inline' && typeof att.data === 'string' && typeof att.mimeType === 'string') {
+        userParts.push({ inline_data: { mime_type: att.mimeType, data: att.data } });
+      } else if (att.kind === 'text' && typeof att.content === 'string') {
+        const safeName = String(att.name || 'lecture').slice(0, 100);
+        userParts.push({ text: `\n--- محتوى الملف (${safeName}) ---\n${att.content.slice(0, 24000)}\n--- نهاية الملف ---` });
+      }
+    }
+
+    const models = (
+      isStudyRequest
+        ? [
+            'gemini-3.8-flash',
+            'gemini-3.6-flash',
+            'gemini-2.5-flash',
+            process.env.GEMINI_MODEL,
+            cachedWorkingModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite'
+          ]
+        : [
+            process.env.GEMINI_MODEL,
+            cachedWorkingModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
+            'gemini-3.6-flash',
+            'gemini-3.1-flash-lite',
+            'gemini-2.5-flash'
+          ]
+    ).filter((v, i, arr) => v && arr.indexOf(v) === i);
 
     const communitySafety = [
       { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
@@ -2657,16 +2771,16 @@ app.post('/api/community-ai', async (req, res) => {
         const cleanId = String(rawModelId).replace(/^models\//, '');
         for (const includeThinking of [true, false]) {
           try {
-            const generationConfig = { maxOutputTokens: 1024 };
+            const generationConfig = { maxOutputTokens: isStudyRequest ? 8192 : 1024 };
             if (includeThinking) {
               if (cleanId.includes('flash-lite')) {
-                generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+                generationConfig.thinkingConfig = { thinkingLevel: isStudyRequest ? 'LOW' : 'MINIMAL' };
               } else if (cleanId.includes('gemini-3.')) {
                 generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
               }
             }
             if (!cleanId.includes('3.5-flash-lite')) {
-              generationConfig.temperature = 0.85;
+              generationConfig.temperature = isStudyRequest ? 0.65 : 0.85;
             }
 
             const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
@@ -2675,11 +2789,11 @@ app.post('/api/community-ai', async (req, res) => {
               headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
               body: JSON.stringify({
                 system_instruction: { parts: [{ text: systemPrompt }] },
-                contents: [{ role: 'user', parts: [{ text: userMsg }] }],
+                contents: [{ role: 'user', parts: userParts }],
                 safetySettings: communitySafety,
                 generationConfig
               }),
-              signal: AbortSignal.timeout(15000)
+              signal: AbortSignal.timeout(isStudyRequest ? 48000 : 15000)
             });
             if (!r.ok) continue;
             const j = await r.json().catch(() => ({}));
@@ -2690,7 +2804,7 @@ app.post('/api/community-ai', async (req, res) => {
               .trim();
             if (txt) {
               cachedWorkingModel = cleanId;
-              replyText = txt.slice(0, 460);
+              replyText = txt.slice(0, isStudyRequest ? 7600 : 460);
               break;
             }
           } catch {

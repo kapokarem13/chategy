@@ -1008,8 +1008,9 @@ export default function App() {
     if (!liveVoiceOpenRef.current || liveMutedRef.current) return;
     if (liveStatusRef.current === 'thinking' || liveStatusRef.current === 'speaking') return;
 
+    const isMobileDevice = /Android|iPhone|iPad|iPod|wv/i.test(navigator.userAgent || '');
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
+    if (!SpeechRec || isMobileDevice) {
       startMediaRecorderLiveTurn();
       return;
     }
@@ -1164,7 +1165,7 @@ export default function App() {
   };
 
   const handleFilePick = async (e) => {
-    const files = Array.from(e.target.files || []).slice(0, 4);
+    const files = Array.from(e.target.files || []).slice(0, 6);
     e.target.value = '';
     if (files.length === 0) return;
 
@@ -1175,8 +1176,8 @@ export default function App() {
 
     const loaded = [];
     for (const file of files) {
-      if (file.size > 10 * 1024 * 1024) {
-        setErrorMsg(`الملف "${file.name}" أكبر من 10 ميجا.`);
+      if (file.size > 15 * 1024 * 1024) {
+        setErrorMsg(`الملف "${file.name}" أكبر من 15 ميجا.`);
         continue;
       }
 
@@ -1206,14 +1207,14 @@ export default function App() {
             kind: 'text',
             name: file.name,
             mimeType: file.type || 'text/plain',
-            content: content.slice(0, 20000)
+            content: content.slice(0, 40000)
           });
         }
       }
     }
 
     if (loaded.length > 0) {
-      setAttachments((prev) => [...prev, ...loaded].slice(0, 4));
+      setAttachments((prev) => [...prev, ...loaded].slice(0, 6));
       setErrorMsg('');
     }
   };
@@ -1406,8 +1407,9 @@ export default function App() {
       return;
     }
 
+    const isMobileDevice = /Android|iPhone|iPad|iPod|wv/i.test(navigator.userAgent || '');
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
+    if (!SpeechRec || isMobileDevice) {
       startMediaRecorderChatVoice();
       return;
     }

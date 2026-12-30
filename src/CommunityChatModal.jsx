@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
+  BookOpen,
   Bot,
   Check,
   Crown,
@@ -31,6 +32,7 @@ import {
   Monitor,
   MonitorOff,
   Music,
+  Paperclip,
   Phone,
   PhoneCall,
   PhoneIncoming,
@@ -43,6 +45,8 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Video,
+  VideoOff,
   VolumeX,
   X
 } from 'lucide-react';
@@ -173,6 +177,10 @@ export default function CommunityChatModal({
   const [sending, setSending] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isCallCameraOn, setIsCallCameraOn] = useState(false);
+  const callCamStreamRef = useRef(null);
+  const [friendStudyAtts, setFriendStudyAtts] = useState([]);
+  const friendStudyInputRef = useRef(null);
   const bottomRef = useRef(null);
 
   const activePublicRoom = section === 'gaming' ? gamingRoom : 'general';
@@ -467,6 +475,11 @@ export default function CommunityChatModal({
     setIsCallSharingScreen(false);
     setLocalCallScreenStream(null);
     setRemoteCallScreenStream(null);
+    if (callCamStreamRef.current) {
+      callCamStreamRef.current.getTracks().forEach((t) => t.stop());
+      callCamStreamRef.current = null;
+    }
+    setIsCallCameraOn(false);
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -490,9 +503,55 @@ export default function CommunityChatModal({
       callScreenStreamRef.current = null;
     }
     setIsCallSharingScreen(false);
-    setLocalCallScreenStream(null);
+    const camTrack = callCamStreamRef.current?.getVideoTracks?.()[0] || null;
+    setLocalCallScreenStream(camTrack ? callCamStreamRef.current : null);
     if (callVideoSenderRef.current) {
-      callVideoSenderRef.current.replaceTrack(null).catch(() => {});
+      callVideoSenderRef.current.replaceTrack(camTrack).catch(() => {});
+    }
+  };
+
+  const toggleCallCamera = async () => {
+    setErrorMsg('');
+    if (isCallCameraOn) {
+      if (callCamStreamRef.current) {
+        callCamStreamRef.current.getTracks().forEach((t) => t.stop());
+        callCamStreamRef.current = null;
+      }
+      setIsCallCameraOn(false);
+      if (!isCallSharingScreen) {
+        setLocalCallScreenStream(null);
+        if (callVideoSenderRef.current) {
+          callVideoSenderRef.current.replaceTrack(null).catch(() => {});
+        }
+      }
+      return;
+    }
+
+    if (!callVideoSenderRef.current) {
+      setErrorMsg('استنى المكالمة تتصل الأول وبعدين افتح الكاميرا 📹.');
+      return;
+    }
+    try {
+      const camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      const camTrack = camStream.getVideoTracks()[0];
+      if (!camTrack) {
+        camStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      if (callScreenStreamRef.current) {
+        callScreenStreamRef.current.getTracks().forEach((t) => t.stop());
+        callScreenStreamRef.current = null;
+        setIsCallSharingScreen(false);
+      }
+      callCamStreamRef.current = camStream;
+      setLocalCallScreenStream(camStream);
+      setIsCallCameraOn(true);
+      await callVideoSenderRef.current.replaceTrack(camTrack);
+    } catch {
+      setErrorMsg('اسمح للتطبيق بالكاميرا عشان الفيديو كول يشتغل 📹.');
     }
   };
 
@@ -716,7 +775,7 @@ export default function CommunityChatModal({
     }
   };
 
-  const startVoiceCall = async () => {
+  const startVoiceCall = async (withVideo = false) => {
     if (!user || !activeCallScope) return;
     const { col: colName, id: roomId } = activeCallScope;
     setErrorMsg('');
@@ -741,6 +800,24 @@ export default function CommunityChatModal({
       const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
       callVideoSenderRef.current = videoTransceiver.sender;
       attachRemoteAudio(pc);
+
+      if (withVideo === true) {
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+          const camTrack = camStream.getVideoTracks()[0];
+          if (camTrack) {
+            callCamStreamRef.current = camStream;
+            setLocalCallScreenStream(camStream);
+            setIsCallCameraOn(true);
+            await callVideoSenderRef.current.replaceTrack(camTrack);
+          }
+        } catch {
+          setErrorMsg('الكاميرا مش متاحة، بدأنا مكالمة صوتية 🎙️');
+        }
+      }
 
       // Buffer ICE candidates BEFORE setLocalDescription so ZERO candidates are lost!
       let callDocReady = false;
@@ -823,11 +900,11 @@ export default function CommunityChatModal({
       console.warn('Voice call start error:', err);
       cleanupRtc();
       updateCallState('idle');
-      setErrorMsg('اسمح بالوصول للميكروفون عشان تبدأ المكالمة الصوتية 🎤');
+      setErrorMsg('اسمح بالوصول للميكروفون عشان تبدأ المكالمة 🎤');
     }
   };
 
-  const answerVoiceCall = async () => {
+  const answerVoiceCall = async (withVideo = false) => {
     if (!user || !activeCallScope || !callDoc?.offerSdp) return;
     const { col: colName, id: roomId } = activeCallScope;
     setErrorMsg('');
@@ -848,8 +925,6 @@ export default function CommunityChatModal({
       setRtcIceState('connecting');
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-      const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
-      callVideoSenderRef.current = videoTransceiver.sender;
       attachRemoteAudio(pc);
 
       let answerReady = false;
@@ -881,6 +956,31 @@ export default function CommunityChatModal({
       const offer = JSON.parse(callDoc.offerSdp);
       await pc.setRemoteDescription(new RTCSessionDescription(offer));
       remoteDescSetRef.current = true;
+
+      // Bind to the caller's negotiated video transceiver so bidirectional Video Call & Screen Share ALWAYS work!
+      const existingVideoTr =
+        pc.getTransceivers().find((t) => t.receiver?.track?.kind === 'video') ||
+        pc.addTransceiver('video', { direction: 'sendrecv' });
+      existingVideoTr.direction = 'sendrecv';
+      callVideoSenderRef.current = existingVideoTr.sender;
+
+      if (withVideo === true) {
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
+          const camTrack = camStream.getVideoTracks()[0];
+          if (camTrack) {
+            callCamStreamRef.current = camStream;
+            setLocalCallScreenStream(camStream);
+            setIsCallCameraOn(true);
+            await callVideoSenderRef.current.replaceTrack(camTrack);
+          }
+        } catch {
+          // continue audio-only if camera unavailable
+        }
+      }
 
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
@@ -1147,31 +1247,99 @@ export default function CommunityChatModal({
     }
   };
 
-  // Summon ChatEGY AI inside Public, Gaming, 1v1 Match, or Friend chat!
-  const summonAiInRoom = async (promptOverride = '') => {
+  const handleFriendStudyFilePick = async (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const loaded = [];
+    for (const file of files) {
+      if (file.size > 12 * 1024 * 1024) {
+        setErrorMsg(`الملف "${file.name}" أكبر من 12 ميجا.`);
+        continue;
+      }
+      if (file.type.startsWith('image/') || file.type === 'application/pdf') {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+        if (base64) {
+          loaded.push({
+            id: `${Date.now()}-${Math.random()}`,
+            kind: 'inline',
+            name: file.name,
+            mimeType: file.type,
+            data: base64
+          });
+        }
+      } else {
+        const content = await file.text().catch(() => '');
+        if (content) {
+          loaded.push({
+            id: `${Date.now()}-${Math.random()}`,
+            kind: 'text',
+            name: file.name,
+            mimeType: file.type || 'text/plain',
+            content: content.slice(0, 24000)
+          });
+        }
+      }
+    }
+    if (loaded.length > 0) {
+      setFriendStudyAtts((prev) => [...prev, ...loaded].slice(0, 4));
+      setErrorMsg('');
+    }
+  };
+
+  // Summon ChatEGY AI inside Public, Gaming, 1v1 Match, or Friend chat (with Study Lecture support!)
+  const summonAiInRoom = async (promptOverride = '', forceStudy = false) => {
     if (!user || aiBusy) return;
     if (section === 'match' && !activeMatchId) return;
     if (section === 'friends' && !activeFriendChatId) return;
 
     setAiBusy(true);
     setErrorMsg('');
+    const currentAtts = section === 'friends' ? [...friendStudyAtts] : [];
+    const isStudy = Boolean(forceStudy) || currentAtts.length > 0;
 
     try {
+      if (section === 'friends' && currentAtts.length > 0) {
+        const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+        const safePhoto =
+          typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
+            ? user.photoURL.slice(0, 512)
+            : '';
+        const namesLabel = currentAtts.map((a) => a.name).join('، ').slice(0, 240);
+        await addDoc(collection(db, 'friendChats', activeFriendChatId, 'messages'), {
+          senderId: user.uid,
+          senderName: safeName,
+          senderPhoto: safePhoto,
+          isOwner: Boolean(isOwner),
+          isAi: false,
+          text: `📚 رفع محاضرة للمذاكرة سوا: ${namesLabel}${promptOverride ? `\n📝 ${promptOverride}` : ''}`.slice(0, 1000),
+          createdAt: Date.now()
+        }).catch(() => {});
+        setFriendStudyAtts([]);
+      }
+
       const roomLabel =
         section === 'match'
           ? `شات ماتشميكنج ثنائي (2 بس) مع ${partnerName}`
           : section === 'friends'
-            ? `شات خاص بين أصدقاء مع ${activeFriendName}`
+            ? `شات مذاكرة خاص بين أصدقاء مع ${activeFriendName}`
             : section === 'gaming'
               ? GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || gamingRoom
               : 'الشات العام';
 
-      const recentContext = visibleMessages.slice(-6).map((m) => ({
+      const recentContext = visibleMessages.slice(-8).map((m) => ({
         senderName: m.senderName,
         text: m.text
       }));
 
-      const headers = buildApiHeaders ? await buildApiHeaders() : { 'Content-Type': 'application/json' };
+      const headers = buildApiHeaders ? await buildApiHeaders(true) : { 'Content-Type': 'application/json' };
       const resp = await fetch('/api/community-ai', {
         method: 'POST',
         headers,
@@ -1179,7 +1347,9 @@ export default function CommunityChatModal({
           prompt: promptOverride || draft.trim(),
           roomLabel,
           recentMessages: recentContext,
-          callerName: user.displayName || 'صاحبي'
+          callerName: user.displayName || 'صاحبي',
+          studyMode: isStudy,
+          attachments: currentAtts
         })
       });
 
@@ -1188,13 +1358,15 @@ export default function CommunityChatModal({
         throw new Error(data.error || 'تعذر استدعاء شات إيجي حالياً');
       }
 
+      const isPrivateRoom = section === 'match' || section === 'friends';
+      const maxLen = isPrivateRoom ? 7600 : 500;
       const aiPayload = {
         senderId: user.uid,
-        senderName: 'شات إيجي AI 🤖',
+        senderName: isStudy ? 'شات إيجي AI 🎓' : 'شات إيجي AI 🤖',
         senderPhoto: '',
         isOwner: false,
         isAi: true,
-        text: String(data.reply).trim().slice(0, 500),
+        text: String(data.reply).trim().slice(0, maxLen),
         createdAt: Date.now()
       };
 
@@ -1425,7 +1597,7 @@ export default function CommunityChatModal({
                     </button>
                   )}
                 </div>
-                <div className="community-bubble-text">{m.text}</div>
+                <div className="community-bubble-text" style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
               </div>
             </div>
           );
@@ -1473,7 +1645,59 @@ export default function CommunityChatModal({
       {friendNotice && <div className="community-notice">{friendNotice}</div>}
       {errorMsg && <div className="community-error">{errorMsg}</div>}
 
+      {section === 'friends' && friendStudyAtts.length > 0 && (
+        <div className="study-attach-bar">
+          <div className="study-attach-pills">
+            {friendStudyAtts.map((att) => (
+              <span key={att.id} className="study-attach-pill">
+                📄 {att.name}
+                <button
+                  type="button"
+                  onClick={() => setFriendStudyAtts((prev) => prev.filter((x) => x.id !== att.id))}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn-primary study-explain-now-btn"
+            disabled={aiBusy}
+            onClick={() =>
+              summonAiInRoom(
+                draft.trim() || 'اشرحلنا المحاضرة دي كلها سلايد سلايد بالتفصيل الممل مع أهم نقاط الامتحان وأسئلة MCQ!',
+                true
+              )
+            }
+          >
+            <BookOpen size={14} />
+            {aiBusy ? 'شات إيجي بيشرح...' : 'اشرح المحاضرة سلايد سلايد سوا 🧠'}
+          </button>
+        </div>
+      )}
+
       <form className="community-composer" onSubmit={handleSend}>
+        {section === 'friends' && (
+          <>
+            <input
+              ref={friendStudyInputRef}
+              type="file"
+              accept=".pdf,image/*,.txt,.md"
+              multiple
+              hidden
+              onChange={handleFriendStudyFilePick}
+            />
+            <button
+              type="button"
+              className="community-attach-btn"
+              onClick={() => friendStudyInputRef.current?.click()}
+              title="ارفع محاضرة PDF أو صور سلايدات للمذاكرة مع صاحبك وشات إيجي"
+            >
+              <Paperclip size={16} />
+            </button>
+          </>
+        )}
         <input
           type="text"
           className="community-input"
@@ -1498,25 +1722,28 @@ export default function CommunityChatModal({
   const activeRoomTitle =
     section === 'public'
       ? '🌍 الشات العام'
-      : section === 'reels'
-        ? '🎬 ريلز شات إيجي'
-        : section === 'groups'
-          ? '👨‍👩‍👧‍👦 المجموعات (صوت وفيديو + AI)'
-          : section === 'voice'
-            ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
-            : section === 'friends'
-              ? activeFriendChat
-                ? `💬 ${activeFriendName}`
-                : '👥 الأصدقاء'
-              : section === 'match'
-                ? matchStatus === 'matched'
-                  ? `🎲 ${partnerName || 'شات ثنائي'}`
-                  : '🎲 ماتشميكنج (2 بس)'
-                : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
+      : section === 'study'
+        ? '📚 غرف المذاكرة (مع AI + فيديو) 🎓'
+        : section === 'reels'
+          ? '🎬 ريلز شات إيجي'
+          : section === 'groups'
+            ? '👨‍👩‍👧‍👦 المجموعات (صوت وفيديو + AI)'
+            : section === 'voice'
+              ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
+              : section === 'friends'
+                ? activeFriendChat
+                  ? `💬 ${activeFriendName}`
+                  : '👥 الأصدقاء'
+                : section === 'match'
+                  ? matchStatus === 'matched'
+                    ? `🎲 ${partnerName || 'شات ثنائي'}`
+                    : '🎲 ماتشميكنج (2 بس)'
+                  : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
 
   const canShowChatTools =
     Boolean(user) &&
     section !== 'voice' &&
+    section !== 'study' &&
     section !== 'groups' &&
     section !== 'reels' &&
     (section === 'public' ||
@@ -1673,6 +1900,15 @@ export default function CommunityChatModal({
               </button>
               <button
                 type="button"
+                className="mobile-lobby-card accent-emerald"
+                onClick={() => openSection('study')}
+              >
+                <BookOpen size={22} />
+                <strong>📚 غرف المذاكرة (مع AI + فيديو) 🎓</strong>
+                <span>ذاكر مع صاحبك في نفس الشات — ارفع المحاضرة وشات إيجي يشرحهالكم سلايد سلايد!</span>
+              </button>
+              <button
+                type="button"
                 className="mobile-lobby-card accent-pink"
                 onClick={() => openSection('groups')}
               >
@@ -1743,6 +1979,14 @@ export default function CommunityChatModal({
           <aside className="community-sidebar">
             <div className="community-sidebar-section">
               <div className="community-sidebar-label">الغرف الرئيسية</div>
+              <button
+                type="button"
+                className={`community-channel-btn ${section === 'study' ? 'active' : ''}`}
+                onClick={() => openSection('study')}
+              >
+                <BookOpen size={16} color="#34d399" />
+                <span>غرف المذاكرة (AI + فيديو) 🎓</span>
+              </button>
               <button
                 type="button"
                 className={`community-channel-btn ${section === 'reels' ? 'active' : ''}`}
@@ -1877,8 +2121,9 @@ export default function CommunityChatModal({
                 buildApiHeaders={buildApiHeaders}
                 onBack={onClose}
               />
-            ) : section === 'groups' ? (
+            ) : section === 'study' || section === 'groups' ? (
               <GroupChatPanel
+                studyOnly={section === 'study'}
                 user={user}
                 isOwner={isOwner}
                 buildApiHeaders={buildApiHeaders}
@@ -1994,25 +2239,44 @@ export default function CommunityChatModal({
                           <span>ريلز سوا 🎬</span>
                         </button>
                         {callState === 'idle' && (
-                          <button
-                            type="button"
-                            className="community-call-btn start"
-                            onClick={startVoiceCall}
-                            title="ابدأ مكالمة صوتية أونلاين"
-                          >
-                            <Phone size={14} />
-                            <span>مكالمة صوتية 📞</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="community-call-btn start"
+                              onClick={() => startVoiceCall(false)}
+                              title="ابدأ مكالمة صوتية أونلاين"
+                            >
+                              <Phone size={14} />
+                              <span>مكالمة صوتية 📞</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="community-call-btn screen"
+                              onClick={() => startVoiceCall(true)}
+                              title="ابدأ مكالمة فيديو مباشرة مع صديقك"
+                            >
+                              <Video size={14} />
+                              <span>فيديو كول 📹</span>
+                            </button>
+                          </>
                         )}
                         {callState === 'ringing_in' && (
                           <>
                             <button
                               type="button"
                               className="community-call-btn start"
-                              onClick={answerVoiceCall}
+                              onClick={() => answerVoiceCall(false)}
                             >
                               <PhoneCall size={14} />
-                              <span>رد على المكالمة</span>
+                              <span>رد صوت</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="community-call-btn screen"
+                              onClick={() => answerVoiceCall(true)}
+                            >
+                              <Video size={14} />
+                              <span>رد فيديو 📹</span>
                             </button>
                             <button
                               type="button"
@@ -2044,6 +2308,15 @@ export default function CommunityChatModal({
                               {micMuted ? <MicOff size={14} /> : <Mic size={14} />}
                               <span>{micMuted ? 'مكتوم' : 'الميكروفون'}</span>
                             </button>
+                            <button
+                              type="button"
+                              className={`community-call-btn ${isCallCameraOn ? 'screen-active' : 'screen'}`}
+                              onClick={toggleCallCamera}
+                              title={isCallCameraOn ? 'إغلاق الكاميرا' : 'فتح الكاميرا'}
+                            >
+                              {isCallCameraOn ? <VideoOff size={14} /> : <Video size={14} />}
+                              <span>{isCallCameraOn ? 'قفل الكاميرا' : 'كاميرا 📹'}</span>
+                            </button>
                             {callState === 'connected' && (
                               <button
                                 type="button"
@@ -2070,6 +2343,7 @@ export default function CommunityChatModal({
                     {renderCallScreenStage()}
                     <WatchReelsTogether
                       user={user}
+                      isOwner={isOwner}
                       collectionName="friendChats"
                       docId={activeFriendChatId}
                       forceOpen={friendWatchPartyOpen}
