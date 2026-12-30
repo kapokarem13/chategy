@@ -12,8 +12,10 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
+  Heart,
   Home,
   MessageCircle,
+  MessageSquare,
   Pause,
   Play,
   Send,
@@ -22,6 +24,19 @@ import {
   X
 } from 'lucide-react';
 import { db } from './firebase';
+
+const WATCH_CATEGORIES = [
+  { id: 'all', label: '🔥 الكل' },
+  { id: 'anime', label: '⛩️ أنمي' },
+  { id: 'ai', label: '🤖 ذكاء اصطناعي' },
+  { id: 'music', label: '🎵 أغاني' },
+  { id: 'action', label: '💥 أكشن' },
+  { id: 'tiktok', label: '📱 تيك توك' },
+  { id: 'movies', label: '🎬 أفلام' },
+  { id: 'football', label: '⚽ كورة' },
+  { id: 'gaming', label: '🎮 جيمنج' },
+  { id: 'comedy', label: '😂 كوميدي' }
+];
 
 const FALLBACK_REELS = [
   { videoId: 'b7QlX3yR2xs', caption: '🎬 ريلز سوا على شات إيجي!' },
@@ -38,6 +53,7 @@ export default function WatchReelsTogether({
   onCloseLocal
 }) {
   const [party, setParty] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [reels, setReels] = useState([]);
   const [egyptianReels, setEgyptianReels] = useState([]);
   const [hiddenKey, setHiddenKey] = useState('');
@@ -48,31 +64,49 @@ export default function WatchReelsTogether({
   const [chatDraft, setChatDraft] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
 
+  // Native ChatEGY Likes & Comments for the active shared Reel!
+  const [likesCount, setLikesCount] = useState(0);
+  const [likedByMe, setLikedByMe] = useState(false);
+  const [reelComments, setReelComments] = useState([]);
+  const [commentsDrawerOpen, setCommentsDrawerOpen] = useState(false);
+  const [reelCommentDraft, setReelCommentDraft] = useState('');
+  const [sendingReelComment, setSendingReelComment] = useState(false);
+
   const iframeRef = useRef(null);
   const touchStartYRef = useRef(0);
   const wheelLockRef = useRef(0);
   const chatEndRef = useRef(null);
+  const pageRef = useRef(0);
+  const seenIdsRef = useRef(new Set());
 
-  const fetchMoreEgyptianReels = async (replace = false) => {
+  const fetchMoreCategoryReels = async (catId = selectedCategory, replace = false) => {
     try {
-      const r = await fetch(`/api/egyptian-reels?t=${Date.now()}`);
+      const targetPage = replace ? Math.floor(Math.random() * 5) : pageRef.current;
+      const exclude = Array.from(seenIdsRef.current).slice(-100).join(',');
+      const url = `/api/egyptian-reels?category=${encodeURIComponent(catId)}&page=${targetPage}${
+        replace ? '&refresh=1' : ''
+      }${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`;
+      const r = await fetch(url);
       const d = await r.json().catch(() => ({}));
       if (Array.isArray(d?.reels) && d.reels.length > 0) {
+        pageRef.current = typeof d.nextPage === 'number' ? d.nextPage : targetPage + 1;
         setEgyptianReels((prev) => {
           if (replace) return d.reels;
           const seen = new Set(prev.map((x) => x.videoId));
           const fresh = d.reels.filter((x) => x?.videoId && !seen.has(x.videoId));
           return [...prev, ...fresh];
         });
+        return d.reels;
       }
     } catch {
       // ignore
     }
+    return [];
   };
 
   useEffect(() => {
-    fetchMoreEgyptianReels(true);
-  }, []);
+    fetchMoreCategoryReels(selectedCategory, true);
+  }, [selectedCategory]);
 
   // Subscribe to synchronized watchParty/active
   useEffect(() => {
@@ -91,6 +125,7 @@ export default function WatchReelsTogether({
         if (d?.videoId) {
           setParty(d);
           setPaused(false);
+          seenIdsRef.current.add(d.videoId);
         } else {
           setParty(null);
         }
@@ -119,7 +154,7 @@ export default function WatchReelsTogether({
   }, [user]);
 
   const playlist = useMemo(() => {
-    const merged = [...egyptianReels, ...reels];
+    const merged = selectedCategory === 'all' ? [...egyptianReels, ...reels] : [...egyptianReels];
     const seen = new Set();
     const unique = [];
     for (const item of merged) {
@@ -128,11 +163,47 @@ export default function WatchReelsTogether({
       unique.push(item);
     }
     return unique.length > 0 ? unique : FALLBACK_REELS;
-  }, [reels, egyptianReels]);
+  }, [reels, egyptianReels, selectedCategory]);
 
   const partyKey = party ? `${party.videoId}_${party.updatedAt}` : '';
   const isHidden = Boolean(partyKey && hiddenKey === partyKey);
   const isVisible = Boolean((party && !isHidden) || forceOpen);
+  const interactionKey =
+    party?.videoId && /^[A-Za-z0-9_-]{11}$/.test(party.videoId) ? `yt_${party.videoId}` : '';
+
+  // Subscribe to native ChatEGY Likes & Comments for the current shared Reel!
+  useEffect(() => {
+    if (!isVisible || !user || !interactionKey) {
+      setLikesCount(0);
+      setLikedByMe(false);
+      setReelComments([]);
+      return undefined;
+    }
+    const unsubLikes = onSnapshot(
+      collection(db, 'reelInteractions', interactionKey, 'likes'),
+      (snap) => {
+        setLikesCount(snap.size);
+        setLikedByMe(snap.docs.some((d) => d.id === user.uid));
+      },
+      () => {}
+    );
+    const q = query(
+      collection(db, 'reelInteractions', interactionKey, 'comments'),
+      orderBy('createdAt', 'asc'),
+      limit(50)
+    );
+    const unsubComments = onSnapshot(
+      q,
+      (snap) => {
+        setReelComments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+    return () => {
+      unsubLikes();
+      unsubComments();
+    };
+  }, [isVisible, user, interactionKey]);
 
   // Subscribe to live friend/group chat messages while full-screen Watch Party is open!
   useEffect(() => {
@@ -202,26 +273,70 @@ export default function WatchReelsTogether({
     );
   }
 
-  const currentIdx = party
-    ? playlist.findIndex((r) => r.videoId === party.videoId)
-    : 0;
+  const currentIdx = party ? playlist.findIndex((r) => r.videoId === party.videoId) : 0;
+  const nextReelObj = playlist.length > 1 ? playlist[(Math.max(0, currentIdx) + 1) % playlist.length] : null;
 
   const stepReel = (delta) => {
     if (playlist.length === 0) return;
     const base = currentIdx >= 0 ? currentIdx : 0;
     const nextIdx = (base + delta + playlist.length) % playlist.length;
     if (nextIdx >= playlist.length - 3) {
-      fetchMoreEgyptianReels(false);
+      fetchMoreCategoryReels(selectedCategory, false);
     }
     const target = playlist[nextIdx];
     publishWatchReel(target.videoId, target.caption);
   };
 
+  const handleSelectCategory = async (catId) => {
+    setSelectedCategory(catId);
+    const fresh = await fetchMoreCategoryReels(catId, true);
+    if (fresh.length > 0 && fresh[0]?.videoId) {
+      publishWatchReel(fresh[0].videoId, fresh[0].caption);
+    }
+  };
+
   const handleRefreshReels = async () => {
-    await fetchMoreEgyptianReels(true);
-    const randomIdx = Math.floor(Math.random() * playlist.length);
-    const target = playlist[randomIdx] || playlist[0];
+    const fresh = await fetchMoreCategoryReels(selectedCategory, true);
+    const target = fresh[0] || playlist[Math.floor(Math.random() * playlist.length)];
     if (target?.videoId) publishWatchReel(target.videoId, target.caption);
+  };
+
+  const toggleReelLike = async (e) => {
+    e.stopPropagation();
+    if (!user || !interactionKey) return;
+    const likeRef = doc(db, 'reelInteractions', interactionKey, 'likes', user.uid);
+    try {
+      if (likedByMe) await deleteDoc(likeRef);
+      else await setDoc(likeRef, { uid: user.uid, createdAt: Date.now() });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSendReelComment = async (e) => {
+    e.preventDefault();
+    const clean = reelCommentDraft.trim().slice(0, 300);
+    if (!clean || !user || !interactionKey || sendingReelComment) return;
+    setSendingReelComment(true);
+    try {
+      const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+      const safePhoto =
+        typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
+          ? user.photoURL.slice(0, 512)
+          : '';
+      await addDoc(collection(db, 'reelInteractions', interactionKey, 'comments'), {
+        authorUid: user.uid,
+        authorName: safeName,
+        authorPhoto: safePhoto,
+        text: clean,
+        createdAt: Date.now()
+      });
+      setReelCommentDraft('');
+    } catch {
+      // ignore
+    } finally {
+      setSendingReelComment(false);
+    }
   };
 
   const postPlayerCmd = (func) => {
@@ -277,6 +392,7 @@ export default function WatchReelsTogether({
   };
 
   const handleTouchEnd = (e) => {
+    if (commentsDrawerOpen) return;
     const endY = e.changedTouches?.[0]?.clientY || 0;
     const diff = touchStartYRef.current - endY;
     if (Math.abs(diff) > 55) {
@@ -285,6 +401,7 @@ export default function WatchReelsTogether({
   };
 
   const handleWheel = (e) => {
+    if (commentsDrawerOpen) return;
     const now = Date.now();
     if (now - wheelLockRef.current < 650) return;
     if (Math.abs(e.deltaY) > 35) {
@@ -328,6 +445,20 @@ export default function WatchReelsTogether({
       onTouchEnd={handleTouchEnd}
       onWheel={handleWheel}
     >
+      {/* Floating Translucent Categories Pill Bar (overlays top of full-screen video!) */}
+      <div className="reels-category-float-bar" onClick={(e) => e.stopPropagation()}>
+        {WATCH_CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={`reels-cat-pill ${selectedCategory === cat.id ? 'active' : ''}`}
+            onClick={() => handleSelectCategory(cat.id)}
+          >
+            {cat.label}
+          </button>
+        ))}
+      </div>
+
       {/* Pure Full-Screen Video Stage (zero YouTube branding/chrome) */}
       <div className="watch-party-fs-stage" onClick={togglePlayPause}>
         {party?.videoId && (
@@ -340,6 +471,15 @@ export default function WatchReelsTogether({
             allow="autoplay; encrypted-media; picture-in-picture"
           />
         )}
+        {/* Preload next Reel silently offscreen so swiping is instant like TikTok! */}
+        {nextReelObj?.videoId && nextReelObj.videoId !== party?.videoId && (
+          <iframe
+            key={`preload-${nextReelObj.videoId}`}
+            src={`https://www.youtube.com/embed/${nextReelObj.videoId}?autoplay=0&controls=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
+            title="Preload Next Reel"
+            style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+          />
+        )}
         <div className="watch-party-fs-tap-shield" />
 
         {paused && (
@@ -349,8 +489,32 @@ export default function WatchReelsTogether({
         )}
       </div>
 
+      {/* Native ChatEGY Side Actions (Likes ❤️ + Comments 💬) right inside Watch Reels Together! */}
+      {interactionKey && (
+        <div className="reel-side-actions watch-party-side-actions" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={`reel-action-btn ${likedByMe ? 'liked' : ''}`}
+            onClick={toggleReelLike}
+            title="لايك ChatEGY"
+          >
+            <Heart size={22} fill={likedByMe ? '#fb7185' : 'none'} />
+            <span>{likesCount}</span>
+          </button>
+          <button
+            type="button"
+            className="reel-action-btn"
+            onClick={() => setCommentsDrawerOpen(true)}
+            title="تعليقات ChatEGY"
+          >
+            <MessageSquare size={21} />
+            <span>{reelComments.length}</span>
+          </button>
+        </div>
+      )}
+
       {/* Floating Live Friend Chat Overlay (transparent over full-screen video!) */}
-      {showChat && (
+      {showChat && !commentsDrawerOpen && (
         <div className="watch-party-fs-chat" onClick={(e) => e.stopPropagation()}>
           <div className="watch-party-fs-chat-list">
             {chatMsgs.slice(-5).map((m) => (
@@ -386,7 +550,7 @@ export default function WatchReelsTogether({
         </div>
       )}
 
-      {/* Minimal Floating Controls at the very bottom (matching regular Reels!) */}
+      {/* Minimal Floating Controls at the very bottom */}
       <div className="watch-party-fs-controls" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
@@ -416,7 +580,7 @@ export default function WatchReelsTogether({
           type="button"
           className={`watch-party-fs-fab ${showChat ? 'active' : ''}`}
           onClick={() => setShowChat((v) => !v)}
-          title={showChat ? 'إخفاء الشات' : 'إظهار الشات'}
+          title={showChat ? 'إخفاء شات صاحبك' : 'إظهار شات صاحبك'}
         >
           <MessageCircle size={18} />
         </button>
@@ -437,6 +601,48 @@ export default function WatchReelsTogether({
           <X size={18} />
         </button>
       </div>
+
+      {/* Native ChatEGY Comments Drawer inside Watch Reels Together! */}
+      {commentsDrawerOpen && (
+        <div className="reels-sheet-backdrop" onClick={() => setCommentsDrawerOpen(false)}>
+          <div className="reels-sheet comments-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="reels-sheet-head">
+              <h4>💬 تعليقات شات إيجي ({reelComments.length})</h4>
+              <button type="button" className="icon-btn" onClick={() => setCommentsDrawerOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="reels-comments-list">
+              {reelComments.length === 0 ? (
+                <div className="community-empty">كن أول واحد يعلق على الريل ده في شات إيجي! 💬</div>
+              ) : (
+                reelComments.map((c) => (
+                  <div key={c.id} className="reel-comment-row">
+                    <strong>{c.authorName}:</strong> <span>{c.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <form className="community-composer" onSubmit={handleSendReelComment}>
+              <input
+                type="text"
+                className="community-input"
+                placeholder="اكتب تعليقك على الريل..."
+                value={reelCommentDraft}
+                maxLength={300}
+                onChange={(e) => setReelCommentDraft(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={sendingReelComment || !reelCommentDraft.trim()}
+              >
+                <Send size={14} />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

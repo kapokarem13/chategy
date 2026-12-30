@@ -5609,3 +5609,55 @@ select {
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.18));
   border-color: rgba(52, 211, 153, 0.5);
 }
+
+/* === Floating Reels Category Pill Bar (Translucent over top of video — 0px wasted height) === */
+.reels-category-float-bar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px;
+  pointer-events: auto;
+}
+
+.reels-category-float-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.reels-cat-pill {
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, 0.9);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.reels-cat-pill:hover {
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.reels-cat-pill.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.88), rgba(6, 182, 212, 0.88));
+  border-color: rgba(110, 231, 183, 0.9);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+}
+
+.watch-party-side-actions {
+  bottom: 245px !important;
+  z-index: 14 !important;
+}

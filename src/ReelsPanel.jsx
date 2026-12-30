@@ -13,26 +13,70 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
-  ExternalLink,
+  Download,
   Heart,
   Home,
   MessageCircle,
   Play,
   Plus,
+  RefreshCw,
   Send,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
   Volume2,
   VolumeX,
+  WifiOff,
   X
 } from 'lucide-react';
 import { db } from './firebase';
+import { deleteOfflineReel, getAllOfflineReels, saveOfflineReel } from './offlineReelsDb';
 
-const ADSTERRA_SMARTLINK = 'https://arwf.org/4/437960967760d47d438a2014021143ad';
 const MAX_VIDEO_BYTES = 4 * 1024 * 1024; // 4 MB
 const CHUNK_CHAR_SIZE = 500000;
+const SEEN_STORAGE_KEY = 'chategy_seen_reels_v1';
+
+export const REEL_CATEGORIES = [
+  { id: 'all', label: '🔥 الكل' },
+  { id: 'anime', label: '⛩️ أنمي' },
+  { id: 'ai', label: '🤖 ذكاء اصطناعي' },
+  { id: 'music', label: '🎵 أغاني' },
+  { id: 'action', label: '💥 أكشن' },
+  { id: 'tiktok', label: '📱 تيك توك' },
+  { id: 'movies', label: '🎬 أفلام' },
+  { id: 'football', label: '⚽ كورة' },
+  { id: 'gaming', label: '🎮 جيمنج' },
+  { id: 'comedy', label: '😂 كوميدي' },
+  { id: 'offline', label: '📴 بدون نت' }
+];
+
+function getReelInteractionKey(reel) {
+  if (!reel) return '';
+  if (reel.videoId && /^[A-Za-z0-9_-]{11}$/.test(reel.videoId)) {
+    return `yt_${reel.videoId}`;
+  }
+  const cleanId = String(reel.sourceReelId || reel.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+  return cleanId.length >= 4 ? `up_${cleanId}` : '';
+}
+
+function loadSeenVideoIds() {
+  try {
+    const raw = localStorage.getItem(SEEN_STORAGE_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((s) => typeof s === 'string').slice(-4000) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSeenVideoIds(list) {
+  try {
+    localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(list.slice(-4000)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -121,10 +165,13 @@ async function extractVideoKeyframes(file, count = 6) {
 function ReelItemCard({
   reel,
   isActive,
+  isPreload,
   user,
   isOwner,
   onOpenComments,
-  onDeleteReel
+  onDeleteReel,
+  onSaveOffline,
+  onRemoveOffline
 }) {
   const [likesCount, setLikesCount] = useState(0);
   const [likedByMe, setLikedByMe] = useState(false);
@@ -132,16 +179,34 @@ function ReelItemCard({
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [uploadedBlobUrl, setUploadedBlobUrl] = useState('');
+  const [uploadedBlob, setUploadedBlob] = useState(null);
   const [loadingVideo, setLoadingVideo] = useState(false);
+  const [savedOfflineNotice, setSavedOfflineNotice] = useState(false);
 
   const iframeRef = useRef(null);
   const videoElRef = useRef(null);
 
   const isUploadedReel = reel.mediaType === 'upload';
+  const isOfflineReel = reel.mediaType === 'offline';
+  const interactionKey = getReelInteractionKey(reel);
 
-  // Load chunked uploaded video from Firestore when this Reel becomes active
+  // Create local object URL for IndexedDB offline video
   useEffect(() => {
-    if (!isUploadedReel || !isActive || uploadedBlobUrl) return undefined;
+    if (!isOfflineReel || !reel.blob) return undefined;
+    const url = URL.createObjectURL(reel.blob);
+    setUploadedBlobUrl(url);
+    return () => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    };
+  }, [isOfflineReel, reel.blob]);
+
+  // Preload chunked uploaded video from Firestore when active OR next slide (TikTok-style instant playback!)
+  useEffect(() => {
+    if (!isUploadedReel || (!isActive && !isPreload) || uploadedBlobUrl) return undefined;
     let cancelled = false;
     setLoadingVideo(true);
     (async () => {
@@ -157,6 +222,7 @@ function ReelItemCard({
         const blob = new Blob([bytes], { type: reel.mimeType || 'video/mp4' });
         const url = URL.createObjectURL(blob);
         if (!cancelled) {
+          setUploadedBlob(blob);
           setUploadedBlobUrl(url);
         } else {
           URL.revokeObjectURL(url);
@@ -170,12 +236,12 @@ function ReelItemCard({
     return () => {
       cancelled = true;
     };
-  }, [isUploadedReel, isActive, reel.id, reel.mimeType, uploadedBlobUrl]);
+  }, [isUploadedReel, isActive, isPreload, reel.id, reel.mimeType, uploadedBlobUrl]);
 
-  // Revoke blob URL on unmount
+  // Revoke uploaded blob URL on unmount
   useEffect(() => {
     return () => {
-      if (uploadedBlobUrl) {
+      if (isUploadedReel && uploadedBlobUrl) {
         try {
           URL.revokeObjectURL(uploadedBlobUrl);
         } catch {
@@ -183,25 +249,7 @@ function ReelItemCard({
         }
       }
     };
-  }, [uploadedBlobUrl]);
-
-  // Sync native <video> play/pause when scrolling between reels
-  useEffect(() => {
-    setPaused(false);
-    setMuted(false);
-    const v = videoElRef.current;
-    if (!v) return;
-    if (isActive) {
-      v.muted = false;
-      v.play().catch(() => {
-        v.muted = true;
-        setMuted(true);
-        v.play().catch(() => {});
-      });
-    } else {
-      v.pause();
-    }
-  }, [isActive, uploadedBlobUrl]);
+  }, [isUploadedReel, uploadedBlobUrl]);
 
   const postPlayerCmd = (func) => {
     try {
@@ -214,8 +262,44 @@ function ReelItemCard({
     }
   };
 
+  // Sync playback instantly when sliding onto a preloaded Reel (TikTok-style!)
+  useEffect(() => {
+    setPaused(false);
+    setMuted(false);
+
+    if (isUploadedReel || isOfflineReel) {
+      const v = videoElRef.current;
+      if (!v) return undefined;
+      if (isActive) {
+        v.muted = false;
+        v.play().catch(() => {
+          v.muted = true;
+          setMuted(true);
+          v.play().catch(() => {});
+        });
+      } else {
+        v.pause();
+      }
+      return undefined;
+    }
+
+    // For preloaded YouTube Shorts iframes: play immediately on active, pause on inactive!
+    if (isActive) {
+      postPlayerCmd('playVideo');
+      const t1 = setTimeout(() => postPlayerCmd('playVideo'), 350);
+      const t2 = setTimeout(() => postPlayerCmd('playVideo'), 900);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    } else if (isPreload) {
+      postPlayerCmd('pauseVideo');
+    }
+    return undefined;
+  }, [isActive, isPreload, isUploadedReel, isOfflineReel, uploadedBlobUrl]);
+
   const togglePlayPause = () => {
-    if (isUploadedReel && videoElRef.current) {
+    if ((isUploadedReel || isOfflineReel) && videoElRef.current) {
       if (videoElRef.current.paused) {
         videoElRef.current.play().catch(() => {});
         setPaused(false);
@@ -236,7 +320,7 @@ function ReelItemCard({
 
   const toggleMute = (e) => {
     e.stopPropagation();
-    if (isUploadedReel && videoElRef.current) {
+    if ((isUploadedReel || isOfflineReel) && videoElRef.current) {
       const next = !muted;
       videoElRef.current.muted = next;
       setMuted(next);
@@ -251,24 +335,34 @@ function ReelItemCard({
     }
   };
 
+  // Native ChatEGY Likes & Comments on EVERY SINGLE REEL (both scraped & uploaded!)
   useEffect(() => {
-    if (!user || reel.isStarter) return undefined;
-    const unsubLikes = onSnapshot(collection(db, 'reels', reel.id, 'likes'), (snap) => {
-      setLikesCount(snap.size);
-      setLikedByMe(snap.docs.some((d) => d.id === user.uid));
-    });
-    const unsubComments = onSnapshot(collection(db, 'reels', reel.id, 'comments'), (snap) => {
-      setCommentsCount(snap.size);
-    });
+    if (!user || !interactionKey || (!isActive && !isPreload)) return undefined;
+    const unsubLikes = onSnapshot(
+      collection(db, 'reelInteractions', interactionKey, 'likes'),
+      (snap) => {
+        setLikesCount(snap.size);
+        setLikedByMe(snap.docs.some((d) => d.id === user.uid));
+      },
+      () => {}
+    );
+    const unsubComments = onSnapshot(
+      collection(db, 'reelInteractions', interactionKey, 'comments'),
+      (snap) => {
+        setCommentsCount(snap.size);
+      },
+      () => {}
+    );
     return () => {
       unsubLikes();
       unsubComments();
     };
-  }, [user, reel.id, reel.isStarter]);
+  }, [user, interactionKey, isActive, isPreload]);
 
-  const toggleLike = async () => {
-    if (!user || reel.isStarter) return;
-    const likeRef = doc(db, 'reels', reel.id, 'likes', user.uid);
+  const toggleLike = async (e) => {
+    e.stopPropagation();
+    if (!user || !interactionKey) return;
+    const likeRef = doc(db, 'reelInteractions', interactionKey, 'likes', user.uid);
     try {
       if (likedByMe) {
         await deleteDoc(likeRef);
@@ -280,17 +374,29 @@ function ReelItemCard({
     }
   };
 
-  const canDelete = !reel.isStarter && (isOwner || reel.authorUid === user?.uid);
+  const handleSaveOfflineClick = async (e) => {
+    e.stopPropagation();
+    if (!uploadedBlob || !onSaveOffline) return;
+    const ok = await onSaveOffline(reel, uploadedBlob);
+    if (ok) {
+      setSavedOfflineNotice(true);
+      setTimeout(() => setSavedOfflineNotice(false), 2200);
+    }
+  };
+
+  const canDelete = isUploadedReel && (isOwner || reel.authorUid === user?.uid);
+  const shouldMountIframe = !isUploadedReel && !isOfflineReel && (isActive || isPreload);
 
   return (
     <article className="reel-slide">
       <div className="reel-media-wrap">
-        {isUploadedReel ? (
+        {isUploadedReel || isOfflineReel ? (
           uploadedBlobUrl ? (
             <video
               ref={videoElRef}
               className="reel-native-video"
               src={uploadedBlobUrl}
+              preload="auto"
               autoPlay={isActive}
               loop
               playsInline
@@ -301,13 +407,17 @@ function ReelItemCard({
               {loadingVideo ? 'جاري تحميل الفيديو... 🎬' : 'اضغط للتشغيل 🎬'}
             </div>
           )
-        ) : isActive ? (
+        ) : shouldMountIframe ? (
           <iframe
             ref={iframeRef}
             className="reel-iframe"
-            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
+            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&loop=1&playlist=${reel.videoId}&modestbranding=1&enablejsapi=1`}
             title="ChatEGY Reel"
             allow="autoplay; encrypted-media"
+            onLoad={() => {
+              if (isActive) postPlayerCmd('playVideo');
+              else postPlayerCmd('pauseVideo');
+            }}
           />
         ) : (
           <img
@@ -335,8 +445,8 @@ function ReelItemCard({
         </div>
       </div>
 
-      {/* Clean Native ChatEGY Bottom Caption for user-published reels */}
-      {!reel.isStarter && (
+      {/* Clean Native ChatEGY Bottom Caption for user-published / offline reels */}
+      {(isUploadedReel || isOfflineReel) && (
         <div className="reel-overlay-bottom">
           <div className="reel-author-row">
             {reel.authorPhoto ? (
@@ -344,13 +454,15 @@ function ReelItemCard({
             ) : (
               <div className="reel-author-avatar fallback">{String(reel.authorName || 'م').slice(0, 1)}</div>
             )}
-            <strong>{reel.authorName}</strong>
+            <strong>
+              {reel.authorName} {isOfflineReel ? '📴' : ''}
+            </strong>
           </div>
           <p className="reel-caption">{reel.caption}</p>
         </div>
       )}
 
-      {/* Side Actions (Sound, Like, Comment, Delete) */}
+      {/* Native ChatEGY Side Actions (Sound, Like, Comment, Save Offline, Delete) on EVERY REEL! */}
       <div className="reel-side-actions">
         <button
           type="button"
@@ -360,13 +472,14 @@ function ReelItemCard({
         >
           {muted ? <VolumeX size={21} /> : <Volume2 size={21} />}
         </button>
-        {!reel.isStarter && (
+
+        {interactionKey && (
           <>
             <button
               type="button"
               className={`reel-action-btn ${likedByMe ? 'liked' : ''}`}
               onClick={toggleLike}
-              title="إعجاب"
+              title="لايك ChatEGY"
             >
               <Heart size={22} fill={likedByMe ? '#fb7185' : 'none'} />
               <span>{likesCount}</span>
@@ -374,19 +487,52 @@ function ReelItemCard({
             <button
               type="button"
               className="reel-action-btn"
-              onClick={() => onOpenComments(reel)}
-              title="التعليقات"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenComments({ ...reel, interactionKey });
+              }}
+              title="تعليقات ChatEGY"
             >
               <MessageCircle size={22} />
               <span>{commentsCount}</span>
             </button>
           </>
         )}
+
+        {isUploadedReel && uploadedBlob && (
+          <button
+            type="button"
+            className={`reel-action-btn ${savedOfflineNotice ? 'liked' : ''}`}
+            onClick={handleSaveOfflineClick}
+            title="حفظ للمشاهدة بدون نت 📴"
+          >
+            <Download size={19} />
+            <span>{savedOfflineNotice ? 'اتحفظ ✓' : 'بدون نت'}</span>
+          </button>
+        )}
+
+        {isOfflineReel && onRemoveOffline && (
+          <button
+            type="button"
+            className="reel-action-btn danger"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemoveOffline(reel.id);
+            }}
+            title="إزالة من المحفوظات"
+          >
+            <Trash2 size={18} />
+          </button>
+        )}
+
         {canDelete && (
           <button
             type="button"
             className="reel-action-btn danger"
-            onClick={() => onDeleteReel(reel.id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDeleteReel(reel.id);
+            }}
             title="حذف الريل"
           >
             <Trash2 size={19} />
@@ -416,8 +562,11 @@ function ReelSponsorAdSlide({ isActive, slideKey }) {
 }
 
 export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [reels, setReels] = useState([]);
-  const [egyptianReels, setEgyptianReels] = useState([]);
+  const [categoryReels, setCategoryReels] = useState([]);
+  const [offlineReels, setOfflineReels] = useState([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [publishOpen, setPublishOpen] = useState(false);
@@ -431,7 +580,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const [errorMsg, setErrorMsg] = useState('');
   const fileInputRef = useRef(null);
 
-  // Comments drawer
+  // Native ChatEGY Comments drawer (works for EVERY Reel!)
   const [commentReel, setCommentReel] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentDraft, setCommentDraft] = useState('');
@@ -441,35 +590,106 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const pageRef = useRef(0);
   const loadingMoreRef = useRef(false);
   const batchCounterRef = useRef(0);
+  const seenListRef = useRef(loadSeenVideoIds());
+  const seenSetRef = useRef(new Set(seenListRef.current));
 
-  const loadEgyptianReels = async (reset = false) => {
+  const markVideoSeen = (videoId) => {
+    if (!videoId || seenSetRef.current.has(videoId)) return;
+    seenSetRef.current.add(videoId);
+    seenListRef.current.push(videoId);
+    if (seenListRef.current.length > 4000) {
+      const removed = seenListRef.current.shift();
+      if (removed) seenSetRef.current.delete(removed);
+    }
+    persistSeenVideoIds(seenListRef.current);
+  };
+
+  const refreshOfflineList = async () => {
+    const list = await getAllOfflineReels();
+    setOfflineReels(
+      list.map((item) => ({
+        ...item,
+        mediaType: 'offline',
+        sourceReelId: item.id
+      }))
+    );
+  };
+
+  // Auto-download fresh community uploaded videos into IndexedDB so "بدون نت" ALWAYS stays fresh!
+  const syncFreshOfflinePack = async (communityList = reels) => {
+    if (syncingOffline || !navigator.onLine) return;
+    const uploadedOnly = communityList.filter((r) => r.mediaType === 'upload');
+    if (uploadedOnly.length === 0) return;
+    setSyncingOffline(true);
+    try {
+      const existing = await getAllOfflineReels();
+      const existingIds = new Set(existing.map((e) => e.id));
+      const toDownload = uploadedOnly.filter((r) => !existingIds.has(r.id)).slice(0, 6);
+      for (const r of toDownload) {
+        try {
+          const snap = await getDocs(collection(db, 'reels', r.id, 'chunks'));
+          const ordered = snap.docs
+            .map((d) => d.data())
+            .sort((a, b) => (a.index || 0) - (b.index || 0));
+          if (ordered.length === 0) continue;
+          const fullB64 = ordered.map((c) => c.data || '').join('');
+          const bytes = base64ToUint8Array(fullB64);
+          const blob = new Blob([bytes], { type: r.mimeType || 'video/mp4' });
+          await saveOfflineReel(r, blob);
+        } catch {
+          // continue next video
+        }
+      }
+      await refreshOfflineList();
+    } finally {
+      setSyncingOffline(false);
+    }
+  };
+
+  const loadCategoryReels = async (catId, reset = false) => {
+    if (catId === 'offline') {
+      setLoadingFeed(false);
+      await refreshOfflineList();
+      return;
+    }
     if (loadingMoreRef.current && !reset) return;
     loadingMoreRef.current = true;
     if (reset) setLoadingFeed(true);
     try {
-      const targetPage = reset ? Math.floor(Math.random() * 6) : pageRef.current;
-      const recentExclude = reset
-        ? ''
-        : egyptianReels
-            .slice(-60)
-            .map((r) => r.videoId)
-            .filter(Boolean)
-            .join(',');
-      const url = `/api/egyptian-reels?page=${targetPage}${reset ? '&refresh=1' : ''}${recentExclude ? `&exclude=${encodeURIComponent(recentExclude)}` : ''}`;
+      const targetPage = reset ? Math.floor(Math.random() * 5) : pageRef.current;
+      // Pass recently seen IDs + currently loaded IDs so NEVER repeats a watched video!
+      const loadedIds = reset ? [] : categoryReels.slice(-80).map((r) => r.videoId).filter(Boolean);
+      const recentSeen = seenListRef.current.slice(-120);
+      const excludeMerged = Array.from(new Set([...recentSeen, ...loadedIds])).slice(-180).join(',');
+
+      const url = `/api/egyptian-reels?category=${encodeURIComponent(catId)}&page=${targetPage}${
+        reset ? '&refresh=1' : ''
+      }${excludeMerged ? `&exclude=${encodeURIComponent(excludeMerged)}` : ''}`;
+
       const resp = await fetch(url);
       const data = await resp.json().catch(() => ({}));
       if (resp.ok && Array.isArray(data.reels) && data.reels.length > 0) {
         pageRef.current = typeof data.nextPage === 'number' ? data.nextPage : targetPage + 1;
         batchCounterRef.current += 1;
         const batchId = batchCounterRef.current;
-        const stamped = data.reels.map((r, i) => ({
+
+        // Strictly filter out any already-seen videoId client-side too!
+        const unseenOnly = data.reels.filter((r) => r?.videoId && !seenSetRef.current.has(r.videoId));
+        const usable = unseenOnly.length > 0 ? unseenOnly : data.reels;
+
+        const stamped = usable.map((r, i) => ({
           ...r,
-          id: `eg-${batchId}-${i}-${r.videoId}`
+          id: `${catId}-${batchId}-${i}-${r.videoId}`
         }));
+
         if (reset) {
-          setEgyptianReels(stamped);
+          setCategoryReels(stamped);
         } else {
-          setEgyptianReels((prev) => [...prev, ...stamped]);
+          setCategoryReels((prev) => {
+            const curIds = new Set(prev.map((x) => x.videoId));
+            const uniqueNew = stamped.filter((x) => !curIds.has(x.videoId));
+            return [...prev, ...uniqueNew];
+          });
         }
       }
     } catch {
@@ -481,8 +701,15 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   };
 
   useEffect(() => {
-    loadEgyptianReels(true);
+    refreshOfflineList();
   }, []);
+
+  useEffect(() => {
+    pageRef.current = 0;
+    setActiveIndex(0);
+    if (feedRef.current) feedRef.current.scrollTo({ top: 0 });
+    loadCategoryReels(selectedCategory, true);
+  }, [selectedCategory]);
 
   useEffect(() => {
     return () => {
@@ -490,56 +717,81 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     };
   }, [selectedPreviewUrl]);
 
-  // Subscribe to community reels
+  // Subscribe to community uploaded reels & auto-keep offline pack updated!
   useEffect(() => {
     if (!user) return undefined;
     const q = query(collection(db, 'reels'), orderBy('createdAt', 'desc'), limit(40));
     const unsub = onSnapshot(
       q,
       (snap) => {
-        setReels(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setReels(list);
+        if (navigator.onLine && list.some((r) => r.mediaType === 'upload')) {
+          syncFreshOfflinePack(list);
+        }
       },
       (err) => console.warn('Reels snapshot error:', err)
     );
     return () => unsub();
   }, [user]);
 
-  // Subscribe to comments when comments drawer is open
+  // Subscribe to ChatEGY-native comments for ANY Reel when comments drawer is open!
   useEffect(() => {
-    if (!user || !commentReel || commentReel.isStarter) {
+    const key = commentReel?.interactionKey || getReelInteractionKey(commentReel);
+    if (!user || !key) {
       setComments([]);
       return undefined;
     }
     const q = query(
-      collection(db, 'reels', commentReel.id, 'comments'),
+      collection(db, 'reelInteractions', key, 'comments'),
       orderBy('createdAt', 'asc'),
-      limit(50)
+      limit(60)
     );
-    const unsub = onSnapshot(q, (snap) => {
-      setComments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setComments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
     return () => unsub();
   }, [user, commentReel]);
 
-  // Interleave an in-feed Sponsor Ad card after every 3 reels — endless!
+  // Build feed strictly for the chosen category (interleave sponsor ad after every 3 reels on online categories)
   const feedItems = useMemo(() => {
-    const merged = [...reels, ...egyptianReels];
+    if (selectedCategory === 'offline') {
+      return offlineReels.map((r, idx) => ({
+        kind: 'reel',
+        key: `off-${r.id}-${idx}`,
+        reel: r
+      }));
+    }
+    const merged = selectedCategory === 'all' ? [...reels, ...categoryReels] : [...categoryReels];
     const out = [];
     merged.forEach((r, idx) => {
       out.push({ kind: 'reel', key: `${r.id || r.videoId}-${idx}`, reel: r });
       if ((idx + 1) % 3 === 0) {
-        out.push({ kind: 'ad', key: `ad-after-${idx}` });
+        out.push({ kind: 'ad', key: `ad-${selectedCategory}-${idx}` });
       }
     });
     return out;
-  }, [reels, egyptianReels]);
+  }, [selectedCategory, reels, categoryReels, offlineReels]);
 
-  // Auto-load next fresh batch whenever user gets within 5 slides of the bottom -> NEVER ENDS!
+  // Mark active video as seen after 1.2s so it NEVER repeats again!
   useEffect(() => {
-    if (feedItems.length > 0 && activeIndex >= feedItems.length - 5) {
-      loadEgyptianReels(false);
+    const current = feedItems[activeIndex];
+    if (!current || current.kind !== 'reel' || !current.reel?.videoId) return undefined;
+    const vid = current.reel.videoId;
+    const timer = setTimeout(() => markVideoSeen(vid), 1200);
+    return () => clearTimeout(timer);
+  }, [activeIndex, feedItems]);
+
+  // Auto-load next fresh batch whenever user gets within 5 slides of the bottom -> TRULY INFINITE!
+  useEffect(() => {
+    if (selectedCategory !== 'offline' && feedItems.length > 0 && activeIndex >= feedItems.length - 5) {
+      loadCategoryReels(selectedCategory, false);
     }
-  }, [activeIndex, feedItems.length]);
+  }, [activeIndex, feedItems.length, selectedCategory]);
 
   const handleFeedScroll = () => {
     const el = feedRef.current;
@@ -596,15 +848,13 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     setPublishStage('scanning');
 
     try {
-      // 1. Extract 6 keyframes across the ENTIRE video duration
       const frames = await extractVideoKeyframes(selectedFile.file, 6);
       if (!frames || frames.length === 0) {
         throw new Error('تعذر فحص الفيديو، جرّب فيديو MP4 تاني.');
       }
 
-      // 2. Send all 6 frames + caption to server Gemini Vision moderation
       const headers = buildApiHeaders
-        ? await buildApiHeaders({ 'Content-Type': 'application/json' })
+        ? await buildApiHeaders(true)
         : { 'Content-Type': 'application/json' };
       const resp = await fetch('/api/review-reel-video', {
         method: 'POST',
@@ -618,8 +868,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         return;
       }
 
-      // 3. Approved! Split into chunks and publish to Firestore
-      setReviewMsg('✅ الفيديو سليم 100%! جاري رفعه ونشره لكل الناس...');
+      setReviewMsg('✅ الفيديو سليم 100%! جاري رفعه ونشره لكل الناس وحفظه لـ بدون نت...');
       setPublishStage('uploading');
 
       const buffer = await selectedFile.file.arrayBuffer();
@@ -628,8 +877,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       for (let i = 0; i < base64.length; i += CHUNK_CHAR_SIZE) {
         chunks.push(base64.slice(i, i + CHUNK_CHAR_SIZE));
       }
-      if (chunks.length === 0 || chunks.length > 12) {
-        throw new Error('حجم الفيديو كبير جداً بعد التجهيز — اختار فيديو أصغر شوية.');
+      if (chunks.length === 0 || chunks.length > 14) {
+        throw new Error('حجم الفيديو كبير جداً بعد الترميز — اختار فيديو أصغر شوية.');
       }
 
       const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
@@ -638,10 +887,9 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           ? user.photoURL.slice(0, 512)
           : '';
       const now = Date.now();
-
-      const reelRef = await addDoc(collection(db, 'reels'), {
+      const reelRef = doc(collection(db, 'reels'));
+      await setDoc(reelRef, {
         mediaType: 'upload',
-        videoId: '',
         mimeType: selectedFile.mimeType,
         chunkCount: chunks.length,
         caption,
@@ -660,18 +908,30 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         });
       }
 
-      // Reset & jump to top
+      // Immediately cache locally in IndexedDB for "بدون نت" too!
+      await saveOfflineReel(
+        {
+          id: reelRef.id,
+          caption,
+          authorName: safeName,
+          authorPhoto: safePhoto,
+          mimeType: selectedFile.mimeType
+        },
+        selectedFile.file
+      );
+      await refreshOfflineList();
+
       setSelectedFile(null);
       if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
       setSelectedPreviewUrl('');
       setCaptionInput('');
       setReviewMsg('');
       setPublishOpen(false);
+      setSelectedCategory('all');
       scrollToSlide(0);
     } catch (err) {
-      console.warn('Publish gallery reel error:', err);
       setReviewMsg('');
-      setErrorMsg(err?.message || 'تعذر نشر الفيديو حالياً، جرّب تاني.');
+      setErrorMsg(err?.message || 'تعذر نشر الفيديو دلوقتي، جرب تاني.');
     } finally {
       setPublishStage('');
     }
@@ -688,7 +948,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const handleSendComment = async (e) => {
     e?.preventDefault();
     const clean = commentDraft.trim().slice(0, 300);
-    if (!clean || !user || !commentReel || sendingComment) return;
+    const key = commentReel?.interactionKey || getReelInteractionKey(commentReel);
+    if (!clean || !user || !key || sendingComment) return;
     setSendingComment(true);
     try {
       const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
@@ -696,7 +957,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
           ? user.photoURL.slice(0, 512)
           : '';
-      await addDoc(collection(db, 'reels', commentReel.id, 'comments'), {
+      await addDoc(collection(db, 'reelInteractions', key, 'comments'), {
         authorUid: user.uid,
         authorName: safeName,
         authorPhoto: safePhoto,
@@ -713,12 +974,48 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
 
   return (
     <div className="reels-stage">
+      {/* Floating Translucent Categories Pill Bar (overlays top of video — 0px wasted height!) */}
+      <div className="reels-category-float-bar">
+        {REEL_CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={`reels-cat-pill ${selectedCategory === cat.id ? 'active' : ''}`}
+            onClick={() => setSelectedCategory(cat.id)}
+          >
+            {cat.label}
+          </button>
+        ))}
+      </div>
+
       {/* Vertical Snap-Scroll Reels Feed (100% full-screen edge-to-edge!) */}
       <div ref={feedRef} className="reels-feed" onScroll={handleFeedScroll}>
         {feedItems.length === 0 ? (
           <div className="reel-slide">
-            <div className="community-empty">
-              {loadingFeed ? 'جاري تحميل أحدث الريلز المصرية الحقيقية 🇪🇬🎬...' : 'اضغط علامة البيت لتحديث الريلز!'}
+            <div className="community-empty" style={{ flexDirection: 'column', gap: 12 }}>
+              {selectedCategory === 'offline' ? (
+                <>
+                  <WifiOff size={34} color="#34d399" />
+                  <div>
+                    مفيش فيديوهات محفوظة لـ بدون نت لسه!
+                    <br />
+                    اضغط الزرار تحت لتحميل أحدث الفيديوهات أو انشر ريل من المعرض 📴
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={syncingOffline}
+                    onClick={() => syncFreshOfflinePack(reels)}
+                  >
+                    <RefreshCw size={14} />{' '}
+                    {syncingOffline ? 'جاري تحميل فيديوهات جديدة...' : 'تحميل وتجديد فيديوهات بدون نت 🔄'}
+                  </button>
+                </>
+              ) : loadingFeed ? (
+                'جاري تحميل فيديوهات جديدة غير مكررة 🎬🔥...'
+              ) : (
+                'اضغط علامة البيت تحت لتحديث الفيديوهات!'
+              )}
             </div>
           </div>
         ) : (
@@ -730,17 +1027,27 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                 key={item.key}
                 reel={item.reel}
                 isActive={idx === activeIndex}
+                isPreload={idx === activeIndex + 1 || idx === activeIndex - 1}
                 user={user}
                 isOwner={isOwner}
                 onOpenComments={(r) => setCommentReel(r)}
                 onDeleteReel={handleDeleteReel}
+                onSaveOffline={async (r, blob) => {
+                  const ok = await saveOfflineReel(r, blob);
+                  if (ok) await refreshOfflineList();
+                  return ok;
+                }}
+                onRemoveOffline={async (id) => {
+                  await deleteOfflineReel(id);
+                  await refreshOfflineList();
+                }}
               />
             )
           )
         )}
       </div>
 
-      {/* Floating Transparent Bottom Overlay Buttons (Home Refresh + Publish + Back) */}
+      {/* Floating Transparent Bottom Overlay Buttons (Back + Publish + Refresh Home) */}
       <div className="reels-floating-bottom-nav">
         <button
           type="button"
@@ -770,11 +1077,15 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           type="button"
           className="reels-float-btn"
           onClick={() => {
-            loadEgyptianReels(true);
+            if (selectedCategory === 'offline') {
+              syncFreshOfflinePack(reels);
+            } else {
+              loadCategoryReels(selectedCategory, true);
+            }
             scrollToSlide(0);
           }}
-          disabled={loadingFeed}
-          title="تحديث كل الفيديوهات"
+          disabled={loadingFeed || syncingOffline}
+          title={selectedCategory === 'offline' ? 'تجديد فيديوهات بدون نت' : 'تحديث كل الفيديوهات'}
           aria-label="تحديث الفيديوهات"
         >
           <Home size={20} />
@@ -790,7 +1101,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
             onSubmit={handlePublishReel}
           >
             <div className="reels-sheet-head">
-              <h4>🎬 نشر ريل من المعرض</h4>
+              <h4>🎬 نشر ريل من المعرض (يشتغل أونلاين وبدون نت!)</h4>
               <button
                 type="button"
                 className="icon-btn"
@@ -866,19 +1177,19 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         </div>
       )}
 
-      {/* Comments Drawer */}
+      {/* Native ChatEGY Comments Drawer (works for ALL Reels!) */}
       {commentReel && (
         <div className="reels-sheet-backdrop" onClick={() => setCommentReel(null)}>
           <div className="reels-sheet comments-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="reels-sheet-head">
-              <h4>💬 التعليقات ({comments.length})</h4>
+              <h4>💬 تعليقات شات إيجي ({comments.length})</h4>
               <button type="button" className="icon-btn" onClick={() => setCommentReel(null)}>
                 <X size={16} />
               </button>
             </div>
             <div className="reels-comments-list">
               {comments.length === 0 ? (
-                <div className="community-empty">كن أول واحد يكتب تعليق على الريل ده! 💬</div>
+                <div className="community-empty">كن أول واحد يكتب تعليق على الريل ده في شات إيجي! 💬</div>
               ) : (
                 comments.map((c) => (
                   <div key={c.id} className="reel-comment-row">

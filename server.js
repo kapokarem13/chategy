@@ -2878,44 +2878,153 @@ app.post('/api/search-song', async (req, res) => {
   }
 });
 
-// Live Infinite Real Egyptian Reels (36 rotating Egyptian TikTok & YouTube Shorts categories!)
-const EGYPTIAN_REEL_QUERIES = [
-  { q: 'ترند تيك توك مصري shorts', tag: '🔥 ترند تيك توك مصري' },
-  { q: 'كوميديا مصرية ضحك shorts', tag: '😂 كوميديا مصرية' },
-  { q: 'محمد صلاح كورة مصر shorts', tag: '⚽ كورة ومصر' },
-  { q: 'جيمنج مصري ببجي فورتنايت shorts', tag: '🎮 جيمنج مصري' },
-  { q: 'مقالب ومواقف مصرية shorts', tag: '🇪🇬 ترند مصر' },
-  { q: 'الاهلي والزمالك اهداف shorts', tag: '⚽ الدوري المصري' },
-  { q: 'افشات افلام مصرية مضحكة shorts', tag: '🎬 قفشات مصرية' },
-  { q: 'تيك توك مصري جديد 2026 shorts', tag: '🔥 تيك توك مصر' },
-  { q: 'راب مصري ويجز مروان بابلو shorts', tag: '🎵 راب مصري' },
-  { q: 'ببجي موبايل لقطات مصرية shorts', tag: '🔫 ببجي موبايل' },
-  { q: 'فيفا ايفوتبول اهداف اسطورية shorts', tag: '🎮 فيفا وإيفوتبول' },
-  { q: 'اكلات مصرية وشوارع مصر shorts', tag: '🍽️ أكل مصري' },
-  { q: 'ستاند اب كوميدي مصري shorts', tag: '🎤 كوميديا لايف' },
-  { q: 'مواقف مضحكة جدا مصري shorts', tag: '😂 ضحك مصري' },
-  { q: 'روبلوكس عربي مصري shorts', tag: '🧱 روبلوكس' },
-  { q: 'GTA 5 عربي مصري shorts', tag: '🚗 GTA 5' },
-  { q: 'فورتنايت لقطات اسطورية shorts', tag: '🪂 فورتنايت' },
-  { q: 'روكيت ليج اهداف اسطورية shorts', tag: '🚀 روكيت ليج' },
-  { q: 'عربيات وتفحيط وسباقات shorts', tag: '🏎️ عربيات وسباقات' },
-  { q: 'خدع سحرية ومهارات shorts', tag: '✨ خدع ومهارات' },
-  { q: 'معلومات غريبة وعجيبة shorts', tag: '🧠 معلومات سريعة' },
-  { q: 'قطط وحيوانات مضحكة shorts', tag: '🐱 حيوانات مضحكة' },
-  { q: 'تحديات تيك توك مصري shorts', tag: '🏆 تحديات مصرية' },
-  { q: 'اغاني مصرية ترند shorts', tag: '🎧 أغاني مصرية' },
-  { q: 'جيم وتمارين كمال اجسام shorts', tag: '💪 جيم ورياضة' },
-  { q: 'موبايلات وتكنولوجيا مصر shorts', tag: '📱 تكنولوجيا' },
-  { q: 'سفر وسياحة مصر الاهرامات shorts', tag: '🇪🇬 جمال مصر' },
-  { q: 'منتخب مصر اهداف shorts', tag: '🇪🇬 منتخب مصر' },
-  { q: 'مقالب شوارع مصرية shorts', tag: '😂 مقالب الشارع' },
-  { q: 'تحدي الاكل مصري shorts', tag: '🍔 تحدي الأكل' }
-];
+// Live Infinite Categorized Reels (10 strict categories with massive rotating query pools!)
+const REEL_CATEGORY_QUERIES = {
+  all: [
+    { q: 'ترند تيك توك مصري shorts', tag: '🔥 ترند مصر' },
+    { q: 'كوميديا مصرية ضحك shorts', tag: '😂 كوميديا' },
+    { q: 'محمد صلاح كورة مصر shorts', tag: '⚽ كورة' },
+    { q: 'جيمنج مصري ببجي فورتنايت shorts', tag: '🎮 جيمنج' },
+    { q: 'anime edit 4k shorts', tag: '⛩️ أنمي' },
+    { q: 'ai generated video viral shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'اغاني مصرية ترند shorts', tag: '🎵 أغاني' },
+    { q: 'action movie epic fight scene shorts', tag: '💥 أكشن' },
+    { q: 'افشات افلام مصرية مضحكة shorts', tag: '🎬 أفلام' },
+    { q: 'مقالب شوارع مصرية shorts', tag: '😂 مقالب' },
+    { q: 'الاهلي والزمالك اهداف shorts', tag: '⚽ الدوري المصري' },
+    { q: 'عربيات وتفحيط وسباقات shorts', tag: '🏎️ سيارات' }
+  ],
+  anime: [
+    { q: 'anime edit 4k amv shorts', tag: '⛩️ أنمي' },
+    { q: 'jujutsu kaisen gojo sukuna edit shorts', tag: '⛩️ أنمي' },
+    { q: 'one piece luffy zoro edit shorts', tag: '⛩️ أنمي' },
+    { q: 'naruto sasuke itachi edit shorts', tag: '⛩️ أنمي' },
+    { q: 'demon slayer fight edit shorts', tag: '⛩️ أنمي' },
+    { q: 'solo leveling sung jin woo edit shorts', tag: '⛩️ أنمي' },
+    { q: 'attack on titan levi eren edit shorts', tag: '⛩️ أنمي' },
+    { q: 'dragon ball goku ultra instinct edit shorts', tag: '⛩️ أنمي' },
+    { q: 'bleach ichigo aizen edit shorts', tag: '⛩️ أنمي' },
+    { q: 'anime badass moments shorts', tag: '⛩️ أنمي' },
+    { q: 'تعديلات انمي فخمة shorts', tag: '⛩️ أنمي' },
+    { q: 'لقطات انمي اسطورية shorts', tag: '⛩️ أنمي' },
+    { q: 'blue lock isagi rin edit shorts', tag: '⛩️ أنمي' },
+    { q: 'hunter x hunter killua gon edit shorts', tag: '⛩️ أنمي' }
+  ],
+  ai: [
+    { q: 'ai generated video viral shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'veo ai video cinematic shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'sora ai video amazing shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai animation short film shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'فيديوهات ذكاء اصطناعي مذهلة shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai cats funny story shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai evolution transformation video shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai futuristic city cyberpunk shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai superhero movie trailer shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ذكاء اصطناعي مصر فرعوني shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai scary realistic video shorts', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ai art illusion mind blowing shorts', tag: '🤖 ذكاء اصطناعي' }
+  ],
+  music: [
+    { q: 'اغاني مصرية ترند shorts', tag: '🎵 أغاني' },
+    { q: 'راب مصري ويجز مروان بابلو shorts', tag: '🎵 أغاني' },
+    { q: 'مهرجانات مصرية جديدة ترند shorts', tag: '🎵 أغاني' },
+    { q: 'عمرو دياب تامر حسني اغاني shorts', tag: '🎵 أغاني' },
+    { q: 'اغاني عربية حماسية ريمكس shorts', tag: '🎵 أغاني' },
+    { q: 'ابيوسف عفروتو ليجي سي shorts', tag: '🎵 أغاني' },
+    { q: 'توليت اغاني مصرية shorts', tag: '🎵 أغاني' },
+    { q: 'phonk music bass boosted edit shorts', tag: '🎵 أغاني' },
+    { q: 'english songs slowed reverb shorts', tag: '🎵 أغاني' },
+    { q: 'حالات واتس اغاني مصرية shorts', tag: '🎵 أغاني' },
+    { q: 'عزف جيتار بيانو اغاني عربية shorts', tag: '🎵 أغاني' },
+    { q: 'مقاطع اغاني ترند تيك توك shorts', tag: '🎵 أغاني' }
+  ],
+  action: [
+    { q: 'action movie epic fight scene shorts', tag: '💥 أكشن' },
+    { q: 'john wick fight scene edit shorts', tag: '💥 أكشن' },
+    { q: 'مشاهد اكشن اسطورية افلام shorts', tag: '💥 أكشن' },
+    { q: 'supercars drifting exhaust sound shorts', tag: '💥 أكشن' },
+    { q: 'parkour extreme stunts rooftop shorts', tag: '💥 أكشن' },
+    { q: 'martial arts kung fu ufc knockout shorts', tag: '💥 أكشن' },
+    { q: 'fast and furious car chase edit shorts', tag: '💥 أكشن' },
+    { q: 'military fighter jet action shorts', tag: '💥 أكشن' },
+    { q: 'motorcycles wheelie extreme speed shorts', tag: '💥 أكشن' },
+    { q: 'jason statham scott adkins fight shorts', tag: '💥 أكشن' },
+    { q: 'تفحيط سيارات اكشن shorts', tag: '💥 أكشن' },
+    { q: 'epic movie explosion stunt shorts', tag: '💥 أكشن' }
+  ],
+  tiktok: [
+    { q: 'ترند تيك توك مصري shorts', tag: '📱 تيك توك' },
+    { q: 'تيك توك مصري جديد 2026 shorts', tag: '📱 تيك توك' },
+    { q: 'تحديات تيك توك مصري shorts', tag: '📱 تيك توك' },
+    { q: 'مقالب تيك توك مصرية مضحكة shorts', tag: '📱 تيك توك' },
+    { q: 'افضل مقاطع تيك توك عربي shorts', tag: '📱 تيك توك' },
+    { q: 'viral tiktok trends funny shorts', tag: '📱 تيك توك' },
+    { q: 'تحدي الاكل تيك توك مصري shorts', tag: '📱 تيك توك' },
+    { q: 'اسئلة الشارع المصري تيك توك shorts', tag: '📱 تيك توك' },
+    { q: 'ترندات السوشيال ميديا مصر shorts', tag: '📱 تيك توك' },
+    { q: 'tiktok life hacks satisfying shorts', tag: '📱 تيك توك' },
+    { q: 'مواقف تيك توك مضحكة جدا shorts', tag: '📱 تيك توك' },
+    { q: 'تيك توك بنات وشباب مصر shorts', tag: '📱 تيك توك' }
+  ],
+  movies: [
+    { q: 'افشات افلام مصرية مضحكة shorts', tag: '🎬 أفلام' },
+    { q: 'مشاهد افلام هوليوود اسطورية shorts', tag: '🎬 أفلام' },
+    { q: 'عادل امام احمد حلمي مقاطع shorts', tag: '🎬 أفلام' },
+    { q: 'ملخص فيلم في دقيقة shorts', tag: '🎬 أفلام' },
+    { q: 'marvel spiderman ironman edit shorts', tag: '🎬 أفلام' },
+    { q: 'batman joker dark knight scene shorts', tag: '🎬 أفلام' },
+    { q: 'افلام رعب وتشويق مشاهد shorts', tag: '🎬 أفلام' },
+    { q: 'peaky blinders thomas shelby edit shorts', tag: '🎬 أفلام' },
+    { q: 'breaking bad walter white scene shorts', tag: '🎬 أفلام' },
+    { q: 'مسلسلات مصرية مشاهد قوية shorts', tag: '🎬 أفلام' },
+    { q: 'cinema movie plot twist shorts', tag: '🎬 أفلام' },
+    { q: 'كريم عبد العزيز احمد عز مشاهد shorts', tag: '🎬 أفلام' }
+  ],
+  football: [
+    { q: 'محمد صلاح اهداف ومهارات shorts', tag: '⚽ كورة' },
+    { q: 'الاهلي والزمالك اهداف shorts', tag: '⚽ كورة' },
+    { q: 'cristiano ronaldo goals edit shorts', tag: '⚽ كورة' },
+    { q: 'lionel messi dribbling goals shorts', tag: '⚽ كورة' },
+    { q: 'champions league epic goals shorts', tag: '⚽ كورة' },
+    { q: 'منتخب مصر اهداف اسطورية shorts', tag: '⚽ كورة' },
+    { q: 'football crazy skills nutmegs shorts', tag: '⚽ كورة' },
+    { q: 'real madrid barcelona edit shorts', tag: '⚽ كورة' },
+    { q: 'mbappe vinicius bellingham edit shorts', tag: '⚽ كورة' },
+    { q: 'اهداف الدوري الانجليزي shorts', tag: '⚽ كورة' }
+  ],
+  gaming: [
+    { q: 'GTA 5 عربي مصري لقطات shorts', tag: '🎮 جيمنج' },
+    { q: 'ببجي موبايل لقطات جلد مصرية shorts', tag: '🎮 جيمنج' },
+    { q: 'فورتنايت لقطات اسطورية shorts', tag: '🎮 جيمنج' },
+    { q: 'فيفا ايفوتبول اهداف اسطورية shorts', tag: '🎮 جيمنج' },
+    { q: 'روبلوكس عربي مصري مضحك shorts', tag: '🎮 جيمنج' },
+    { q: 'روكيت ليج اهداف اسطورية shorts', tag: '🎮 جيمنج' },
+    { q: 'valorant insane clutch edit shorts', tag: '🎮 جيمنج' },
+    { q: 'minecraft funny moments shorts', tag: '🎮 جيمنج' },
+    { q: 'call of duty warzone sniper shorts', tag: '🎮 جيمنج' },
+    { q: 'جيمنج مصري ضحك ولقطات shorts', tag: '🎮 جيمنج' }
+  ],
+  comedy: [
+    { q: 'كوميديا مصرية ضحك موت shorts', tag: '😂 كوميدي' },
+    { q: 'ستاند اب كوميدي مصري shorts', tag: '😂 كوميدي' },
+    { q: 'مقالب شوارع مصرية مضحكة shorts', tag: '😂 كوميدي' },
+    { q: 'مواقف مضحكة جدا مصري shorts', tag: '😂 كوميدي' },
+    { q: 'قطط وحيوانات مضحكة جدا shorts', tag: '😂 كوميدي' },
+    { q: 'ميمز مصرية مضحكة shorts', tag: '😂 كوميدي' },
+    { q: 'try not to laugh funny fails shorts', tag: '😂 كوميدي' },
+    { q: 'مسرح مصر ضحك shorts', tag: '😂 كوميدي' },
+    { q: 'مقالب صحاب مصرية shorts', tag: '😂 كوميدي' },
+    { q: 'funny kids moments shorts', tag: '😂 كوميدي' }
+  ]
+};
 
-const egyptianPageCache = new Map(); // pageKey -> { ts, items }
+const PAGE_QUERY_MODIFIERS = ['', ' 2026', ' viral', ' جديد', ' best', ' 4k', ' epic', ' hd', ' trend'];
 
-async function fetchYouTubeShortsForQuery(searchQuery, tag) {
-  const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&sp=EgIYAQ%253D%253D`;
+const egyptianPageCache = new Map(); // cacheKey -> { ts, items }
+
+async function fetchYouTubeShortsForQuery(searchQuery, tag, category = 'all', sortNewest = false) {
+  const sp = sortNewest ? 'CAI%253D' : 'EgIYAQ%253D%253D';
+  const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&sp=${sp}`;
   const r = await fetch(ytUrl, {
     headers: {
       'User-Agent':
@@ -2933,13 +3042,14 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
   // 1. Prioritize true vertical YouTube Shorts (reelWatchEndpoint)
   const reelRegex = /"reelWatchEndpoint":\{"videoId":"([A-Za-z0-9_-]{11})"/g;
   let m;
-  while ((m = reelRegex.exec(html)) !== null && found.length < 10) {
+  while ((m = reelRegex.exec(html)) !== null && found.length < 16) {
     const videoId = m[1];
     if (seen.has(videoId)) continue;
     seen.add(videoId);
     found.push({
-      id: `eg-${videoId}`,
+      id: `yt-${videoId}`,
       videoId,
+      category,
       caption: `${tag} 🔥`,
       authorName: tag,
       authorPhoto: '',
@@ -2947,17 +3057,18 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
     });
   }
 
-  // 2. Fallback to short videoRenderers if fewer than 5 vertical shorts returned
-  if (found.length < 5) {
+  // 2. Fallback to short videoRenderers if fewer than 6 vertical shorts returned
+  if (found.length < 6) {
     const videoRegex =
       /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]{2,140})"/g;
-    while ((m = videoRegex.exec(html)) !== null && found.length < 8) {
+    while ((m = videoRegex.exec(html)) !== null && found.length < 10) {
       const videoId = m[1];
       if (seen.has(videoId)) continue;
       seen.add(videoId);
       found.push({
-        id: `eg-${videoId}`,
+        id: `yt-${videoId}`,
         videoId,
+        category,
         caption: `${tag} 🔥`,
         authorName: tag,
         authorPhoto: '',
@@ -2971,6 +3082,9 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag) {
 
 app.get('/api/egyptian-reels', async (req, res) => {
   try {
+    const rawCat = String(req.query?.category || 'all').trim().toLowerCase();
+    const category = REEL_CATEGORY_QUERIES[rawCat] ? rawCat : 'all';
+    const queriesPool = REEL_CATEGORY_QUERIES[category];
     const pageNum = Math.max(0, Number.parseInt(String(req.query?.page || '0'), 10) || 0);
     const forceRefresh = req.query?.refresh === '1';
     const excludeRaw = String(req.query?.exclude || '');
@@ -2981,57 +3095,76 @@ app.get('/api/egyptian-reels', async (req, res) => {
         .filter((s) => /^[A-Za-z0-9_-]{11}$/.test(s))
     );
 
-    const totalCats = EGYPTIAN_REEL_QUERIES.length;
-    const batchSize = 5;
-    const batchIndex = pageNum % Math.ceil(totalCats / batchSize);
-    const cacheKey = `batch_${batchIndex}`;
+    const batchSize = 4;
+    const cycleNum = Math.floor((pageNum * batchSize) / queriesPool.length);
+    const modifier = PAGE_QUERY_MODIFIERS[cycleNum % PAGE_QUERY_MODIFIERS.length] || '';
+    const sortNewest = cycleNum % 2 === 1;
+    const cacheKey = `${category}_p${pageNum}_c${cycleNum}`;
     const now = Date.now();
 
-    let pool = [];
-    const cached = egyptianPageCache.get(cacheKey);
-    if (!forceRefresh && cached && cached.items.length >= 6 && now - cached.ts < 600000) {
-      pool = cached.items;
-    } else {
+    const fetchBatch = async (offsetShift = 0) => {
       const selectedQueries = [];
       for (let i = 0; i < batchSize; i += 1) {
-        const idx = (batchIndex * batchSize + i + (forceRefresh ? Math.floor(Math.random() * totalCats) : 0)) % totalCats;
-        selectedQueries.push(EGYPTIAN_REEL_QUERIES[idx]);
+        const idx =
+          (pageNum * batchSize + i + offsetShift + (forceRefresh ? Math.floor(Math.random() * queriesPool.length) : 0)) %
+          queriesPool.length;
+        selectedQueries.push(queriesPool[idx]);
       }
-
+      const mod = offsetShift > 0 ? PAGE_QUERY_MODIFIERS[(cycleNum + offsetShift) % PAGE_QUERY_MODIFIERS.length] : modifier;
       const results = await Promise.allSettled(
-        selectedQueries.map((item) => fetchYouTubeShortsForQuery(item.q, item.tag))
+        selectedQueries.map((item) =>
+          fetchYouTubeShortsForQuery(`${item.q}${mod}`, item.tag, category, sortNewest || offsetShift > 0)
+        )
       );
-
       const byId = new Map();
       for (const r of results) {
         if (r.status === 'fulfilled' && Array.isArray(r.value)) {
           for (const reel of r.value) {
-            if (!byId.has(reel.videoId)) {
-              byId.set(reel.videoId, reel);
-            }
+            if (!byId.has(reel.videoId)) byId.set(reel.videoId, reel);
           }
         }
       }
-      pool = Array.from(byId.values());
+      return Array.from(byId.values());
+    };
+
+    let pool = [];
+    const cached = egyptianPageCache.get(cacheKey);
+    if (!forceRefresh && cached && cached.items.length >= 8 && now - cached.ts < 420000) {
+      pool = cached.items;
+    } else {
+      pool = await fetchBatch(0);
       if (pool.length > 0) {
         egyptianPageCache.set(cacheKey, { ts: now, items: pool });
       }
     }
 
-    const freshOnly = pool.filter((r) => !excludeSet.has(r.videoId));
-    const finalList = (freshOnly.length >= 6 ? freshOnly : pool)
+    let freshOnly = pool.filter((r) => !excludeSet.has(r.videoId));
+
+    // If user already watched most of this batch, automatically fetch an extra fresh batch with another modifier!
+    if (freshOnly.length < 6) {
+      const extraPool = await fetchBatch(3);
+      const mergedMap = new Map(freshOnly.map((r) => [r.videoId, r]));
+      for (const item of extraPool) {
+        if (!excludeSet.has(item.videoId) && !mergedMap.has(item.videoId)) {
+          mergedMap.set(item.videoId, item);
+        }
+      }
+      freshOnly = Array.from(mergedMap.values());
+    }
+
+    const finalList = freshOnly
       .slice()
       .sort(() => Math.random() - 0.5)
-      .slice(0, 20);
+      .slice(0, 22);
 
-    return res.json({ reels: finalList, nextPage: pageNum + 1 });
+    return res.json({ reels: finalList, category, nextPage: pageNum + 1 });
   } catch (err) {
-    console.error('Egyptian reels fetch error:', err);
+    console.error('Categorized reels fetch error:', err);
     return res.json({ reels: [], nextPage: 1 });
   }
 });
 
-// Full-Video AI Safety Inspection (checks 6 keyframes across the entire video + caption via Gemini Vision)
+// Full-Video AI Safety Inspection (checks 6 keyframes across the entire video + caption via Gemini Vision REST API)
 app.post('/api/review-reel-video', async (req, res) => {
   try {
     const user = await authenticateRequest(req);
@@ -3052,7 +3185,7 @@ app.post('/api/review-reel-video', async (req, res) => {
       return res.status(400).json({ approved: false, reasonAr: 'إطارات الفيديو غير صالحة للفحص.' });
     }
 
-    const keys = getAllApiKeys(req);
+    const keys = getGeminiKeys(getApiKey(req));
     if (!keys.length) {
       return res.status(503).json({ approved: false, reasonAr: 'خدمة الفحص بالذكاء الاصطناعي مشغولة لحظة.' });
     }
@@ -3068,7 +3201,7 @@ REJECT immediately (approved: false) if ANY single frame OR the caption contains
 4. Hate speech, religious insults, profanity/cursing, harassment, or extremist symbols.
 5. Scams, phishing links, or spam ads.
 
-APPROVE (approved: true) if ALL frames and caption are clean, safe, respectful, and appropriate for a general Egyptian audience (e.g. comedy, gaming, football, nature, music, everyday life, pets, cooking, tech).
+APPROVE (approved: true) if ALL frames and caption are clean, safe, respectful, and appropriate for a general Egyptian audience (e.g. comedy, gaming, football, anime, AI, music, movies, nature, everyday life, pets, cooking, tech).
 
 Respond ONLY with valid JSON (no markdown):
 {"approved": true, "reasonAr": "الفيديو سليم 100% وتمت الموافقة عليه"}
@@ -3078,31 +3211,41 @@ or
     const parts = [
       { text: promptText },
       ...validFrames.map((b64) => ({
-        inlineData: { mimeType: 'image/jpeg', data: b64 }
+        inline_data: { mime_type: 'image/jpeg', data: b64 }
       }))
     ];
 
-    const reviewModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    const reviewModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash'];
     let parsedResult = null;
 
-    for (const apiKey of keys) {
-      const ai = new GoogleGenAI({ apiKey });
+    for (const key of keys) {
       for (const modelName of reviewModels) {
         try {
-          const genConfig = {
+          const generationConfig = {
             maxOutputTokens: 512,
             responseMimeType: 'application/json'
           };
           if (modelName.startsWith('gemini-3')) {
-            genConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+            generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
           }
-          const resp = await ai.models.generateContent({
-            model: modelName,
-            contents: [{ role: 'user', parts }],
-            config: genConfig
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`;
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig
+            }),
+            signal: AbortSignal.timeout(20000)
           });
-          const rawText = String(resp?.text || '').trim();
-          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+          if (!r.ok) continue;
+          const j = await r.json().catch(() => ({}));
+          const rawText = j?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
+          const jsonMatch = rawText && rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             const obj = JSON.parse(jsonMatch[0]);
             if (typeof obj.approved === 'boolean') {

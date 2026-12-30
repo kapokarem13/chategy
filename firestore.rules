@@ -1691,6 +1691,37 @@ service cloud.firestore {
       }
     }
 
+    match /reelInteractions/{videoKey} {
+      allow read, write: if false;
+
+      match /likes/{likeUid} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && videoKey.matches('^(yt_[A-Za-z0-9_-]{11}|up_[A-Za-z0-9_-]{4,64})$')
+          && likeUid == request.auth.uid
+          && isValidReelLike(request.resource.data, likeUid);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && likeUid == request.auth.uid);
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && videoKey.matches('^(yt_[A-Za-z0-9_-]{11}|up_[A-Za-z0-9_-]{4,64})$')
+          && isValidReelComment(request.resource.data);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
