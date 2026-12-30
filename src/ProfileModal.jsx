@@ -395,6 +395,16 @@ export default function ProfileModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card profile-modal-card" onClick={(e) => e.stopPropagation()}>
+        {/* Calm 3D Animated Aurora & Depth Scene Background */}
+        <div className="profile-3d-scene" aria-hidden="true">
+          <div className="profile-3d-orb orb-1" />
+          <div className="profile-3d-orb orb-2" />
+          <div className="profile-3d-orb orb-3" />
+          <div className="profile-3d-ring ring-1" />
+          <div className="profile-3d-ring ring-2" />
+          <div className="profile-3d-grid" />
+        </div>
+
         <button type="button" className="profile-close-fab" onClick={onClose} title="إغلاق">
           <X size={18} />
         </button>
@@ -422,7 +432,7 @@ export default function ProfileModal({
           )}
         </div>
 
-        {/* Profile Avatar + Story Ring + Stats */}
+        {/* Profile Avatar + Story Ring */}
         <div className="profile-header-body">
           <div className="profile-avatar-row">
             <div
@@ -454,27 +464,28 @@ export default function ProfileModal({
                 </>
               )}
             </div>
-
-            <div className="profile-stats-row">
-              <div className="profile-stat">
-                <strong>{followers.length}</strong>
-                <span>متابعين</span>
-              </div>
-              <div className="profile-stat">
-                <strong>{following.length}</strong>
-                <span>يتابع</span>
-              </div>
-              <div className="profile-stat">
-                <strong>{videos.length}</strong>
-                <span>فيديوهات</span>
-              </div>
-            </div>
           </div>
 
           <div className="profile-identity">
             <h3>{profile?.displayName || 'مستخدم ChatEGY'}</h3>
             <span className="profile-handle">@{profile?.handle || 'chategy'}</span>
             {profile?.bio && <p className="profile-bio">{profile.bio}</p>}
+          </div>
+
+          {/* Clean 3D Glass Stats Bar positioned cleanly BELOW identity (zero overlap!) */}
+          <div className="profile-stats-row">
+            <div className="profile-stat">
+              <strong>{followers.length}</strong>
+              <span>متابعين</span>
+            </div>
+            <div className="profile-stat">
+              <strong>{following.length}</strong>
+              <span>يتابع</span>
+            </div>
+            <div className="profile-stat">
+              <strong>{videos.length}</strong>
+              <span>فيديوهات</span>
+            </div>
           </div>
 
           {/* Action Buttons */}
