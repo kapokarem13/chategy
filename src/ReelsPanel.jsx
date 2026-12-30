@@ -829,7 +829,10 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           if (manual) {
             setOfflineStatusMsg(`⏳ جاري تحميل فيديو بدون نت (${i + 1} من ${packVideos.length})...`);
           }
-          const vResp = await fetch(item.downloadUrl);
+          let vResp = await fetch(item.downloadUrl);
+          if (!vResp.ok && item.directUrl) {
+            vResp = await fetch(item.directUrl);
+          }
           if (!vResp.ok) continue;
           const blob = await vResp.blob();
           if (!blob || blob.size < 10000) continue;

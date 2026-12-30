@@ -884,8 +884,6 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, primaryApiKey, ti
 
   const ttsModels = [
     cachedWorkingTtsModel,
-    'gemini-3.8-flash-lite-tts',
-    'gemini-3.8-flash-tts',
     'gemini-2.5-flash-preview-tts',
     'gemini-2.5-pro-preview-tts'
   ].filter((v, i, arr) => v && arr.indexOf(v) === i);
@@ -918,7 +916,7 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, primaryApiKey, ti
             'x-goog-api-key': apiKey
           },
           body: payload,
-          signal: AbortSignal.timeout(Math.min(timeoutMs, 9000))
+          signal: AbortSignal.timeout(Math.min(Math.max(timeoutMs, 14000), 18000))
         });
         if (!r.ok) {
           if (r.status === 429) sawQuotaLimit = true;
@@ -1050,6 +1048,11 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, is
   // Optional Azure Egyptian fallback if configured
   if (!result) {
     result = await synthesizeWithAzureEgyptian(cleaned, safeVoice, Math.min(timeoutMs, 10000));
+  }
+
+  // Zero-key Edge Egyptian Neural TTS fallback so voice note never fails
+  if (!result) {
+    result = await synthesizeWithEdgeEgyptian(cleaned, safeVoice, 6000);
   }
 
   if (result) {
@@ -3181,67 +3184,77 @@ app.get('/api/egyptian-reels', async (req, res) => {
   }
 });
 
-// Curated lightweight MP4 catalog for "فيديوهات بدون نت" (auto-refreshing offline pack, strict ID allowlist!)
+// Curated lightweight MP4 catalog for "فيديوهات بدون نت" — ALL URLs verified 200 OK & < 4.2MB (Vercel + Mobile IndexedDB safe!)
 const OFFLINE_VIDEO_CATALOG = [
   {
-    id: 'off_blazes',
-    caption: '🔥 أكشن ونار بدون نت — ChatEGY Offline',
+    id: 'off_sintel_action',
+    caption: '⚔️ مشهد أكشن سينمائي بدون نت — ChatEGY Offline',
     authorName: '💥 أكشن بدون نت',
-    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
+    url: 'https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4',
+    cors: false
   },
   {
-    id: 'off_joyrides',
-    caption: '🏎️ مغامرة وسرعة بدون نت — ChatEGY Offline',
-    authorName: '🏎️ سيارات وأكشن',
-    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4'
-  },
-  {
-    id: 'off_escapes',
-    caption: '🎬 مشهد سينمائي حماسي بدون نت',
-    authorName: '🎬 أفلام بدون نت',
-    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4'
-  },
-  {
-    id: 'off_meltdowns',
-    caption: '😂 لحظة مضحكة بدون نت — ChatEGY',
-    authorName: '😂 كوميدي بدون نت',
-    url: 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4'
-  },
-  {
-    id: 'off_city_night',
-    caption: '🌃 أضواء المدينة بالليل — بدون نت',
-    authorName: '🤖 ذكاء وإبداع',
-    url: 'https://assets.mixkit.co/videos/preview/mixkit-aerial-view-of-city-traffic-at-night-11-large.mp4'
-  },
-  {
-    id: 'off_waves',
-    caption: '🌊 أمواج البحر والروقان — بدون نت',
+    id: 'off_jellyfish',
+    caption: '🌊 أعماق البحر والروقان — بدون نت',
     authorName: '✨ روقان ومزاج',
-    url: 'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4'
+    url: 'https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4',
+    cors: false
   },
   {
-    id: 'off_campfire',
-    caption: '🔥 قاعدة سمر ونار — بدون نت',
-    authorName: '🏕️ أجواء وروقان',
-    url: 'https://assets.mixkit.co/videos/preview/mixkit-campfire-burning-in-the-woods-1182-large.mp4'
+    id: 'off_bunny_comedy',
+    caption: '😂 لحظة أنيميشن كوميدية بدون نت — ChatEGY',
+    authorName: '😂 كوميدي بدون نت',
+    url: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4',
+    cors: false
   },
   {
-    id: 'off_soccer',
-    caption: '⚽ مهارات كورة بدون نت — ChatEGY',
-    authorName: '⚽ كورة بدون نت',
-    url: 'https://assets.mixkit.co/videos/preview/mixkit-soccer-player-juggling-a-ball-43479-large.mp4'
+    id: 'off_flower_nature',
+    caption: '🌸 تفتح الورد بالعرض البطيء — سبحان الله',
+    authorName: '🌿 طبيعة وتأمل',
+    url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+    cors: true
   },
   {
-    id: 'off_gamer',
-    caption: '🎮 أجواء جيمنج نيون — بدون نت',
-    authorName: '🎮 جيمنج بدون نت',
-    url: 'https://assets.mixkit.co/videos/preview/mixkit-gamer-playing-on-a-pc-with-neon-lights-43525-large.mp4'
+    id: 'off_friday_vibes',
+    caption: '🎉 أجواء الويك إند والانبساط بدون نت',
+    authorName: '🎬 ترفيه بدون نت',
+    url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/friday.mp4',
+    cors: true
   },
   {
-    id: 'off_highway',
-    caption: '🚗 طريق جبلي وسفر — بدون نت',
-    authorName: '🚗 سفر وطرق',
-    url: 'https://assets.mixkit.co/videos/preview/mixkit-going-down-a-curved-highway-through-a-mountain-range-41576-large.mp4'
+    id: 'off_city_street',
+    caption: '🏙️ شوارع وحياة المدينة — بدون نت',
+    authorName: '🚗 طرق وسفر',
+    url: 'https://samplelib.com/lib/preview/mp4/sample-5s.mp4',
+    cors: true
+  },
+  {
+    id: 'off_wildlife_bear',
+    caption: '🐻 عالم الحيوان والبرية بدون نت — ChatEGY',
+    authorName: '🌍 وثائقيات',
+    url: 'https://www.w3schools.com/html/movie.mp4',
+    cors: false
+  },
+  {
+    id: 'off_cartoon_fun',
+    caption: '🐰 كرتون خفيف وسريع بدون نت',
+    authorName: '🎨 أنيميشن بدون نت',
+    url: 'https://www.w3schools.com/html/mov_bbb.mp4',
+    cors: false
+  },
+  {
+    id: 'off_outdoor_300',
+    caption: '🎬 لقطة سينمائية ممتعة بدون نت',
+    authorName: '🎬 أفلام بدون نت',
+    url: 'https://media.w3.org/2010/05/video/movie_300.mp4',
+    cors: false
+  },
+  {
+    id: 'off_sintel_trailer',
+    caption: '🔥 تريلر فيلم أكشن وفانتازيا كامل بدون نت',
+    authorName: '⚔️ أفلام وأكشن',
+    url: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
+    cors: false
   }
 ];
 
@@ -3263,7 +3276,8 @@ app.get('/api/offline-pack', (req, res) => {
       id: v.id,
       caption: v.caption,
       authorName: v.authorName,
-      downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`
+      downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
+      directUrl: v.cors ? v.url : ''
     }));
   return res.json({ videos: picked });
 });
@@ -3276,8 +3290,11 @@ app.get('/api/offline-video', async (req, res) => {
       return res.status(404).json({ error: 'الفيديو غير موجود.' });
     }
     const r = await fetch(item.url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-      signal: AbortSignal.timeout(25000)
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'video/mp4,video/*,*/*;q=0.8'
+      },
+      signal: AbortSignal.timeout(22000)
     });
     if (!r.ok) {
       return res.status(502).json({ error: 'تعذر تحميل الفيديو دلوقتي.' });

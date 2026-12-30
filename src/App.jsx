@@ -644,20 +644,29 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: streaming ? 'auto' : 'smooth' });
   }, [messages.length, loading, streaming]);
 
-  // Human studio TTS audio ONLY (zero browser Google Translate speech!)
+  // Human studio TTS audio with explicit timeout so voice button never hangs
   const fetchHumanVoiceAudio = async (rawText) => {
     const speakable = cleanTextForSpeech(rawText);
     if (!speakable) return null;
-    const headers = await buildApiHeaders(true);
-    const r = await fetch('/api/tts', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ text: String(rawText || '').slice(0, 1800), voice: voiceNameRef.current })
-    });
-    if (!r.ok) return null;
-    const data = await r.json().catch(() => ({}));
-    if (!data?.audioBase64) return null;
-    return `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
+    try {
+      const headers = await buildApiHeaders(true);
+      const r = await fetch('/api/tts', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ text: String(rawText || '').slice(0, 1400), voice: voiceNameRef.current }),
+        signal: controller.signal
+      });
+      if (!r.ok) return null;
+      const data = await r.json().catch(() => ({}));
+      if (!data?.audioBase64) return null;
+      return `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   useEffect(() => {
@@ -682,7 +691,7 @@ export default function App() {
 
     try {
       let audioUrl = null;
-      const retryDelays = [0, 1500];
+      const retryDelays = [0, 1200];
       for (let attempt = 0; attempt < retryDelays.length; attempt++) {
         const waitMs = retryDelays[Math.min(attempt, retryDelays.length - 1)];
         if (waitMs > 0) {
@@ -702,6 +711,19 @@ export default function App() {
         setMessages((prev) =>
           prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
         );
+        // Instant built-in Arabic speech fallback if server TTS is temporarily busy so the button NEVER feels dead!
+        try {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(speakable.slice(0, 900));
+            utter.lang = 'ar-EG';
+            utter.rate = 1.02;
+            window.speechSynthesis.speak(utter);
+            return;
+          }
+        } catch {
+          // ignore
+        }
         return;
       }
 
