@@ -2786,6 +2786,111 @@ app.get('/api/egyptian-reels', async (req, res) => {
   }
 });
 
+// Full-Video AI Safety Inspection (checks 6 keyframes across the entire video + caption via Gemini Vision)
+app.post('/api/review-reel-video', async (req, res) => {
+  try {
+    const user = await authenticateRequest(req);
+    if (!user) {
+      return res.status(401).json({ approved: false, reasonAr: 'سجّل بحساب Google الأول عشان تنشر ريل.' });
+    }
+    const caption = String(req.body?.caption || '').trim().slice(0, 200);
+    const rawFrames = Array.isArray(req.body?.frames) ? req.body.frames.slice(0, 6) : [];
+    if (rawFrames.length === 0) {
+      return res.status(400).json({ approved: false, reasonAr: 'تعذر قراءة إطارات الفيديو للفحص، جرّب فيديو تاني.' });
+    }
+
+    const validFrames = rawFrames
+      .map((f) => String(f || '').replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim())
+      .filter((b64) => b64.length > 50 && b64.length < 400000);
+
+    if (validFrames.length === 0) {
+      return res.status(400).json({ approved: false, reasonAr: 'إطارات الفيديو غير صالحة للفحص.' });
+    }
+
+    const keys = getAllApiKeys(req);
+    if (!keys.length) {
+      return res.status(503).json({ approved: false, reasonAr: 'خدمة الفحص بالذكاء الاصطناعي مشغولة لحظة.' });
+    }
+
+    const promptText = `You are the strict safety moderator for ChatEGY Reels (an Egyptian family-friendly social app).
+Inspect ALL ${validFrames.length} keyframes extracted across the ENTIRE duration of a user-uploaded video AND its caption:
+Caption: "${caption || '(no caption)'}"
+
+REJECT immediately (approved: false) if ANY single frame OR the caption contains:
+1. Nudity, sexually suggestive/revealing clothing, pornography, or erotic poses.
+2. Graphic violence, blood, gore, weapons used threateningly, self-harm, or dangerous stunts.
+3. Drugs, alcohol promotion, gambling, or illegal activity.
+4. Hate speech, religious insults, profanity/cursing, harassment, or extremist symbols.
+5. Scams, phishing links, or spam ads.
+
+APPROVE (approved: true) if ALL frames and caption are clean, safe, respectful, and appropriate for a general Egyptian audience (e.g. comedy, gaming, football, nature, music, everyday life, pets, cooking, tech).
+
+Respond ONLY with valid JSON (no markdown):
+{"approved": true, "reasonAr": "الفيديو سليم 100% وتمت الموافقة عليه"}
+or
+{"approved": false, "reasonAr": "<short clear Egyptian Arabic reason why it was rejected>"}`;
+
+    const parts = [
+      { text: promptText },
+      ...validFrames.map((b64) => ({
+        inlineData: { mimeType: 'image/jpeg', data: b64 }
+      }))
+    ];
+
+    const reviewModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    let parsedResult = null;
+
+    for (const apiKey of keys) {
+      const ai = new GoogleGenAI({ apiKey });
+      for (const modelName of reviewModels) {
+        try {
+          const genConfig = {
+            maxOutputTokens: 512,
+            responseMimeType: 'application/json'
+          };
+          if (modelName.startsWith('gemini-3')) {
+            genConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+          }
+          const resp = await ai.models.generateContent({
+            model: modelName,
+            contents: [{ role: 'user', parts }],
+            config: genConfig
+          });
+          const rawText = String(resp?.text || '').trim();
+          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const obj = JSON.parse(jsonMatch[0]);
+            if (typeof obj.approved === 'boolean') {
+              parsedResult = {
+                approved: obj.approved,
+                reasonAr:
+                  String(obj.reasonAr || '').trim().slice(0, 180) ||
+                  (obj.approved ? 'الفيديو سليم وتمت الموافقة عليه ✅' : 'الفيديو مخالف لشروط الأمان ❌')
+              };
+              break;
+            }
+          }
+        } catch {
+          // try next model/key
+        }
+      }
+      if (parsedResult) break;
+    }
+
+    if (!parsedResult) {
+      return res.status(503).json({
+        approved: false,
+        reasonAr: 'تعذر إتمام الفحص الكامل بالذكاء الاصطناعي حالياً — حاول تاني بعد ثواني.'
+      });
+    }
+
+    return res.json(parsedResult);
+  } catch (err) {
+    console.error('Review reel video error:', err);
+    return res.status(500).json({ approved: false, reasonAr: 'حصلت مشكلة أثناء فحص الفيديو بالذكاء الاصطناعي.' });
+  }
+});
+
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir));
 

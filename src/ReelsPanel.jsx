@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -20,8 +21,10 @@ import {
   Plus,
   RefreshCw,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   Volume2,
   VolumeX,
   X
@@ -29,21 +32,91 @@ import {
 import { db } from './firebase';
 
 const ADSTERRA_SMARTLINK = 'https://arwf.org/4/437960967760d47d438a2014021143ad';
+const MAX_VIDEO_BYTES = 4 * 1024 * 1024; // 4 MB
+const CHUNK_CHAR_SIZE = 500000;
 
-function extractYouTubeId(input) {
-  const raw = String(input || '').trim();
-  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-  const patterns = [
-    /youtube\.com\/shorts\/([A-Za-z0-9_-]{11})/i,
-    /youtube\.com\/watch\?[^#]*v=([A-Za-z0-9_-]{11})/i,
-    /youtu\.be\/([A-Za-z0-9_-]{11})/i,
-    /youtube\.com\/embed\/([A-Za-z0-9_-]{11})/i
-  ];
-  for (const re of patterns) {
-    const m = raw.match(re);
-    if (m && m[1]) return m[1];
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const parts = [];
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + step)));
   }
-  return '';
+  return btoa(parts.join(''));
+}
+
+function base64ToUint8Array(base64) {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+// Extract 6 evenly-spaced JPEG keyframes across the ENTIRE video duration for full AI safety inspection
+async function extractVideoKeyframes(file, count = 6) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = url;
+
+    const cleanup = () => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    };
+
+    video.onerror = () => {
+      cleanup();
+      reject(new Error('تعذر قراءة ملف الفيديو من جهازك.'));
+    };
+
+    video.onloadedmetadata = async () => {
+      try {
+        const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+        const canvas = document.createElement('canvas');
+        const maxW = 320;
+        const ratio = video.videoWidth && video.videoHeight ? video.videoHeight / video.videoWidth : 1.5;
+        canvas.width = maxW;
+        canvas.height = Math.max(180, Math.min(560, Math.round(maxW * ratio)));
+        const ctx = canvas.getContext('2d');
+        const frames = [];
+
+        const fractions = [0.08, 0.25, 0.42, 0.6, 0.78, 0.94].slice(0, count);
+        for (const frac of fractions) {
+          const targetTime = Math.min(Math.max(0.05, duration * frac), Math.max(0.05, duration - 0.05));
+          await new Promise((resSeek) => {
+            const onSeeked = () => {
+              video.removeEventListener('seeked', onSeeked);
+              resSeek();
+            };
+            video.addEventListener('seeked', onSeeked);
+            video.currentTime = targetTime;
+            setTimeout(() => {
+              video.removeEventListener('seeked', onSeeked);
+              resSeek();
+            }, 1500);
+          });
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            frames.push(canvas.toDataURL('image/jpeg', 0.68));
+          }
+        }
+        cleanup();
+        resolve(frames);
+      } catch (err) {
+        cleanup();
+        reject(err);
+      }
+    };
+  });
 }
 
 function ReelItemCard({
@@ -59,12 +132,77 @@ function ReelItemCard({
   const [commentsCount, setCommentsCount] = useState(0);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
-  const iframeRef = useRef(null);
+  const [uploadedBlobUrl, setUploadedBlobUrl] = useState('');
+  const [loadingVideo, setLoadingVideo] = useState(false);
 
+  const iframeRef = useRef(null);
+  const videoElRef = useRef(null);
+
+  const isUploadedReel = reel.mediaType === 'upload';
+
+  // Load chunked uploaded video from Firestore when this Reel becomes active
+  useEffect(() => {
+    if (!isUploadedReel || !isActive || uploadedBlobUrl) return undefined;
+    let cancelled = false;
+    setLoadingVideo(true);
+    (async () => {
+      try {
+        const snap = await getDocs(collection(db, 'reels', reel.id, 'chunks'));
+        if (cancelled) return;
+        const ordered = snap.docs
+          .map((d) => d.data())
+          .sort((a, b) => (a.index || 0) - (b.index || 0));
+        if (ordered.length === 0) return;
+        const fullB64 = ordered.map((c) => c.data || '').join('');
+        const bytes = base64ToUint8Array(fullB64);
+        const blob = new Blob([bytes], { type: reel.mimeType || 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        if (!cancelled) {
+          setUploadedBlobUrl(url);
+        } else {
+          URL.revokeObjectURL(url);
+        }
+      } catch (err) {
+        console.warn('Load uploaded reel error:', err);
+      } finally {
+        if (!cancelled) setLoadingVideo(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isUploadedReel, isActive, reel.id, reel.mimeType, uploadedBlobUrl]);
+
+  // Revoke blob URL on unmount
+  useEffect(() => {
+    return () => {
+      if (uploadedBlobUrl) {
+        try {
+          URL.revokeObjectURL(uploadedBlobUrl);
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [uploadedBlobUrl]);
+
+  // Sync native <video> play/pause when scrolling between reels
   useEffect(() => {
     setPaused(false);
     setMuted(false);
-  }, [isActive, reel.videoId]);
+    const v = videoElRef.current;
+    if (!v) return;
+    if (isActive) {
+      v.muted = false;
+      v.play().catch(() => {
+        v.muted = true;
+        setMuted(true);
+        v.play().catch(() => {});
+      });
+    } else {
+      v.pause();
+    }
+  }, [isActive, uploadedBlobUrl]);
 
   const postPlayerCmd = (func) => {
     try {
@@ -78,6 +216,16 @@ function ReelItemCard({
   };
 
   const togglePlayPause = () => {
+    if (isUploadedReel && videoElRef.current) {
+      if (videoElRef.current.paused) {
+        videoElRef.current.play().catch(() => {});
+        setPaused(false);
+      } else {
+        videoElRef.current.pause();
+        setPaused(true);
+      }
+      return;
+    }
     if (paused) {
       postPlayerCmd('playVideo');
       setPaused(false);
@@ -89,6 +237,12 @@ function ReelItemCard({
 
   const toggleMute = (e) => {
     e.stopPropagation();
+    if (isUploadedReel && videoElRef.current) {
+      const next = !muted;
+      videoElRef.current.muted = next;
+      setMuted(next);
+      return;
+    }
     if (muted) {
       postPlayerCmd('unMute');
       setMuted(false);
@@ -132,7 +286,23 @@ function ReelItemCard({
   return (
     <article className="reel-slide">
       <div className="reel-media-wrap">
-        {isActive ? (
+        {isUploadedReel ? (
+          uploadedBlobUrl ? (
+            <video
+              ref={videoElRef}
+              className="reel-native-video"
+              src={uploadedBlobUrl}
+              autoPlay={isActive}
+              loop
+              playsInline
+              muted={muted}
+            />
+          ) : (
+            <div className="community-empty">
+              {loadingVideo ? 'جاري تحميل الفيديو... 🎬' : 'اضغط للتشغيل 🎬'}
+            </div>
+          )
+        ) : isActive ? (
           <iframe
             ref={iframeRef}
             className="reel-iframe"
@@ -166,7 +336,7 @@ function ReelItemCard({
         </div>
       </div>
 
-      {/* Clean Native ChatEGY Bottom Caption (only for community-posted reels or clean Egyptian tag) */}
+      {/* Clean Native ChatEGY Bottom Caption for user-published reels */}
       {!reel.isStarter && (
         <div className="reel-overlay-bottom">
           <div className="reel-author-row">
@@ -254,16 +424,21 @@ function ReelSponsorAdSlide() {
   );
 }
 
-export default function ReelsPanel({ user, isOwner }) {
+export default function ReelsPanel({ user, isOwner, buildApiHeaders }) {
   const [reels, setReels] = useState([]);
   const [egyptianReels, setEgyptianReels] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [publishOpen, setPublishOpen] = useState(false);
-  const [videoInput, setVideoInput] = useState('');
+
+  // Gallery upload + AI moderation states
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedPreviewUrl, setSelectedPreviewUrl] = useState('');
   const [captionInput, setCaptionInput] = useState('');
-  const [publishing, setPublishing] = useState(false);
+  const [publishStage, setPublishStage] = useState(''); // '' | 'scanning' | 'uploading'
+  const [reviewMsg, setReviewMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const fileInputRef = useRef(null);
 
   // Comments drawer
   const [commentReel, setCommentReel] = useState(null);
@@ -291,6 +466,12 @@ export default function ReelsPanel({ user, isOwner }) {
   useEffect(() => {
     loadEgyptianReels(false);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    };
+  }, [selectedPreviewUrl]);
 
   // Subscribe to community reels
   useEffect(() => {
@@ -325,7 +506,7 @@ export default function ReelsPanel({ user, isOwner }) {
 
   // Interleave an in-feed Sponsor Ad card after every 3 reels!
   const feedItems = useMemo(() => {
-    const seenIds = new Set(reels.map((r) => r.videoId));
+    const seenIds = new Set(reels.map((r) => r.videoId).filter(Boolean));
     const merged = [
       ...reels,
       ...egyptianReels.filter((r) => !seenIds.has(r.videoId))
@@ -340,7 +521,6 @@ export default function ReelsPanel({ user, isOwner }) {
     return out;
   }, [reels, egyptianReels]);
 
-  // Track currently visible slide on scroll
   const handleFeedScroll = () => {
     const el = feedRef.current;
     if (!el || el.clientHeight === 0) return;
@@ -358,34 +538,78 @@ export default function ReelsPanel({ user, isOwner }) {
     setActiveIndex(clamped);
   };
 
-  const handlePublishReel = async (e) => {
-    e?.preventDefault();
-    if (!user || publishing) return;
-    const rawInput = videoInput.trim();
-    const caption = captionInput.trim().slice(0, 160);
-    if (!rawInput || !caption) {
-      setErrorMsg('اكتب رابط فيديو يوتيوب (أو اسم الفيديو) ووصف قصير للريل.');
+  const handlePickVideoFile = (e) => {
+    setErrorMsg('');
+    setReviewMsg('');
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowedTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
+    const normalizedType = allowedTypes.includes(file.type) ? file.type : 'video/mp4';
+    if (!file.type.startsWith('video/')) {
+      setErrorMsg('اختار ملف فيديو صحيح من المعرض (MP4 أو WebM).');
       return;
     }
-    setPublishing(true);
+    if (file.size > MAX_VIDEO_BYTES) {
+      setErrorMsg('حجم الفيديو أكبر من 4 ميجا — اختار فيديو قصير (10 لـ 30 ثانية) عشان يتفحص وينزل سريع!');
+      return;
+    }
+    if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+    setSelectedFile({ file, mimeType: normalizedType });
+    setSelectedPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handlePublishReel = async (e) => {
+    e?.preventDefault();
+    if (!user || publishStage) return;
+    const caption = captionInput.trim().slice(0, 160);
+    if (!selectedFile?.file) {
+      setErrorMsg('اختار فيديو من المعرض الأول.');
+      return;
+    }
+    if (!caption) {
+      setErrorMsg('اكتب وصف قصير حلو للريل.');
+      return;
+    }
+
     setErrorMsg('');
+    setReviewMsg('🔍 جاري استخراج لقطات من أول الفيديو لآخره وفحصها بالذكاء الاصطناعي...');
+    setPublishStage('scanning');
+
     try {
-      let videoId = extractYouTubeId(rawInput);
-      // If user typed a title instead of a URL, search YouTube via /api/search-song!
-      if (!videoId) {
-        const resp = await fetch('/api/search-song', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: rawInput })
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (resp.ok && data.videoId) {
-          videoId = data.videoId;
-        }
+      // 1. Extract 6 keyframes across the ENTIRE video duration
+      const frames = await extractVideoKeyframes(selectedFile.file, 6);
+      if (!frames || frames.length === 0) {
+        throw new Error('تعذر فحص الفيديو، جرّب فيديو MP4 تاني.');
       }
-      if (!videoId) {
-        setErrorMsg('حط رابط YouTube Shorts أو YouTube صحيح (أو اكتب اسم الفيديو عشان نجيبه).');
+
+      // 2. Send all 6 frames + caption to server Gemini Vision moderation
+      const headers = buildApiHeaders
+        ? await buildApiHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json' };
+      const resp = await fetch('/api/review-reel-video', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ frames, caption })
+      });
+      const review = await resp.json().catch(() => ({}));
+      if (!resp.ok || review.approved !== true) {
+        setReviewMsg('');
+        setErrorMsg(`❌ تم رفض الفيديو بعد فحص الـ AI: ${review.reasonAr || 'محتوى غير مناسب للنشر.'}`);
         return;
+      }
+
+      // 3. Approved! Split into chunks and publish to Firestore
+      setReviewMsg('✅ الفيديو سليم 100%! جاري رفعه ونشره لكل الناس...');
+      setPublishStage('uploading');
+
+      const buffer = await selectedFile.file.arrayBuffer();
+      const base64 = arrayBufferToBase64(buffer);
+      const chunks = [];
+      for (let i = 0; i < base64.length; i += CHUNK_CHAR_SIZE) {
+        chunks.push(base64.slice(i, i + CHUNK_CHAR_SIZE));
+      }
+      if (chunks.length === 0 || chunks.length > 12) {
+        throw new Error('حجم الفيديو كبير جداً بعد التجهيز — اختار فيديو أصغر شوية.');
       }
 
       const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
@@ -393,25 +617,43 @@ export default function ReelsPanel({ user, isOwner }) {
         typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
           ? user.photoURL.slice(0, 512)
           : '';
+      const now = Date.now();
 
-      await addDoc(collection(db, 'reels'), {
-        videoId,
+      const reelRef = await addDoc(collection(db, 'reels'), {
+        mediaType: 'upload',
+        videoId: '',
+        mimeType: selectedFile.mimeType,
+        chunkCount: chunks.length,
         caption,
         authorUid: user.uid,
         authorName: safeName,
         authorPhoto: safePhoto,
-        createdAt: Date.now()
+        createdAt: now
       });
 
-      setVideoInput('');
+      for (let idx = 0; idx < chunks.length; idx += 1) {
+        await setDoc(doc(db, 'reels', reelRef.id, 'chunks', String(idx)), {
+          index: idx,
+          data: chunks[idx],
+          authorUid: user.uid,
+          createdAt: Date.now()
+        });
+      }
+
+      // Reset & jump to top
+      setSelectedFile(null);
+      if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+      setSelectedPreviewUrl('');
       setCaptionInput('');
+      setReviewMsg('');
       setPublishOpen(false);
       scrollToSlide(0);
     } catch (err) {
-      console.warn('Publish reel error:', err);
-      setErrorMsg('تعذر نشر الريل حالياً، جرب تاني.');
+      console.warn('Publish gallery reel error:', err);
+      setReviewMsg('');
+      setErrorMsg(err?.message || 'تعذر نشر الفيديو حالياً، جرّب تاني.');
     } finally {
-      setPublishing(false);
+      setPublishStage('');
     }
   };
 
@@ -487,7 +729,11 @@ export default function ReelsPanel({ user, isOwner }) {
           <button
             type="button"
             className="reels-publish-btn"
-            onClick={() => setPublishOpen(true)}
+            onClick={() => {
+              setErrorMsg('');
+              setReviewMsg('');
+              setPublishOpen(true);
+            }}
           >
             <Plus size={14} />
             <span>نشر ريل</span>
@@ -522,38 +768,86 @@ export default function ReelsPanel({ user, isOwner }) {
         )}
       </div>
 
-      {/* Publish Reel Modal */}
+      {/* Publish Reel From Gallery + Full AI Safety Check Sheet */}
       {publishOpen && (
-        <div className="reels-sheet-backdrop" onClick={() => setPublishOpen(false)}>
+        <div className="reels-sheet-backdrop" onClick={() => !publishStage && setPublishOpen(false)}>
           <form
             className="reels-sheet"
             onClick={(e) => e.stopPropagation()}
             onSubmit={handlePublishReel}
           >
             <div className="reels-sheet-head">
-              <h4>🎬 نشر ريل جديد لكل الناس</h4>
-              <button type="button" className="icon-btn" onClick={() => setPublishOpen(false)}>
+              <h4>🎬 نشر ريل من المعرض</h4>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={Boolean(publishStage)}
+                onClick={() => setPublishOpen(false)}
+              >
                 <X size={16} />
               </button>
             </div>
+
+            <div className="reel-ai-guard-note">
+              <ShieldCheck size={15} color="#34d399" />
+              <span>كل فيديو بيتفحص بالكامل بالذكاء الاصطناعي قبل النشر للتأكد من أمانه 100%</span>
+            </div>
+
             <input
-              type="text"
-              className="community-input"
-              placeholder="رابط YouTube Shorts / YouTube أو اكتب اسم الفيديو..."
-              value={videoInput}
-              onChange={(e) => setVideoInput(e.target.value)}
+              ref={fileInputRef}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
+              style={{ display: 'none' }}
+              onChange={handlePickVideoFile}
             />
+
+            <button
+              type="button"
+              className="reel-gallery-pick-btn"
+              disabled={Boolean(publishStage)}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload size={17} />
+              <span>
+                {selectedFile
+                  ? `تم اختيار الفيديو (${(selectedFile.file.size / (1024 * 1024)).toFixed(1)} MB) — اضغط للتغيير`
+                  : 'اختار فيديو من معرض التليفون (أقل من 4 ميجا)'}
+              </span>
+            </button>
+
+            {selectedPreviewUrl && (
+              <video
+                src={selectedPreviewUrl}
+                className="reel-upload-preview"
+                controls
+                playsInline
+                muted
+              />
+            )}
+
             <input
               type="text"
               className="community-input"
-              placeholder="اكتب وصف حلو للريل (مثال: أجمد لقطة في الجيم 🔥)..."
+              placeholder="اكتب وصف حلو للريل..."
               value={captionInput}
               maxLength={160}
+              disabled={Boolean(publishStage)}
               onChange={(e) => setCaptionInput(e.target.value)}
             />
+
+            {reviewMsg && <div className="community-notice">{reviewMsg}</div>}
             {errorMsg && <div className="community-error">{errorMsg}</div>}
-            <button type="submit" className="btn-primary" disabled={publishing}>
-              {publishing ? 'جاري النشر...' : 'نشر الريل الآن 🚀'}
+
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={Boolean(publishStage) || !selectedFile || !captionInput.trim()}
+            >
+              {publishStage === 'scanning'
+                ? '🔍 جاري الفحص الكامل بالـ AI...'
+                : publishStage === 'uploading'
+                  ? '🚀 جاري النشر...'
+                  : 'فحص ونشر الفيديو 🛡️🚀'}
             </button>
           </form>
         </div>

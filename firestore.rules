@@ -1543,10 +1543,11 @@ service cloud.firestore {
     }
 
     function isValidReel(data) {
-      return hasRequiredFields(data, ['videoId', 'caption', 'authorUid', 'authorName', 'authorPhoto', 'createdAt'])
-        && hasOnlyAllowedFields(data, ['videoId', 'caption', 'authorUid', 'authorName', 'authorPhoto', 'createdAt'])
-        && data.videoId is string
-        && data.videoId.matches('^[A-Za-z0-9_-]{11}$')
+      return hasRequiredFields(data, ['caption', 'authorUid', 'authorName', 'authorPhoto', 'createdAt'])
+        && hasOnlyAllowedFields(data, [
+          'videoId', 'mediaType', 'mimeType', 'chunkCount',
+          'caption', 'authorUid', 'authorName', 'authorPhoto', 'createdAt'
+        ])
         && data.caption is string
         && data.caption.trim().size() >= 1
         && data.caption.size() <= 160
@@ -1558,6 +1559,43 @@ service cloud.firestore {
         && data.authorPhoto is string
         && data.authorPhoto.size() <= 512
         && (data.authorPhoto == '' || data.authorPhoto == request.auth.token.get('picture', ''))
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000
+        && (
+          (
+            // Uploaded gallery video reel
+            hasRequiredFields(data, ['mediaType', 'videoId', 'mimeType', 'chunkCount'])
+            && data.mediaType == 'upload'
+            && data.videoId == ''
+            && data.mimeType in ['video/mp4', 'video/webm', 'video/quicktime']
+            && data.chunkCount is int
+            && data.chunkCount >= 1
+            && data.chunkCount <= 12
+          )
+          || (
+            // Legacy YouTube videoId reel (upload-only fields forbidden)
+            !('mimeType' in data)
+            && !('chunkCount' in data)
+            && data.get('mediaType', 'youtube') == 'youtube'
+            && data.get('videoId', '') is string
+            && data.get('videoId', '').matches('^[A-Za-z0-9_-]{11}$')
+          )
+        );
+    }
+
+    function isValidReelChunk(data, chunkId) {
+      return hasRequiredFields(data, ['index', 'data', 'authorUid', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['index', 'data', 'authorUid', 'createdAt'])
+        && data.index is int
+        && data.index >= 0
+        && data.index < 12
+        && chunkId == string(data.index)
+        && data.data is string
+        && data.data.size() >= 1
+        && data.data.size() <= 650000
+        && data.authorUid is string
+        && data.authorUid == request.auth.uid
         && data.createdAt is int
         && data.createdAt <= request.time.toMillis() + 60000
         && data.createdAt >= request.time.toMillis() - 300000;
@@ -1603,6 +1641,22 @@ service cloud.firestore {
 
       allow delete: if isAdmin()
         || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+
+      match /chunks/{chunkId} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && exists(/databases/$(database)/documents/reels/$(reelId))
+          && get(/databases/$(database)/documents/reels/$(reelId)).data.authorUid == request.auth.uid
+          && get(/databases/$(database)/documents/reels/$(reelId)).data.get('mediaType', '') == 'upload'
+          && isValidReelChunk(request.resource.data, chunkId)
+          && request.resource.data.index < get(/databases/$(database)/documents/reels/$(reelId)).data.get('chunkCount', 0);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+      }
 
       match /likes/{likeUid} {
         allow get, list: if isAuthenticated();

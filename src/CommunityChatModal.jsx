@@ -1869,7 +1869,7 @@ export default function CommunityChatModal({
                 </button>
               </div>
             ) : section === 'reels' ? (
-              <ReelsPanel user={user} isOwner={isOwner} />
+              <ReelsPanel user={user} isOwner={isOwner} buildApiHeaders={buildApiHeaders} />
             ) : section === 'groups' ? (
               <GroupChatPanel
                 user={user}
