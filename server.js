@@ -232,7 +232,7 @@ async function getCreditStatus(req, user, walletOverride = undefined) {
     return {
       isGuest: false,
       isUnlimited: true,
-      vipLabel: isMainOwner ? 'حساب المطوّر' : 'صاحب المطوّر VIP 👑',
+      vipLabel: isMainOwner ? 'حساب المطوّر' : 'العبيط صاحب المطوّر 😂',
       plan: isMainOwner ? 'developer_vip' : 'friend_vip',
       credits: 999999,
       dailyFreeRemaining: FREE_DAILY_CREDITS,
