@@ -43,6 +43,7 @@ import {
 import { db } from './firebase';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
+import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -917,6 +918,9 @@ export default function GroupChatPanel({
           attachments: currentAtts
         })
       });
+      if (resp.status === 413) {
+        throw new Error('حجم المحاضرة أكبر من 3.5 ميجا — جرّب ترفع ملف أصغر أو صفحة صفحة!');
+      }
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.reply) {
         throw new Error(data.error || 'تعذر استدعاء شات إيجي');
@@ -959,8 +963,12 @@ export default function GroupChatPanel({
         createdAt: Date.now()
       });
       setDraft('');
-      if (/(@شات\s*ايجي|@شات\s*إيجي|@ai|يا\s*شات\s*ايجي|يا\s*شات\s*إيجي)/i.test(clean)) {
-        summonAiInGroup(clean);
+      const isStudyRoom = studyOnly || /📚|مذاكر/i.test(activeGroup.name || '');
+      if (
+        /(@شات\s*ايجي|@شات\s*إيجي|@ai|يا\s*شات\s*ايجي|يا\s*شات\s*إيجي)/i.test(clean) ||
+        (isStudyRoom && /(?:اشرح|شرح|لخص|فهمني|فهّمني|امتحان|mcq|اسئلة|أسئلة|كويز|سلايد)/i.test(clean))
+      ) {
+        summonAiInGroup(clean, isStudyRoom);
       }
     } catch {
       setErrorMsg('تعذر إرسال الرسالة في المجموعة.');
@@ -1401,7 +1409,17 @@ export default function GroupChatPanel({
                     </button>
                   )}
                 </div>
-                <div className="community-bubble-text" style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+                <div className="community-bubble-text" style={{ whiteSpace: 'pre-wrap' }}>
+                  {m.isAi
+                    ? parseMessageSegments(m.text).map((seg, sIdx) =>
+                        seg.type === 'mcq' ? (
+                          <InteractiveMcqCard key={sIdx} quiz={seg.data} />
+                        ) : seg.type === 'text' ? (
+                          <div key={sIdx}>{seg.content}</div>
+                        ) : null
+                      )
+                    : m.text}
+                </div>
               </div>
             </div>
           );

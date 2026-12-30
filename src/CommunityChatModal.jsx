@@ -57,6 +57,7 @@ import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
+import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -1676,7 +1677,17 @@ export default function CommunityChatModal({
                     </button>
                   )}
                 </div>
-                <div className="community-bubble-text" style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+                <div className="community-bubble-text" style={{ whiteSpace: 'pre-wrap' }}>
+                  {m.isAi
+                    ? parseMessageSegments(m.text).map((seg, sIdx) =>
+                        seg.type === 'mcq' ? (
+                          <InteractiveMcqCard key={sIdx} quiz={seg.data} />
+                        ) : seg.type === 'text' ? (
+                          <div key={sIdx}>{seg.content}</div>
+                        ) : null
+                      )
+                    : m.text}
+                </div>
               </div>
             </div>
           );

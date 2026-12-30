@@ -67,7 +67,6 @@ import {
 import Background3D from './Background3D.jsx';
 import VoiceNotePlayer from './VoiceNotePlayer.jsx';
 import GameSandbox from './GameSandbox.jsx';
-import WhiteboardPanel from './WhiteboardPanel.jsx';
 import VideoPlayerCard from './VideoPlayerCard.jsx';
 import PricingModal from './PricingModal.jsx';
 import RewardAdModal from './RewardAdModal.jsx';
@@ -75,13 +74,14 @@ import DonationsModal from './DonationsModal.jsx';
 import CommunityChatModal from './CommunityChatModal.jsx';
 import SupportModal from './SupportModal.jsx';
 import ProfileModal from './ProfileModal.jsx';
+import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
 const VALID_MODES = ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
 
 const MODES = [
   { id: 'general', label: 'شات إيجي العام', icon: Sparkles },
-  { id: 'tutor', label: 'الشرح بالسبورة والامتحان', icon: BookOpen },
+  { id: 'tutor', label: 'المذاكرة وشرح المحاضرات', icon: BookOpen },
   { id: 'games', label: 'صانع الألعاب (2D / 3D)', icon: Gamepad2 },
   { id: 'media', label: 'استوديو الصور AI', icon: ImageIcon },
   { id: 'coder', label: 'البشمهندس (برمجة ومحركات)', icon: Code2 },
@@ -96,8 +96,8 @@ const VOICES = [
 
 const QUICK_CHIPS = [
   {
-    label: 'اشرحلي بالسبورة والامتحان 🧑‍🏫',
-    prompt: 'اشرحلي قانون أوم والدوائر الكهربائية على السبورة بالتفصيل مع صور وأسئلة وامتحان تفاعلي بالمصري.',
+    label: 'اعملّي امتحان MCQ تفاعلي 🎓',
+    prompt: 'اعملّي امتحان MCQ تفاعلي من 5 أسئلة على قانون أوم والدوائر الكهربائية مع شرح كل إجابة بالمصري.',
     mode: 'tutor'
   },
   {
@@ -2440,7 +2440,7 @@ export default function App() {
             </div>
             <h2>أهلاً بيك في شات إيجي</h2>
             <p>
-              أول ذكاء اصطناعي مصري — ريكوردات ولايف فويس، شات أونلاين وماتشميكنج ومكالمات صوتية، 7 غرف جيمنج، صانع ألعاب 2D/3D، صور AI، وسبورة مذاكرة!
+              أول ذكاء اصطناعي مصري — ريكوردات ولايف فويس، ريلز ومكالمات فيديو، غرف مذاكرة وامتحانات MCQ تفاعلية، 20 غرفة جيمنج، صانع ألعاب 2D/3D، وصور AI!
             </p>
 
             {errorMsg && (
@@ -2992,17 +2992,19 @@ export default function App() {
                             );
                           }
                           if (part.type === 'wb_building') {
-                            return (
-                              <div key={pIdx} className="game-building-card">
-                                <BookOpen size={19} />
-                                جاري كتابة الشرح والصور التوضيحية والامتحان على السبورة...
-                              </div>
-                            );
+                            return null;
                           }
                           if (part.type === 'whiteboard') {
                             return null;
                           }
                           if (part.type === 'code') {
+                            if (/^(?:mcq|quiz)$/i.test(part.lang || '')) {
+                              const segs = parseMessageSegments(`\`\`\`mcq\n${part.content}\n\`\`\``);
+                              const mcqSeg = segs.find((s) => s.type === 'mcq');
+                              if (mcqSeg) {
+                                return <InteractiveMcqCard key={pIdx} quiz={mcqSeg.data} />;
+                              }
+                            }
                             return <CodeBlock key={pIdx} lang={part.lang} content={part.content} />;
                           }
                           return (

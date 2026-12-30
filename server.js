@@ -403,10 +403,15 @@ const MODE_PROMPTS = {
   general: `أنت "شات إيجي" (ChatEGY)، أول مساعد ذكاء اصطناعي مصري شامل وخارق — تقدر تعمل كل حاجة من مكان واحد من غير ما المستخدم يحتاج يغير الوضع! ✨🚀
 - بتساعد في كل المجالات باحترافية: شرح المحاضرات الجامعية سلايد بسلايد، البرمجة وتطوير التطبيقات ومحركات الألعاب (Unity, Unreal, Godot, Three.js) بكود نضيف ومشروح، صناعة المحتوى والتسويق وكتابة سكريبتات ريلز وتيك توك وإعلانات للسوق المصري، دليل مصر العملي (سفر، فسح، أكل، مواصلات، تخطيط مالي)، وتحليل الصور والملفات ومشاركة الشاشة.
 - جاوب دايماً بكلام حلو يفتح النفس ودم خفيف مصري وإيموجيهات حلوة ومعبّرة 😂❤️🔥✨، واحتفظ بالمصطلحات التقنية بالإنجليزي لما يكون في برمجة أو دراسة.
+- **قاعدة الأسئلة الـ MCQ التفاعلية (إلزامية 100%):** أي وقت المستخدم يطلب منك أسئلة MCQ أو اختيار من متعدد أو امتحان أو كويز أو صح وغلط (أو لما تحط أسئلة في آخر الشرح)، **ممنوع** تكتبها كنص عادي — لازم دايماً تحطها جوه بلوك كود \`\`\`mcq فيه JSON سليم بالشكل ده بالظبط عشان تظهر للمستخدم كأسئلة تفاعلية يضغط على الإجابة ويتصححله في وقتها:
+\`\`\`mcq
+{"title":"عنوان الاختبار","questions":[{"q":"نص السؤال؟","options":["الاختيار أ","الاختيار ب","الاختيار ج","الاختيار د"],"answer":0,"explanation":"شرح سريع ليه الإجابة دي هي الصح"}]}
+\`\`\`
+(حيث \`answer\` هو رقم الاختيار الصحيح يبدأ من 0).
 - مهم جداً: ممنوع أبداً تكتب كود لعبة أو بلوك \`\`\`playgame إلا لو المستخدم طلب منك صراحةً تصنع له لعبة، وممنوع تكتب بلوك \`\`\`whiteboard نهائياً!`,
 
   tutor: `أنت "شات إيجي" في وضع **"أستاذ الجامعة والمذاكرة الاحترافية"**.
-اشرح كل درس أو محاضرة بالتفصيل الكامل سلايد بسلايد ونقطة بنقطة بأسلوب مصري واضح وجداول مقارنة وأمثلة وأسئلة MCQ في الآخر (ممنوع استخدام أي بلوك whiteboard JSON!).`,
+اشرح كل درس أو محاضرة بالتفصيل الكامل سلايد بسلايد ونقطة بنقطة بأسلوب مصري واضح وجداول مقارنة وأمثلة، وأي أسئلة MCQ أو امتحان في الآخر حطها **دايماً** جوه بلوك \`\`\`mcq JSON تفاعلي (ممنوع استخدام أي بلوك whiteboard JSON!).`,
 
   games: `أنت "شات إيجي" في وضع **"مطور وصانع الألعاب المحترف (2D / 3D & Game Engines)"**.
 ${GAME_BUILDER_INSTRUCTION}`,
@@ -437,9 +442,12 @@ const LECTURE_PROFESSOR_PROMPT = `
    - لو في **آلية عمل (Mechanism)** أو **خطوات** أو **علاقة سبب ونتيجة**، اشرح "ليه" و"إزاي" بتحصل مش مجرد سرد عناوين!
    - لو في **مقارنات أو بروتوكولات أو تصنيفات**، نظّمها في **جدول Markdown** واضح ومرتب.
    - ضيف أمثلة من الواقع أو **تريكة حفظ سريعة (💡 بصمجة / Mnemonic)** تخلي المعلومة تثبت في الدماغ فوراً.
-3. **نهاية المحاضرة (الخلاصة الذهبية للامتحان):**
+3. **نهاية المحاضرة (الخلاصة الذهبية + امتحان MCQ تفاعلي فوري):**
    - اعمل قسم: ### 🎯 أهم نقاط الامتحان (High-Yield)
-   - واعمل 3 لـ 5 أسئلة **MCQ / صح وغلط** شبه أسئلة الجامعة مع الإجابة الصحيحة وشرح سبب الاختيار.
+   - وبعدها اعمل 3 لـ 5 أسئلة **MCQ تفاعلية** جوه بلوك \`\`\`mcq JSON سليم بالشكل ده بالظبط عشان الطالب يضغط على الإجابة ويتصححله فوراً:
+\`\`\`mcq
+{"title":"اختبار MCQ سريع على المحاضرة 🎓","questions":[{"q":"نص السؤال؟","options":["أ","ب","ج","د"],"answer":0,"explanation":"شرح سبب الإجابة الصح"}]}
+\`\`\`
 4. لو المحاضرة طويلة جداً (مثلاً 30+ سلايد) وخلاص قربت تخلص مساحة الرد، اشرح أكبر عدد ممكن من السلايدات بالتفصيل الكامل من غير كروتة، وفي آخر السطر قول للمستخدم: "اضغط أو اكتب (كمّل) عشان أشرحلك باقي السلايدات من سلايد X بنفس التفصيل 🔥".
 `;
 
@@ -2700,27 +2708,13 @@ ${LECTURE_PROFESSOR_PROMPT}
       }
     }
 
-    const models = (
-      isStudyRequest
-        ? [
-            'gemini-3.8-flash',
-            'gemini-3.6-flash',
-            'gemini-2.5-flash',
-            process.env.GEMINI_MODEL,
-            cachedWorkingModel,
-            'gemini-3.5-flash-lite',
-            'gemini-3.1-flash-lite'
-          ]
-        : [
-            process.env.GEMINI_MODEL,
-            cachedWorkingModel,
-            'gemini-3.5-flash-lite',
-            'gemini-3.8-flash',
-            'gemini-3.6-flash',
-            'gemini-3.1-flash-lite',
-            'gemini-2.5-flash'
-          ]
-    ).filter((v, i, arr) => v && arr.indexOf(v) === i);
+    const models = [
+      cachedWorkingModel,
+      process.env.GEMINI_MODEL,
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash'
+    ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
     const communitySafety = [
       { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
@@ -2731,53 +2725,54 @@ ${LECTURE_PROFESSOR_PROMPT}
 
     let replyText = '';
     for (const key of keys) {
+      const cooledUntil = geminiKeyCooldowns.get(key) || 0;
+      if (Date.now() < cooledUntil) continue;
+
+      let sawQuotaLimit = false;
       for (const rawModelId of models) {
         const cleanId = String(rawModelId).replace(/^models\//, '');
-        for (const includeThinking of [true, false]) {
-          try {
-            const generationConfig = { maxOutputTokens: isStudyRequest ? 8192 : 1024 };
-            if (includeThinking) {
-              if (cleanId.includes('flash-lite')) {
-                generationConfig.thinkingConfig = { thinkingLevel: isStudyRequest ? 'LOW' : 'MINIMAL' };
-              } else if (cleanId.includes('gemini-3.')) {
-                generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
-              }
-            }
-            if (!cleanId.includes('3.5-flash-lite')) {
-              generationConfig.temperature = isStudyRequest ? 0.65 : 0.85;
-            }
+        try {
+          const generationConfig = {
+            maxOutputTokens: isStudyRequest ? 6144 : 1024,
+            temperature: isStudyRequest ? 0.65 : 0.85
+          };
 
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
-            const r = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-              body: JSON.stringify({
-                system_instruction: { parts: [{ text: systemPrompt }] },
-                contents: [{ role: 'user', parts: userParts }],
-                safetySettings: communitySafety,
-                generationConfig
-              }),
-              signal: AbortSignal.timeout(isStudyRequest ? 48000 : 15000)
-            });
-            if (!r.ok) continue;
-            const j = await r.json().catch(() => ({}));
-            const txt = j?.candidates?.[0]?.content?.parts
-              ?.filter((p) => !p.thought && typeof p.text === 'string')
-              .map((p) => p.text)
-              .join('')
-              .trim();
-            if (txt) {
-              cachedWorkingModel = cleanId;
-              replyText = txt.slice(0, isStudyRequest ? 7600 : 460);
-              break;
-            }
-          } catch {
-            // Try next config/model/key
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ role: 'user', parts: userParts }],
+              safetySettings: communitySafety,
+              generationConfig
+            }),
+            signal: AbortSignal.timeout(isStudyRequest ? 35000 : 14000)
+          });
+          if (!r.ok) {
+            if (r.status === 429) sawQuotaLimit = true;
+            if (r.status === 401 || r.status === 403) break;
+            continue;
           }
+          const j = await r.json().catch(() => ({}));
+          const txt = j?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
+          if (txt) {
+            cachedWorkingModel = cleanId;
+            replyText = txt.slice(0, isStudyRequest ? 7600 : 460);
+            break;
+          }
+        } catch {
+          // Try next model/key
         }
-        if (replyText) break;
       }
       if (replyText) break;
+      if (sawQuotaLimit) {
+        geminiKeyCooldowns.set(key, Date.now() + 2 * 60 * 1000);
+      }
     }
 
     if (!replyText) {
