@@ -1842,6 +1842,16 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                 user={user}
                 isOwner={isOwner}
                 buildApiHeaders={buildApiHeaders}
+                friendsList={friendChats
+                  .map((fc) => {
+                    const otherId = fc.participantIds?.find((id) => id !== user?.uid);
+                    if (!otherId) return null;
+                    return {
+                      uid: otherId,
+                      name: fc.participantNames?.[otherId] || 'صديق'
+                    };
+                  })
+                  .filter(Boolean)}
               />
             ) : section === 'voice' ? (
               <VoiceRoomsPanel

@@ -30,6 +30,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  UserPlus,
   Users,
   Video,
   VideoOff,
@@ -100,10 +101,13 @@ function GroupVideoTile({ stream, label, muted = false }) {
   );
 }
 
-export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
+export default function GroupChatPanel({ user, isOwner, buildApiHeaders, friendsList = [] }) {
   const [groups, setGroups] = useState([]);
   const [activeGroupId, setActiveGroupId] = useState('');
   const [newGroupName, setNewGroupName] = useState('');
+  const [selectedCreateFriends, setSelectedCreateFriends] = useState([]);
+  const [addFriendDrawerOpen, setAddFriendDrawerOpen] = useState(false);
+  const [addingFriendUid, setAddingFriendUid] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -647,6 +651,12 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
   }, []);
 
   // ================= GROUP CRUD + CHAT + AI =================
+  const toggleCreateFriend = (uid) => {
+    setSelectedCreateFriends((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
   const handleCreateGroup = async (e) => {
     e?.preventDefault();
     const cleanName = newGroupName.trim().slice(0, 60);
@@ -657,22 +667,73 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
       const code = generateGroupCode();
       const now = Date.now();
       const safeUserName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
-      await setDoc(doc(db, 'groups', code), {
+      const gRef = doc(db, 'groups', code);
+      let currentUids = [user.uid];
+      let currentNames = { [user.uid]: safeUserName };
+      await setDoc(gRef, {
         name: cleanName,
         code,
         creatorUid: user.uid,
-        memberUids: [user.uid],
-        memberNames: { [user.uid]: safeUserName },
+        memberUids: currentUids,
+        memberNames: currentNames,
         createdAt: now,
         updatedAt: now
       });
+
+      // Immediately add any friends selected before creation (server-verified via areFriends)
+      const pickedFriends = friendsList.filter(
+        (f) => selectedCreateFriends.includes(f.uid) && f.uid !== user.uid
+      );
+      for (const f of pickedFriends) {
+        if (currentUids.length >= 25) break;
+        const safeFriendName = String(f.name || 'صديق').trim().slice(0, 60) || 'صديق';
+        currentUids = [...currentUids, f.uid];
+        currentNames = { ...currentNames, [f.uid]: safeFriendName };
+        try {
+          await updateDoc(gRef, {
+            memberUids: currentUids,
+            memberNames: currentNames,
+            updatedAt: Date.now()
+          });
+        } catch {
+          // rollback local list if a single friend failed
+          currentUids = currentUids.slice(0, -1);
+          delete currentNames[f.uid];
+        }
+      }
+
       setNewGroupName('');
+      setSelectedCreateFriends([]);
       setActiveGroupId(code);
     } catch (err) {
       console.warn('Create group error:', err);
       setErrorMsg('تعذر إنشاء المجموعة، جرب تاني.');
     } finally {
       setBusyAction(false);
+    }
+  };
+
+  const handleAddFriendToGroup = async (friend) => {
+    if (!activeGroup || !user || !friend?.uid || addingFriendUid) return;
+    if ((activeGroup.memberUids || []).includes(friend.uid)) return;
+    if ((activeGroup.memberUids?.length || 0) >= 25) {
+      setErrorMsg('المجموعة وصلت للحد الأقصى (25 عضو).');
+      return;
+    }
+    setAddingFriendUid(friend.uid);
+    setErrorMsg('');
+    try {
+      const safeFriendName = String(friend.name || 'صديق').trim().slice(0, 60) || 'صديق';
+      await updateDoc(doc(db, 'groups', activeGroup.id), {
+        memberUids: [...(activeGroup.memberUids || []), friend.uid],
+        memberNames: { ...(activeGroup.memberNames || {}), [friend.uid]: safeFriendName },
+        updatedAt: Date.now()
+      });
+    } catch (err) {
+      console.warn('Add friend to group error:', err);
+      setErrorMsg('تعذر إضافة الصديق للمجموعة حالياً.');
+    } finally {
+      setAddingFriendUid('');
     }
   };
 
@@ -863,9 +924,32 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
                 onChange={(e) => setNewGroupName(e.target.value)}
               />
               <button type="submit" className="btn-primary" disabled={busyAction || !newGroupName.trim()}>
-                إنشاء
+                {busyAction ? '...' : 'إنشاء'}
               </button>
             </div>
+            {friendsList.length > 0 && (
+              <div className="group-friends-picker">
+                <span className="group-friends-picker-label">
+                  👥 اختار أصحابك اللي عايز تدخلهم قبل الإنشاء ({selectedCreateFriends.length} مختارين):
+                </span>
+                <div className="group-friends-chips">
+                  {friendsList.map((f) => {
+                    const isSelected = selectedCreateFriends.includes(f.uid);
+                    return (
+                      <button
+                        key={f.uid}
+                        type="button"
+                        className={`group-friend-chip ${isSelected ? 'selected' : ''}`}
+                        onClick={() => toggleCreateFriend(f.uid)}
+                      >
+                        {isSelected ? <Check size={12} /> : <Plus size={12} />}
+                        <span>{f.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </form>
 
           <form className="group-action-card" onSubmit={handleJoinGroup}>
@@ -902,7 +986,10 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
                   key={g.id}
                   type="button"
                   className="group-item-card"
-                  onClick={() => setActiveGroupId(g.id)}
+                  onClick={() => {
+                    setAddFriendDrawerOpen(false);
+                    setActiveGroupId(g.id);
+                  }}
                 >
                   <strong>{g.name}</strong>
                   <span>
@@ -917,16 +1004,23 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
     );
   }
 
+  const inviteableFriends = friendsList.filter(
+    (f) => f.uid !== user?.uid && !(activeGroup.memberUids || []).includes(f.uid)
+  );
+
   // ================= VIEW 2: ACTIVE GROUP CHAT + GROUP VOICE/VIDEO CALL + AI =================
   return (
     <div className="group-active-stage">
-      {/* Slim Group Bar: Name + Invite Code + Voice/Video Call + AI + Back */}
+      {/* Slim Group Bar: Name + Invite Code + Add Friends + Voice/Video Call + AI + Back */}
       <div className="group-top-bar">
         <div className="group-top-info">
           <button
             type="button"
             className="community-match-action"
-            onClick={() => setActiveGroupId('')}
+            onClick={() => {
+              setAddFriendDrawerOpen(false);
+              setActiveGroupId('');
+            }}
           >
             ← مجموعاتي
           </button>
@@ -944,6 +1038,15 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
         </div>
 
         <div className="group-top-actions">
+          <button
+            type="button"
+            className={`community-match-action ${addFriendDrawerOpen ? 'accept' : ''}`}
+            onClick={() => setAddFriendDrawerOpen((v) => !v)}
+            title="أضف صديق من قائمة أصدقائك للمجموعة"
+          >
+            <UserPlus size={13} />
+            <span>إضافة صديق</span>
+          </button>
           {!isInThisGroupCall ? (
             <>
               <button
@@ -1025,6 +1128,44 @@ export default function GroupChatPanel({ user, isOwner, buildApiHeaders }) {
           </button>
         </div>
       </div>
+
+      {/* Inline Add Friends From My Friends List Drawer */}
+      {addFriendDrawerOpen && (
+        <div className="group-add-friends-drawer">
+          <div className="group-add-friends-head">
+            <span>👥 أضف أصحابك للمجموعة بضغطة واحدة:</span>
+            <button
+              type="button"
+              className="community-match-action"
+              onClick={() => setAddFriendDrawerOpen(false)}
+            >
+              إغلاق
+            </button>
+          </div>
+          {inviteableFriends.length === 0 ? (
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              {friendsList.length === 0
+                ? 'لسه معندكش أصدقاء في قائمة الأصدقاء — تقدر تشاركهم كود المجموعة فوق!'
+                : 'كل أصدقائك موجودين بالفعل في المجموعة دي ✅'}
+            </div>
+          ) : (
+            <div className="group-friends-chips">
+              {inviteableFriends.map((f) => (
+                <button
+                  key={f.uid}
+                  type="button"
+                  className="group-friend-chip selected"
+                  disabled={addingFriendUid === f.uid}
+                  onClick={() => handleAddFriendToGroup(f)}
+                >
+                  <Plus size={12} />
+                  <span>{addingFriendUid === f.uid ? 'جاري الإضافة...' : f.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Live Group Video & Voice Call Strip */}
       {(isInThisGroupCall || callMembers.length > 0) && (

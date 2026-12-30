@@ -1298,6 +1298,16 @@ service cloud.firestore {
       return code is string && code.matches('^[A-Z0-9]{6}$');
     }
 
+    function areFriends(uidA, uidB) {
+      return uidA is string
+        && uidB is string
+        && uidA != uidB
+        && (
+          exists(/databases/$(database)/documents/friendChats/$(uidA + '_' + uidB))
+          || exists(/databases/$(database)/documents/friendChats/$(uidB + '_' + uidA))
+        );
+    }
+
     function isGroupMember(groupId) {
       return isAuthenticated()
         && exists(/databases/$(database)/documents/groups/$(groupId))
@@ -1406,6 +1416,19 @@ service cloud.firestore {
             // 3. Creator renames group
             request.auth.uid == resource.data.creatorUid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])
+          )
+          || (
+            // 4. Existing group member adds one of their verified friends
+            request.auth.uid in resource.data.memberUids
+            && request.resource.data.name == resource.data.name
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+            && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+            && !(request.resource.data.memberUids[request.resource.data.memberUids.size() - 1] in resource.data.memberUids)
+            && areFriends(request.auth.uid, request.resource.data.memberUids[request.resource.data.memberUids.size() - 1])
+            && request.resource.data.memberNames.diff(resource.data.memberNames).affectedKeys().hasOnly([request.resource.data.memberUids[request.resource.data.memberUids.size() - 1]])
+            && request.resource.data.memberNames[request.resource.data.memberUids[request.resource.data.memberUids.size() - 1]] is string
+            && request.resource.data.memberNames[request.resource.data.memberUids[request.resource.data.memberUids.size() - 1]].trim().size() >= 1
+            && request.resource.data.memberNames[request.resource.data.memberUids[request.resource.data.memberUids.size() - 1]].size() <= 60
           )
         );
 
