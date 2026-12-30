@@ -56,15 +56,29 @@ import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
+import ProfileModal from './ProfileModal.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
   { id: 'fortnite', label: '🪂 فورتنايت' },
-  { id: 'rocket', label: '⚽ روكيت ليج' },
-  { id: 'efootball', label: '🏟️ إيفوتبول' },
-  { id: 'fifa', label: '🎮 فيفا' },
   { id: 'pubg', label: '🔫 ببجي موبايل' },
-  { id: 'roblox', label: '🧱 روبلوكس' }
+  { id: 'fifa', label: '⚽ فيفا / FC 25' },
+  { id: 'efootball', label: '🏟️ إيفوتبول' },
+  { id: 'rocket', label: '🚀 روكيت ليج' },
+  { id: 'roblox', label: '🧱 روبلوكس' },
+  { id: 'valorant', label: '🎯 فالورانت' },
+  { id: 'cod', label: '💣 كول أوف ديوتي' },
+  { id: 'freefire', label: '🔥 فري فاير' },
+  { id: 'minecraft', label: '⛏️ ماينكرافت' },
+  { id: 'lol', label: '⚔️ ليج أوف ليجندز' },
+  { id: 'cs2', label: '🔫 CS2 كاونتر سترايك' },
+  { id: 'apex', label: '🦾 أبيكس ليجندز' },
+  { id: 'brawlstars', label: '⭐ براول ستارز' },
+  { id: 'clashroyale', label: '👑 كلاش رويال' },
+  { id: 'amongus', label: '🛸 أمونج أص' },
+  { id: 'pes', label: '⚽ بيس PES' },
+  { id: 'needforspeed', label: '🏎️ نيد فور سبيد' },
+  { id: 'wwe', label: '🤼 WWE مصارعة' }
 ];
 
 const RTC_CONFIG = {
@@ -117,11 +131,15 @@ export default function CommunityChatModal({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(initialSection !== 'reels');
   const [friendWatchPartyOpen, setFriendWatchPartyOpen] = useState(false);
 
+  const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }
+  const [friendLastMsgs, setFriendLastMsgs] = useState({}); // chatId -> { text, senderId, senderName, createdAt }
+
   const openSection = (nextSection, opts = {}) => {
     setSection(nextSection);
     if (opts.gamingRoom) setGamingRoom(opts.gamingRoom);
     if (opts.voiceRoom) setVoiceRoom(opts.voiceRoom);
     if (opts.friendChatId) setActiveFriendChatId(opts.friendChatId);
+    else if (nextSection === 'friends') setActiveFriendChatId('');
     setMobileMenuOpen(false);
   };
 
@@ -195,6 +213,40 @@ export default function CommunityChatModal({
     const otherId = activeFriendChat.participantIds?.find((id) => id !== user.uid);
     return activeFriendChat.participantNames?.[otherId] || 'صديق';
   }, [activeFriendChat, user]);
+
+  // Live last-message preview for every friend in the Friends Inbox!
+  useEffect(() => {
+    if (!user || friendChats.length === 0) {
+      setFriendLastMsgs({});
+      return undefined;
+    }
+    const unsubs = friendChats.slice(0, 20).map((fc) => {
+      const q = query(
+        collection(db, 'friendChats', fc.id, 'messages'),
+        orderBy('createdAt', 'desc'),
+        limit(1)
+      );
+      return onSnapshot(
+        q,
+        (snap) => {
+          const doc0 = snap.docs[0]?.data();
+          if (doc0) {
+            setFriendLastMsgs((prev) => ({
+              ...prev,
+              [fc.id]: {
+                text: String(doc0.text || ''),
+                senderId: doc0.senderId || '',
+                senderName: doc0.senderName || '',
+                createdAt: doc0.createdAt || 0
+              }
+            }));
+          }
+        },
+        () => {}
+      );
+    });
+    return () => unsubs.forEach((u) => u());
+  }, [user, friendChats]);
 
   // Unified scope for WebRTC Voice Calls (Friends Chat OR 1v1 Matchmaking Chat)
   const activeCallScope = useMemo(() => {
@@ -1544,16 +1596,43 @@ export default function CommunityChatModal({
                 <div className="community-avatar community-avatar-ai">
                   <Bot size={16} />
                 </div>
-              ) : m.senderPhoto ? (
-                <img src={m.senderPhoto} alt="" className="community-avatar" referrerPolicy="no-referrer" />
               ) : (
-                <div className="community-avatar community-avatar-fallback">
-                  {String(m.senderName || 'م').slice(0, 1)}
-                </div>
+                <button
+                  type="button"
+                  className="community-avatar-btn"
+                  title={`عرض بروفايل ${m.senderName}`}
+                  onClick={() =>
+                    m.senderId &&
+                    setViewingProfile({
+                      uid: m.senderId,
+                      name: m.senderName,
+                      photo: m.senderPhoto || ''
+                    })
+                  }
+                >
+                  {m.senderPhoto ? (
+                    <img src={m.senderPhoto} alt="" className="community-avatar" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="community-avatar community-avatar-fallback">
+                      {String(m.senderName || 'م').slice(0, 1)}
+                    </div>
+                  )}
+                </button>
               )}
               <div className="community-bubble">
                 <div className="community-bubble-head">
-                  <span className="community-sender-name">
+                  <span
+                    className={`community-sender-name ${!m.isAi && m.senderId ? 'clickable-profile-name' : ''}`}
+                    onClick={() =>
+                      !m.isAi &&
+                      m.senderId &&
+                      setViewingProfile({
+                        uid: m.senderId,
+                        name: m.senderName,
+                        photo: m.senderPhoto || ''
+                      })
+                    }
+                  >
                     {m.senderName}
                     {m.isOwner && !m.isAi && (
                       <span className="community-dev-badge">
@@ -1920,7 +1999,7 @@ export default function CommunityChatModal({
           </div>
 
           <div className="mobile-lobby-section">
-            <div className="mobile-lobby-label">🎙️ غرف صوتية بس (اضغط وادخل لايف)</div>
+            <div className="mobile-lobby-label big-group-title">🎙️ الغرف الصوتية</div>
             <div className="mobile-lobby-pills">
               {VOICE_ROOMS.map((v) => (
                 <button
@@ -1937,19 +2016,22 @@ export default function CommunityChatModal({
 
           {friendChats.length > 0 && (
             <div className="mobile-lobby-section">
-              <div className="mobile-lobby-label">👥 أصدقائك ({friendChats.length})</div>
+              <div className="mobile-lobby-label big-group-title">👥 الأصدقاء ({friendChats.length})</div>
               <div className="mobile-lobby-pills">
                 {friendChats.map((fc) => {
                   const otherId = fc.participantIds?.find((id) => id !== user?.uid);
                   const otherName = fc.participantNames?.[otherId] || 'صديق';
+                  const last = friendLastMsgs[fc.id];
+                  const hasNewFromFriend = Boolean(last && last.senderId && last.senderId !== user?.uid);
                   return (
                     <button
                       key={fc.id}
                       type="button"
-                      className="mobile-lobby-pill"
+                      className={`mobile-lobby-pill ${hasNewFromFriend ? 'has-unread' : ''}`}
                       onClick={() => openSection('friends', { friendChatId: fc.id })}
                     >
-                      📞 {otherName}
+                      {hasNewFromFriend ? '🟢 ' : '💬 '}
+                      {otherName}
                     </button>
                   );
                 })}
@@ -1958,7 +2040,7 @@ export default function CommunityChatModal({
           )}
 
           <div className="mobile-lobby-section">
-            <div className="mobile-lobby-label">🎮 غرف الجيمنج (7 ألعاب)</div>
+            <div className="mobile-lobby-label big-group-title">🎮 غرف الجيمنج ({GAMING_ROOMS.length} لعبة)</div>
             <div className="mobile-lobby-pills">
               {GAMING_ROOMS.map((g) => (
                 <button
@@ -1978,7 +2060,7 @@ export default function CommunityChatModal({
         <div className="community-app-body">
           <aside className="community-sidebar">
             <div className="community-sidebar-section">
-              <div className="community-sidebar-label">الغرف الرئيسية</div>
+              <div className="community-sidebar-label big-group-title">💬 الغرف والشات</div>
               <button
                 type="button"
                 className={`community-channel-btn ${section === 'study' ? 'active' : ''}`}
@@ -2041,10 +2123,7 @@ export default function CommunityChatModal({
             </div>
 
             <div className="community-sidebar-section">
-              <div className="community-sidebar-label">
-                <Headphones size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-                غرف الصوت لايف (5 غرف)
-              </div>
+              <div className="community-sidebar-label big-group-title">🎙️ الغرف الصوتية</div>
               {VOICE_ROOMS.map((v) => (
                 <button
                   key={v.id}
@@ -2059,10 +2138,12 @@ export default function CommunityChatModal({
 
             {friendChats.length > 0 && (
               <div className="community-sidebar-section">
-                <div className="community-sidebar-label">أصدقائك ({friendChats.length})</div>
+                <div className="community-sidebar-label big-group-title">👥 الأصدقاء ({friendChats.length})</div>
                 {friendChats.map((fc) => {
                   const otherId = fc.participantIds?.find((id) => id !== user?.uid);
                   const otherName = fc.participantNames?.[otherId] || 'صديق';
+                  const last = friendLastMsgs[fc.id];
+                  const hasNew = Boolean(last && last.senderId && last.senderId !== user?.uid);
                   return (
                     <button
                       key={fc.id}
@@ -2070,8 +2151,13 @@ export default function CommunityChatModal({
                       className={`community-channel-btn ${section === 'friends' && activeFriendChatId === fc.id ? 'active' : ''}`}
                       onClick={() => openSection('friends', { friendChatId: fc.id })}
                     >
-                      <Phone size={14} color="#34d399" />
-                      <span>{otherName}</span>
+                      <Phone size={14} color={hasNew ? '#4ade80' : '#34d399'} />
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', overflow: 'hidden' }}>
+                        <span>{otherName} {hasNew ? '🟢' : ''}</span>
+                        {last?.text && (
+                          <small className="sidebar-friend-preview">{last.text.slice(0, 26)}</small>
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -2079,9 +2165,8 @@ export default function CommunityChatModal({
             )}
 
             <div className="community-sidebar-section">
-              <div className="community-sidebar-label">
-                <Gamepad2 size={13} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-                غرف الجيمنج (7 ألعاب)
+              <div className="community-sidebar-label big-group-title">
+                🎮 غرف الجيمنج ({GAMING_ROOMS.length} لعبة)
               </div>
               {GAMING_ROOMS.map((g) => (
                 <button
@@ -2179,22 +2264,89 @@ export default function CommunityChatModal({
                 )}
 
                 {!activeFriendChat ? (
-                  <div className="community-guest-gate">
-                    <UserPlus size={46} color="#34d399" />
-                    <h4>قائمة أصدقائك فاضية لسه 👥</h4>
-                    <p>
-                      ادخل <strong>الشات العام</strong> أو <strong>غرف الجيمنج</strong> أو <strong>الماتشميكنج</strong> واضغط زرار <strong>"+ إضافة صديق"</strong> جنب أي شخص — أول ما يقبل هتتكلموا هنا لوحدكم في أي وقت وتقدروا تعملوا مكالمات صوتية 📞!
-                    </p>
-                    <button type="button" className="btn-primary" onClick={() => setSection('public')}>
-                      <Globe size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
-                      روح الشات العام وتعرّف على ناس
-                    </button>
-                  </div>
+                  friendChats.length > 0 ? (
+                    <div className="friends-inbox-list">
+                      <div className="friends-inbox-header">
+                        <h3 className="big-group-title" style={{ margin: 0 }}>👥 قائمة أصدقائك ({friendChats.length})</h3>
+                        <span>اضغط على أي صديق عشان تدخل الشات والمكالمة 📞📹</span>
+                      </div>
+                      {friendChats
+                        .slice()
+                        .sort((a, b) => (friendLastMsgs[b.id]?.createdAt || b.createdAt || 0) - (friendLastMsgs[a.id]?.createdAt || a.createdAt || 0))
+                        .map((fc) => {
+                          const otherId = fc.participantIds?.find((id) => id !== user?.uid);
+                          const otherName = fc.participantNames?.[otherId] || 'صديق';
+                          const last = friendLastMsgs[fc.id];
+                          const isFromFriend = Boolean(last && last.senderId && last.senderId !== user?.uid);
+                          return (
+                            <div
+                              key={fc.id}
+                              className={`friend-inbox-row ${isFromFriend ? 'unread' : ''}`}
+                              onClick={() => setActiveFriendChatId(fc.id)}
+                              role="button"
+                              tabIndex={0}
+                            >
+                              <button
+                                type="button"
+                                className="community-avatar-btn"
+                                title={`عرض بروفايل ${otherName}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (otherId) {
+                                    setViewingProfile({ uid: otherId, name: otherName, photo: '' });
+                                  }
+                                }}
+                              >
+                                <div className="community-avatar community-avatar-fallback">
+                                  {String(otherName).slice(0, 1)}
+                                </div>
+                              </button>
+                              <div className="friend-inbox-body">
+                                <div className="friend-inbox-top">
+                                  <strong>{otherName}</strong>
+                                  <span className="friend-inbox-time">
+                                    {last?.createdAt ? formatTime(last.createdAt) : ''}
+                                  </span>
+                                </div>
+                                <div className="friend-inbox-preview-row">
+                                  <span className="friend-inbox-preview">
+                                    {last?.text
+                                      ? `${last.senderId === user?.uid ? 'أنت: ' : ''}${last.text.slice(0, 68)}`
+                                      : 'اضغط لبدء المحادثة أو المكالمة...'}
+                                  </span>
+                                  {isFromFriend && <span className="friend-unread-dot">جديد</span>}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  ) : (
+                    <div className="community-guest-gate">
+                      <UserPlus size={46} color="#34d399" />
+                      <h4>قائمة أصدقائك فاضية لسه 👥</h4>
+                      <p>
+                        ادخل <strong>الشات العام</strong> أو <strong>غرف الجيمنج</strong> أو <strong>الماتشميكنج</strong> واضغط زرار <strong>"+ إضافة صديق"</strong> جنب أي شخص — أول ما يقبل هتتكلموا هنا لوحدكم في أي وقت وتقدروا تعملوا مكالمات صوت وفيديو 📞📹!
+                      </p>
+                      <button type="button" className="btn-primary" onClick={() => setSection('public')}>
+                        <Globe size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
+                        روح الشات العام وتعرّف على ناس
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <>
-                    {/* Active Friend Header + Real-Time WebRTC Voice Call Bar */}
+                    {/* Active Friend Header + Real-Time WebRTC Voice & Video Call Bar */}
                     <div className={`community-call-bar ${callState !== 'idle' ? 'active-call' : ''}`}>
                       <div className="community-call-info">
+                        <button
+                          type="button"
+                          className="community-match-action"
+                          onClick={() => setActiveFriendChatId('')}
+                          title="رجوع لقائمة الأصدقاء"
+                        >
+                          ← الأصدقاء
+                        </button>
                         {callState === 'ringing_in' ? (
                           <>
                             <PhoneIncoming size={18} color="#34d399" className="pulse-icon" />
@@ -2535,6 +2687,21 @@ export default function CommunityChatModal({
           </main>
         </div>
       </div>
+
+      {viewingProfile && (
+        <ProfileModal
+          user={user}
+          isOwner={isOwner}
+          targetUid={viewingProfile.uid}
+          fallbackName={viewingProfile.name}
+          fallbackPhoto={viewingProfile.photo}
+          onClose={() => setViewingProfile(null)}
+          onOpenReelsUpload={() => {
+            setViewingProfile(null);
+            openSection('reels');
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -363,7 +363,12 @@ service cloud.firestore {
         && data.isOwner is bool
         && data.isAi is bool
         && data.room is string
-        && data.room in ['general', 'games', 'tech', 'gta5', 'fortnite', 'rocket', 'efootball', 'fifa', 'pubg', 'roblox']
+        && data.room in [
+          'general', 'games', 'tech',
+          'gta5', 'fortnite', 'pubg', 'fifa', 'efootball', 'rocket', 'roblox',
+          'valorant', 'cod', 'freefire', 'minecraft', 'lol', 'cs2', 'apex',
+          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe'
+        ]
         && data.text is string
         && data.text.trim().size() >= 1
         && data.text.size() <= 500
@@ -1174,7 +1179,11 @@ service cloud.firestore {
 
       allow create: if hasVerifiedEmail()
         && isValidChatGameCreate(request.resource.data)
-        && request.resource.data.room in ['general', 'gta5', 'fortnite', 'rocket', 'efootball', 'fifa', 'pubg', 'roblox'];
+        && request.resource.data.room in [
+          'general', 'gta5', 'fortnite', 'pubg', 'fifa', 'efootball', 'rocket', 'roblox',
+          'valorant', 'cod', 'freefire', 'minecraft', 'lol', 'cs2', 'apex',
+          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe'
+        ];
 
       allow update: if hasVerifiedEmail()
         && isValidChatGameUpdate();
@@ -1188,7 +1197,11 @@ service cloud.firestore {
         && hasOnlyAllowedFields(data, ['room', 'videoId', 'title', 'requestedByUid', 'requestedByName', 'startedAt'])
         && data.room is string
         && data.room == roomId
-        && data.room in ['general', 'gta5', 'fortnite', 'rocket', 'efootball', 'fifa', 'pubg', 'roblox']
+        && data.room in [
+          'general', 'gta5', 'fortnite', 'pubg', 'fifa', 'efootball', 'rocket', 'roblox',
+          'valorant', 'cod', 'freefire', 'minecraft', 'lol', 'cs2', 'apex',
+          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe'
+        ]
         && data.videoId is string
         && data.videoId.matches('^[A-Za-z0-9_-]{11}$')
         && data.title is string

@@ -177,7 +177,8 @@ function ReelItemCard({
   onOpenComments,
   onDeleteReel,
   onSaveOffline,
-  onRemoveOffline
+  onRemoveOffline,
+  onVideoEnded
 }) {
   const [likesCount, setLikesCount] = useState(0);
   const [likedByMe, setLikedByMe] = useState(false);
@@ -392,6 +393,29 @@ function ReelItemCard({
 
   const canDelete = isUploadedReel && (isOwner || reel.authorUid === user?.uid);
   const shouldMountIframe = !isUploadedReel && !isOfflineReel && (isActive || isPreload);
+  const endedFiredRef = useRef(false);
+
+  useEffect(() => {
+    endedFiredRef.current = false;
+    if (!isActive || isUploadedReel || isOfflineReel) return undefined;
+    const onMessage = (ev) => {
+      if (!iframeRef.current || ev.source !== iframeRef.current.contentWindow) return;
+      try {
+        const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const ended =
+          (data?.event === 'onStateChange' && data?.info === 0) ||
+          (data?.event === 'infoDelivery' && data?.info?.playerState === 0);
+        if (ended && !endedFiredRef.current) {
+          endedFiredRef.current = true;
+          onVideoEnded?.();
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isActive, isUploadedReel, isOfflineReel, onVideoEnded]);
 
   return (
     <article className="reel-slide">
@@ -404,9 +428,14 @@ function ReelItemCard({
               src={uploadedBlobUrl}
               preload="auto"
               autoPlay={isActive}
-              loop
               playsInline
               muted={muted}
+              onEnded={() => {
+                if (isActive && !endedFiredRef.current) {
+                  endedFiredRef.current = true;
+                  onVideoEnded?.();
+                }
+              }}
             />
           ) : (
             <div className="community-empty">
@@ -417,10 +446,15 @@ function ReelItemCard({
           <iframe
             ref={iframeRef}
             className="reel-iframe"
-            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&loop=1&playlist=${reel.videoId}&modestbranding=1&enablejsapi=1`}
+            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
             title="ChatEGY Reel"
             allow="autoplay; encrypted-media"
             onLoad={() => {
+              try {
+                iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
+              } catch {
+                // ignore
+              }
               if (isActive) postPlayerCmd('playVideo');
               else postPlayerCmd('pauseVideo');
             }}
@@ -1351,6 +1385,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                   await deleteOfflineReel(id);
                   await refreshOfflineList();
                 }}
+                onVideoEnded={() => scrollToSlide(idx + 1)}
               />
             )
           )

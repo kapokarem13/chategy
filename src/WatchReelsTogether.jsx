@@ -259,6 +259,32 @@ export default function WatchReelsTogether({
     }
   }, [forceOpen, party, playlist.length]);
 
+  const autoNextKeyRef = useRef('');
+
+  // Auto-advance to the next Reel together when the current YouTube Reel ends!
+  useEffect(() => {
+    if (!isVisible || !party?.videoId) return undefined;
+    const onMessage = (ev) => {
+      if (!iframeRef.current || ev.source !== iframeRef.current.contentWindow) return;
+      try {
+        const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const ended =
+          (data?.event === 'onStateChange' && data?.info === 0) ||
+          (data?.event === 'infoDelivery' && data?.info?.playerState === 0);
+        if (ended && autoNextKeyRef.current !== partyKey && playlist.length > 1) {
+          autoNextKeyRef.current = partyKey;
+          const idx = playlist.findIndex((r) => r.videoId === party.videoId);
+          const next = playlist[(Math.max(0, idx) + 1) % playlist.length];
+          if (next?.videoId) publishWatchReel(next.videoId, next.caption);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isVisible, partyKey, party?.videoId, playlist]);
+
   if (!party && !forceOpen) return null;
   if (party && isHidden && !forceOpen) {
     return (
@@ -468,9 +494,19 @@ export default function WatchReelsTogether({
             ref={iframeRef}
             key={partyKey}
             className="watch-party-fs-iframe"
-            src={`https://www.youtube.com/embed/${party.videoId}?autoplay=1&enablejsapi=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${party.videoId}&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0`}
+            src={`https://www.youtube.com/embed/${party.videoId}?autoplay=1&enablejsapi=1&controls=0&rel=0&playsinline=1&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0`}
             title="Watch Reels Together"
             allow="autoplay; encrypted-media; picture-in-picture"
+            onLoad={() => {
+              try {
+                iframeRef.current?.contentWindow?.postMessage(
+                  JSON.stringify({ event: 'listening' }),
+                  '*'
+                );
+              } catch {
+                // ignore
+              }
+            }}
           />
         )}
         {/* Preload next Reel silently offscreen so swiping is instant like TikTok! */}

@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
+import ProfileModal from './ProfileModal.jsx';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -131,6 +132,7 @@ export default function GroupChatPanel({
   const [sending, setSending] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [studyAttachments, setStudyAttachments] = useState([]);
+  const [viewingProfile, setViewingProfile] = useState(null);
   const studyFileInputRef = useRef(null);
   const bottomRef = useRef(null);
 
@@ -1338,16 +1340,43 @@ export default function GroupChatPanel({
                 <div className="community-avatar community-avatar-ai">
                   <Bot size={16} />
                 </div>
-              ) : m.senderPhoto ? (
-                <img src={m.senderPhoto} alt="" className="community-avatar" referrerPolicy="no-referrer" />
               ) : (
-                <div className="community-avatar community-avatar-fallback">
-                  {String(m.senderName || 'م').slice(0, 1)}
-                </div>
+                <button
+                  type="button"
+                  className="community-avatar-btn"
+                  title={`عرض بروفايل ${m.senderName}`}
+                  onClick={() =>
+                    m.senderId &&
+                    setViewingProfile({
+                      uid: m.senderId,
+                      name: m.senderName,
+                      photo: m.senderPhoto || ''
+                    })
+                  }
+                >
+                  {m.senderPhoto ? (
+                    <img src={m.senderPhoto} alt="" className="community-avatar" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="community-avatar community-avatar-fallback">
+                      {String(m.senderName || 'م').slice(0, 1)}
+                    </div>
+                  )}
+                </button>
               )}
               <div className="community-bubble">
                 <div className="community-bubble-head">
-                  <span className="community-sender-name">
+                  <span
+                    className={`community-sender-name ${!m.isAi && m.senderId ? 'clickable-profile-name' : ''}`}
+                    onClick={() =>
+                      !m.isAi &&
+                      m.senderId &&
+                      setViewingProfile({
+                        uid: m.senderId,
+                        name: m.senderName,
+                        photo: m.senderPhoto || ''
+                      })
+                    }
+                  >
                     {m.senderName}
                     {m.isOwner && !m.isAi && (
                       <span className="community-dev-badge">
@@ -1453,6 +1482,17 @@ export default function GroupChatPanel({
           إرسال
         </button>
       </form>
+
+      {viewingProfile && (
+        <ProfileModal
+          user={user}
+          isOwner={isOwner}
+          targetUid={viewingProfile.uid}
+          fallbackName={viewingProfile.name}
+          fallbackPhoto={viewingProfile.photo}
+          onClose={() => setViewingProfile(null)}
+        />
+      )}
     </div>
   );
 }
