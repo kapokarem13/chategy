@@ -134,13 +134,18 @@ export default function CommunityChatModal({
 
   const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }
   const [friendLastMsgs, setFriendLastMsgs] = useState({}); // chatId -> { text, senderId, senderName, createdAt }
+  const [sectionResetKey, setSectionResetKey] = useState(0);
 
   const openSection = (nextSection, opts = {}) => {
     setSection(nextSection);
+    setFriendWatchPartyOpen(false);
+    setGamesOpen(false);
+    setViewingProfile(null);
     if (opts.gamingRoom) setGamingRoom(opts.gamingRoom);
     if (opts.voiceRoom) setVoiceRoom(opts.voiceRoom);
     if (opts.friendChatId) setActiveFriendChatId(opts.friendChatId);
-    else if (nextSection === 'friends') setActiveFriendChatId('');
+    else setActiveFriendChatId('');
+    setSectionResetKey((k) => k + 1);
     setMobileMenuOpen(false);
   };
 
@@ -2212,6 +2217,7 @@ export default function CommunityChatModal({
               </div>
             ) : section === 'reels' ? (
               <ReelsPanel
+                key={`reels-${sectionResetKey}`}
                 user={user}
                 isOwner={isOwner}
                 buildApiHeaders={buildApiHeaders}
@@ -2219,6 +2225,7 @@ export default function CommunityChatModal({
               />
             ) : section === 'study' || section === 'groups' ? (
               <GroupChatPanel
+                key={`${section}-${sectionResetKey}`}
                 studyOnly={section === 'study'}
                 user={user}
                 isOwner={isOwner}
@@ -2236,6 +2243,7 @@ export default function CommunityChatModal({
               />
             ) : section === 'voice' ? (
               <VoiceRoomsPanel
+                key={`voice-${sectionResetKey}`}
                 user={user}
                 activeRoomId={voiceRoom}
                 onSelectRoom={setVoiceRoom}

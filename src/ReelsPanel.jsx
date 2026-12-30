@@ -770,8 +770,15 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
 
   const [offlineStatusMsg, setOfflineStatusMsg] = useState('');
 
-  // Auto-download fresh community uploaded videos + curated MP4 offline pack into IndexedDB!
-  const syncFreshOfflinePack = async (communityList = reels, manual = false) => {
+  const stopOfflineSyncRef = useRef(false);
+
+  const stopOfflineDownload = () => {
+    stopOfflineSyncRef.current = true;
+    setOfflineStatusMsg('⏹️ تم إيقاف التحميل — كل الفيديوهات اللي نزلت محفوظة وشغالة بدون نت!');
+  };
+
+  // Auto-download fresh videos across ALL categories (supports 20-video quick packs & 500+ mega packs!)
+  const syncFreshOfflinePack = async (communityList = reels, manual = false, targetCount = 20) => {
     if (syncingOffline) return;
     if (!navigator.onLine) {
       if (manual) {
@@ -780,8 +787,15 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       return;
     }
 
+    stopOfflineSyncRef.current = false;
     setSyncingOffline(true);
-    if (manual) setOfflineStatusMsg('⏳ جاري تجهيز فيديوهات جديدة لـ بدون نت...');
+    if (manual) {
+      setOfflineStatusMsg(
+        targetCount >= 100
+          ? `🚀 جاري تحميل مكتبة ضخمة (${targetCount} فيديو من كل الفئات بدون نت)...`
+          : `⏳ جاري تحميل ${targetCount} فيديو جديد من كل الفئات بدون نت...`
+      );
+    }
     let downloadedCount = 0;
 
     try {
@@ -792,7 +806,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       const uploadedOnly = (Array.isArray(communityList) ? communityList : []).filter(
         (r) => r?.mediaType === 'upload' && !existingIds.has(r.id)
       );
-      for (const r of uploadedOnly.slice(0, 4)) {
+      for (const r of uploadedOnly.slice(0, 6)) {
+        if (stopOfflineSyncRef.current) break;
         try {
           if (manual) setOfflineStatusMsg(`⏳ جاري حفظ فيديو من المجتمع (${downloadedCount + 1})...`);
           const snap = await getDocs(collection(db, 'reels', r.id, 'chunks'));
@@ -814,53 +829,76 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         }
       }
 
-      // 2. Also download fresh real MP4 videos from /api/offline-pack (works even with 0 community uploads!)
-      const excludeParam = Array.from(existingIds).slice(-20).join(',');
-      const packResp = await fetch(
-        `/api/offline-pack${excludeParam ? `?exclude=${encodeURIComponent(excludeParam)}` : ''}`
-      );
-      const packData = await packResp.json().catch(() => ({}));
-      const packVideos = Array.isArray(packData?.videos) ? packData.videos : [];
+      // 2. Continuously download fresh rotating batches across ALL categories up to targetCount!
+      const maxRounds = Math.min(45, Math.ceil(targetCount / 14) + 2);
+      let emptyRounds = 0;
 
-      for (let i = 0; i < packVideos.length; i += 1) {
-        const item = packVideos[i];
-        if (!item?.downloadUrl) continue;
-        try {
-          if (manual) {
-            setOfflineStatusMsg(`⏳ جاري تحميل فيديو بدون نت (${i + 1} من ${packVideos.length})...`);
-          }
-          let vResp = await fetch(item.downloadUrl);
-          if (!vResp.ok && item.directUrl) {
-            vResp = await fetch(item.directUrl);
-          }
-          if (!vResp.ok) continue;
-          const blob = await vResp.blob();
-          if (!blob || blob.size < 10000) continue;
-          const ok = await saveOfflineReel(
-            {
-              id: item.id,
-              caption: item.caption,
-              authorName: item.authorName,
-              authorPhoto: '',
-              mimeType: blob.type || 'video/mp4'
-            },
-            blob
+      for (let round = 0; round < maxRounds && downloadedCount < targetCount; round += 1) {
+        if (stopOfflineSyncRef.current) break;
+        const excludeParam = Array.from(existingIds).slice(-60).join(',');
+        const batchReqCount = Math.min(20, Math.max(8, targetCount - downloadedCount));
+        const packResp = await fetch(
+          `/api/offline-pack?count=${batchReqCount}${excludeParam ? `&exclude=${encodeURIComponent(excludeParam)}` : ''}`
+        );
+        const packData = await packResp.json().catch(() => ({}));
+        const packVideos = (Array.isArray(packData?.videos) ? packData.videos : []).filter(
+          (v) => v?.id && !existingIds.has(v.id)
+        );
+        if (packVideos.length === 0) {
+          emptyRounds += 1;
+          if (emptyRounds >= 3) break;
+          continue;
+        }
+        emptyRounds = 0;
+
+        for (let i = 0; i < packVideos.length && downloadedCount < targetCount; i += 3) {
+          if (stopOfflineSyncRef.current) break;
+          const slice = packVideos.slice(i, i + 3);
+          await Promise.allSettled(
+            slice.map(async (item) => {
+              if (stopOfflineSyncRef.current || !item?.downloadUrl) return;
+              try {
+                let vResp = await fetch(item.downloadUrl);
+                if (!vResp.ok && item.directUrl) {
+                  vResp = await fetch(item.directUrl);
+                }
+                if (!vResp.ok) return;
+                const blob = await vResp.blob();
+                if (!blob || blob.size < 10000) return;
+                const ok = await saveOfflineReel(
+                  {
+                    id: item.id,
+                    caption: item.caption,
+                    authorName: item.authorName,
+                    authorPhoto: '',
+                    mimeType: blob.type || 'video/mp4'
+                  },
+                  blob
+                );
+                if (ok) {
+                  existingIds.add(item.id);
+                  downloadedCount += 1;
+                  if (manual) {
+                    setOfflineStatusMsg(
+                      `⏳ تم تحميل ${downloadedCount} من ${targetCount} (إجمالي المحفوظ: ${existingIds.size} فيديو من كل الفئات)...`
+                    );
+                  }
+                }
+              } catch {
+                // continue next video
+              }
+            })
           );
-          if (ok) {
-            downloadedCount += 1;
-            await refreshOfflineList();
-          }
-        } catch {
-          // continue next video
+          await refreshOfflineList();
         }
       }
 
       await refreshOfflineList();
-      if (manual) {
+      if (manual && !stopOfflineSyncRef.current) {
         setOfflineStatusMsg(
           downloadedCount > 0
-            ? `✅ تم تحميل ${downloadedCount} فيديوهات جديدة — شغالة دلوقتي بدون نت!`
-            : 'تعذر تحميل الفيديوهات دلوقتي، جرب تاني بعد لحظة 🔄'
+            ? `✅ تم تحميل ${downloadedCount} فيديو جديد من كل الفئات! (إجمالي المحفوظ: ${existingIds.size} فيديو بدون نت)`
+            : 'تعذر تحميل فيديوهات جديدة دلوقتي، جرب تاني بعد لحظة 🔄'
         );
       }
     } catch {
@@ -1407,6 +1445,66 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         </form>
       )}
 
+      {selectedCategory === 'offline' && !activeSearchQuery && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 10,
+            left: 10,
+            right: 10,
+            zIndex: 18,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            padding: '7px 10px',
+            borderRadius: 14,
+            background: 'rgba(9, 17, 32, 0.78)',
+            border: '1px solid rgba(52, 211, 153, 0.35)',
+            backdropFilter: 'blur(12px)'
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#6ee7b7' }}>
+            📴 محفوظ: {offlineReels.length} فيديو
+          </span>
+          {!syncingOffline ? (
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '4px 10px', fontSize: 11.5 }}
+                onClick={() => syncFreshOfflinePack(reels, true, 20)}
+              >
+                ⬇️ +20 فيديو جديد
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ padding: '4px 11px', fontSize: 11.5 }}
+                onClick={() => syncFreshOfflinePack(reels, true, 520)}
+              >
+                🚀 تحميل 500+ (كل الفئات)
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '4px 10px', fontSize: 11.5, borderColor: '#f87171', color: '#fecaca' }}
+              onClick={stopOfflineDownload}
+            >
+              ⏹️ إيقاف التحميل
+            </button>
+          )}
+          {offlineStatusMsg && (
+            <div style={{ width: '100%', textAlign: 'center', fontSize: 11.5, color: '#a7f3d0' }}>
+              {offlineStatusMsg}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Vertical Snap-Scroll Reels Feed (100% full-screen edge-to-edge!) */}
       <div ref={feedRef} className="reels-feed" onScroll={handleFeedScroll}>
         {feedItems.length === 0 ? (
@@ -1418,17 +1516,27 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                   <div>
                     مفيش فيديوهات محفوظة لـ بدون نت لسه!
                     <br />
-                    اضغط الزرار تحت لتحميل أحدث الفيديوهات أو انشر ريل من المعرض 📴
+                    اختر تحميل 20 فيديو أو مكتبة 500+ فيديو من كل الفئات 📴🔥
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    disabled={syncingOffline}
-                    onClick={() => syncFreshOfflinePack(reels, true)}
-                  >
-                    <RefreshCw size={14} />{' '}
-                    {syncingOffline ? 'جاري تحميل فيديوهات جديدة...' : 'تحميل وتجديد فيديوهات بدون نت 🔄'}
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={syncingOffline}
+                      onClick={() => syncFreshOfflinePack(reels, true, 20)}
+                    >
+                      <RefreshCw size={14} />{' '}
+                      {syncingOffline ? 'جاري التحميل...' : 'تحميل 20 فيديو 🔄'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={syncingOffline}
+                      onClick={() => syncFreshOfflinePack(reels, true, 520)}
+                    >
+                      🚀 تحميل 500+ فيديو (كل الفئات)
+                    </button>
+                  </div>
                   {offlineStatusMsg && (
                     <div style={{ fontSize: 13, color: '#6ee7b7', marginTop: 4 }}>{offlineStatusMsg}</div>
                   )}

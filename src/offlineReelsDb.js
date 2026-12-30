@@ -2,7 +2,7 @@
 const DB_NAME = 'chategy_offline_reels_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'videos';
-const MAX_OFFLINE_VIDEOS = 24;
+const MAX_OFFLINE_VIDEOS = 600;
 
 function openDb() {
   return new Promise((resolve, reject) => {

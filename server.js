@@ -2709,21 +2709,25 @@ ${LECTURE_PROFESSOR_PROMPT}
     }
 
     const models = [
-      cachedWorkingModel,
       process.env.GEMINI_MODEL,
+      cachedWorkingModel,
       'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
       'gemini-2.5-flash-lite',
       'gemini-2.0-flash'
     ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
     const communitySafety = [
-      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
-      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
     ];
 
     let replyText = '';
+    let lastFailInfo = '';
     for (const key of keys) {
       const cooledUntil = geminiKeyCooldowns.get(key) || 0;
       if (Date.now() < cooledUntil) continue;
@@ -2733,9 +2737,11 @@ ${LECTURE_PROFESSOR_PROMPT}
         const cleanId = String(rawModelId).replace(/^models\//, '');
         try {
           const generationConfig = {
-            maxOutputTokens: isStudyRequest ? 6144 : 1024,
-            temperature: isStudyRequest ? 0.65 : 0.85
+            maxOutputTokens: isStudyRequest ? 4096 : 1024
           };
+          if (!cleanId.includes('3.5-flash-lite')) {
+            generationConfig.temperature = isStudyRequest ? 0.65 : 0.85;
+          }
 
           const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
           const r = await fetch(endpoint, {
@@ -2747,9 +2753,11 @@ ${LECTURE_PROFESSOR_PROMPT}
               safetySettings: communitySafety,
               generationConfig
             }),
-            signal: AbortSignal.timeout(isStudyRequest ? 35000 : 14000)
+            signal: AbortSignal.timeout(isStudyRequest ? 48000 : 15000)
           });
           if (!r.ok) {
+            const errJ = await r.json().catch(() => ({}));
+            lastFailInfo = `${cleanId}:${r.status} ${errJ?.error?.message || ''}`.slice(0, 140);
             if (r.status === 429) sawQuotaLimit = true;
             if (r.status === 401 || r.status === 403) break;
             continue;
@@ -2765,8 +2773,8 @@ ${LECTURE_PROFESSOR_PROMPT}
             replyText = txt.slice(0, isStudyRequest ? 7600 : 460);
             break;
           }
-        } catch {
-          // Try next model/key
+        } catch (modelErr) {
+          lastFailInfo = `${cleanId}:err ${modelErr?.message || ''}`.slice(0, 140);
         }
       }
       if (replyText) break;
@@ -2776,13 +2784,16 @@ ${LECTURE_PROFESSOR_PROMPT}
     }
 
     if (!replyText) {
-      return res.status(503).json({ error: 'شات إيجي مشغول لحظة، جرّب تستدعيه تاني!' });
+      console.error('Community AI all models failed:', lastFailInfo);
+      return res.status(503).json({
+        error: `شات إيجي مشغول لحظة أو الملف كبير جداً، جرّب تاني بعد ثواني! (${lastFailInfo || 'busy'})`
+      });
     }
 
     return res.json({ reply: replyText });
   } catch (err) {
     console.error('Community AI error:', err);
-    return res.status(500).json({ error: 'تعذر استدعاء شات إيجي دلوقتي.' });
+    return res.status(500).json({ error: `تعذر استدعاء شات إيجي دلوقتي (${err?.message || 'error'}).` });
   }
 });
 
@@ -3253,38 +3264,188 @@ const OFFLINE_VIDEO_CATALOG = [
   }
 ];
 
-app.get('/api/offline-pack', (req, res) => {
-  const excludeRaw = String(req.query?.exclude || '');
-  const excludeSet = new Set(
-    excludeRaw
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-  );
-  const fresh = OFFLINE_VIDEO_CATALOG.filter((v) => !excludeSet.has(v.id));
-  const pool = fresh.length > 0 ? fresh : OFFLINE_VIDEO_CATALOG;
-  const picked = pool
-    .slice()
+const OFFLINE_ARCHIVE_CATEGORIES = [
+  { label: '🕌 إسلامي بدون نت', q: 'quran recitation OR islamic reminder OR nasheed' },
+  { label: '⛩️ أنمي بدون نت', q: 'anime amv OR anime edit OR naruto OR dragon ball' },
+  { label: '🏎️ سيارات بدون نت', q: 'supercar OR lamborghini OR ferrari OR drift car' },
+  { label: '⚽ كورة بدون نت', q: 'football goal OR messi OR ronaldo OR soccer skills' },
+  { label: '🎮 جيمنج بدون نت', q: 'minecraft OR fortnite OR pubg OR gta gameplay' },
+  { label: '🌿 طبيعة وروقان', q: 'nature timelapse OR ocean waves OR mountain drone' },
+  { label: '🎬 أفلام وأكشن', q: 'action trailer OR movie clip OR cinematic short' },
+  { label: '😂 كوميدي ومقالب', q: 'funny cat OR funny dog OR comedy short' },
+  { label: '🤖 ذكاء وإبداع', q: 'ai animation OR cyberpunk 3d OR space galaxy' }
+];
+
+const OFFLINE_SAFE_BLOCKLIST = /nsfw|porn|sex|xxx|gore|nude|hentai|poop|balls|fuck|shit|bitch|dick|pussy|18\+|2 girls|1 cup|n-word|nigg|kill|murder|blood/i;
+const dynamicOfflineUrlMap = new Map(); // id -> { url, addedAt }
+
+function cacheDynamicOfflineUrl(id, url) {
+  if (!url.startsWith('https://archive.org/download/')) return;
+  if (dynamicOfflineUrlMap.size > 1200) {
+    const firstKey = dynamicOfflineUrlMap.keys().next().value;
+    if (firstKey) dynamicOfflineUrlMap.delete(firstKey);
+  }
+  dynamicOfflineUrlMap.set(id, { url, addedAt: Date.now() });
+}
+
+async function fetchArchiveOfflineBatch(excludeSet, targetCount = 16) {
+  const pickedCats = OFFLINE_ARCHIVE_CATEGORIES.slice()
     .sort(() => Math.random() - 0.5)
-    .slice(0, 4)
-    .map((v) => ({
-      id: v.id,
-      caption: v.caption,
-      authorName: v.authorName,
-      downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
-      directUrl: v.cors ? v.url : ''
-    }));
-  return res.json({ videos: picked });
+    .slice(0, 4);
+
+  const searchResults = await Promise.allSettled(
+    pickedCats.map(async (cat) => {
+      const randomPage = 1 + Math.floor(Math.random() * 8);
+      const lucene = `mediatype:movies AND format:MPEG4 AND item_size:[150000 TO 3800000] AND (${cat.q}) AND NOT (nsfw OR porn OR sex OR xxx OR gore OR nude OR hentai)`;
+      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(lucene)}&fl[]=identifier,title&rows=10&page=${randomPage}&output=json`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(6500) });
+      if (!r.ok) return [];
+      const j = await r.json().catch(() => ({}));
+      const docs = Array.isArray(j?.response?.docs) ? j.response.docs : [];
+      return docs
+        .filter((d) => {
+          const ident = String(d?.identifier || '').trim();
+          const title = String(d?.title || ident);
+          if (!ident || excludeSet.has(`arc_${ident}`)) return false;
+          if (OFFLINE_SAFE_BLOCKLIST.test(`${ident} ${title}`)) return false;
+          return true;
+        })
+        .slice(0, 5)
+        .map((d) => ({
+          identifier: String(d.identifier).trim(),
+          title: String(d.title || d.identifier).trim().slice(0, 80),
+          authorName: cat.label
+        }));
+    })
+  );
+
+  const candidates = [];
+  for (const res of searchResults) {
+    if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+      candidates.push(...res.value);
+    }
+  }
+
+  const shuffled = candidates.sort(() => Math.random() - 0.5).slice(0, targetCount + 6);
+  const resolved = await Promise.allSettled(
+    shuffled.map(async (cand) => {
+      const mr = await fetch(
+        `https://archive.org/metadata/${encodeURIComponent(cand.identifier)}/files`,
+        { signal: AbortSignal.timeout(5500) }
+      );
+      if (!mr.ok) return null;
+      const mj = await mr.json().catch(() => ({}));
+      const files = Array.isArray(mj?.result) ? mj.result : [];
+      const mp4 = files.find(
+        (f) =>
+          /\.mp4$/i.test(String(f?.name || '')) &&
+          !OFFLINE_SAFE_BLOCKLIST.test(String(f?.name || '')) &&
+          Number(f?.size) >= 70000 &&
+          Number(f?.size) <= 3800000
+      );
+      if (!mp4) return null;
+      const id = `arc_${cand.identifier}`;
+      const directDownload = `https://archive.org/download/${encodeURIComponent(cand.identifier)}/${encodeURIComponent(mp4.name)}`;
+      cacheDynamicOfflineUrl(id, directDownload);
+      return {
+        id,
+        caption: `${cand.title} — ChatEGY Offline`,
+        authorName: cand.authorName,
+        downloadUrl: `/api/offline-video?id=${encodeURIComponent(id)}&arc=${encodeURIComponent(`${cand.identifier}/${mp4.name}`)}`,
+        directUrl: ''
+      };
+    })
+  );
+
+  const out = [];
+  for (const item of resolved) {
+    if (item.status === 'fulfilled' && item.value) {
+      out.push(item.value);
+    }
+  }
+  return out.slice(0, targetCount);
+}
+
+app.get('/api/offline-pack', async (req, res) => {
+  try {
+    const excludeRaw = String(req.query?.exclude || '');
+    const count = Math.min(24, Math.max(4, Number(req.query?.count || 16) || 16));
+    const excludeSet = new Set(
+      excludeRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+
+    const dynamicList = await fetchArchiveOfflineBatch(excludeSet, count).catch(() => []);
+    const curatedFresh = OFFLINE_VIDEO_CATALOG.filter((v) => !excludeSet.has(v.id))
+      .sort(() => Math.random() - 0.5)
+      .slice(0, Math.max(2, count - dynamicList.length))
+      .map((v) => ({
+        id: v.id,
+        caption: v.caption,
+        authorName: v.authorName,
+        downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
+        directUrl: v.cors ? v.url : ''
+      }));
+
+    const combined = [...dynamicList, ...curatedFresh];
+    if (combined.length === 0) {
+      const fallback = OFFLINE_VIDEO_CATALOG.slice()
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 6)
+        .map((v) => ({
+          id: v.id,
+          caption: v.caption,
+          authorName: v.authorName,
+          downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
+          directUrl: v.cors ? v.url : ''
+        }));
+      return res.json({ videos: fallback });
+    }
+    return res.json({ videos: combined.slice(0, count) });
+  } catch (err) {
+    console.error('Offline pack error:', err);
+    return res.json({
+      videos: OFFLINE_VIDEO_CATALOG.slice(0, 6).map((v) => ({
+        id: v.id,
+        caption: v.caption,
+        authorName: v.authorName,
+        downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
+        directUrl: v.cors ? v.url : ''
+      }))
+    });
+  }
 });
 
 app.get('/api/offline-video', async (req, res) => {
   try {
     const id = String(req.query?.id || '').trim();
-    const item = OFFLINE_VIDEO_CATALOG.find((v) => v.id === id);
-    if (!item) {
+    const arcPath = String(req.query?.arc || '').trim();
+    let targetUrl = '';
+
+    const curated = OFFLINE_VIDEO_CATALOG.find((v) => v.id === id);
+    if (curated) {
+      targetUrl = curated.url;
+    } else if (dynamicOfflineUrlMap.has(id)) {
+      targetUrl = dynamicOfflineUrlMap.get(id).url;
+    } else if (id.startsWith('arc_') && arcPath && !arcPath.includes('..') && /\.mp4$/i.test(arcPath)) {
+      const slashIdx = arcPath.indexOf('/');
+      if (slashIdx > 0 && slashIdx < arcPath.length - 1) {
+        const ident = arcPath.slice(0, slashIdx);
+        const fileName = arcPath.slice(slashIdx + 1);
+        if (/^[a-zA-Z0-9._-]+$/.test(ident) && !fileName.includes('/')) {
+          targetUrl = `https://archive.org/download/${encodeURIComponent(ident)}/${encodeURIComponent(fileName)}`;
+        }
+      }
+    }
+
+    if (!targetUrl) {
       return res.status(404).json({ error: 'الفيديو غير موجود.' });
     }
-    const r = await fetch(item.url, {
+
+    const r = await fetch(targetUrl, {
+      redirect: 'follow',
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
         Accept: 'video/mp4,video/*,*/*;q=0.8'
@@ -3295,6 +3456,9 @@ app.get('/api/offline-video', async (req, res) => {
       return res.status(502).json({ error: 'تعذر تحميل الفيديو دلوقتي.' });
     }
     const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.byteLength > 4.2 * 1024 * 1024) {
+      return res.status(413).json({ error: 'حجم الفيديو كبير شوية.' });
+    }
     res.setHeader('Content-Type', r.headers.get('content-type') || 'video/mp4');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     return res.send(buf);

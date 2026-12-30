@@ -821,6 +821,8 @@ export default function GroupChatPanel({
     }
   };
 
+  const lastStudyAttsRef = useRef([]);
+
   const handleStudyFilePick = async (e) => {
     const files = Array.from(e.target.files || []).slice(0, 4);
     e.target.value = '';
@@ -828,8 +830,14 @@ export default function GroupChatPanel({
 
     const loaded = [];
     for (const file of files) {
-      if (file.size > 12 * 1024 * 1024) {
-        setErrorMsg(`الملف "${file.name}" أكبر من 12 ميجا.`);
+      if (file.type === 'application/pdf' && file.size > 3.2 * 1024 * 1024) {
+        setErrorMsg(
+          `ملف "${file.name}" حجمه ${(file.size / 1024 / 1024).toFixed(1)} ميجا — الحد الأقصى في غرف المذاكرة 3.2 ميجا عشان يتبعت بسرعة! (ممكن تضغط الـ PDF أو تبعت صور السلايدات)`
+        );
+        continue;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        setErrorMsg(`الملف "${file.name}" كبير جداً — جرّب ملف أصغر من 3 ميجا.`);
         continue;
       }
       if (file.type.startsWith('image/') || file.type === 'application/pdf') {
@@ -864,6 +872,7 @@ export default function GroupChatPanel({
     }
     if (loaded.length > 0) {
       setStudyAttachments((prev) => [...prev, ...loaded].slice(0, 4));
+      lastStudyAttsRef.current = [...loaded].slice(0, 4);
       setErrorMsg('');
     }
   };
@@ -872,7 +881,13 @@ export default function GroupChatPanel({
     if (!user || !activeGroup || aiBusy) return;
     setAiBusy(true);
     setErrorMsg('');
-    const currentAtts = [...studyAttachments];
+    const currentAtts =
+      studyAttachments.length > 0
+        ? [...studyAttachments]
+        : forceStudy || studyOnly
+          ? [...lastStudyAttsRef.current]
+          : [];
+    const isFreshUpload = studyAttachments.length > 0;
     const isStudy =
       Boolean(forceStudy) ||
       studyOnly ||
@@ -880,7 +895,7 @@ export default function GroupChatPanel({
       /📚|مذاكر/i.test(activeGroup.name || '');
 
     try {
-      if (currentAtts.length > 0) {
+      if (isFreshUpload) {
         const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
         const safePhoto =
           typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
@@ -896,7 +911,6 @@ export default function GroupChatPanel({
           text: `📚 رفع محاضرة للمذاكرة سوا: ${namesLabel}${promptOverride ? `\n📝 ${promptOverride}` : ''}`.slice(0, 1000),
           createdAt: Date.now()
         }).catch(() => {});
-        setStudyAttachments([]);
       }
 
       const headers = buildApiHeaders
@@ -919,11 +933,14 @@ export default function GroupChatPanel({
         })
       });
       if (resp.status === 413) {
-        throw new Error('حجم المحاضرة أكبر من 3.5 ميجا — جرّب ترفع ملف أصغر أو صفحة صفحة!');
+        throw new Error('حجم المحاضرة أكبر من 3.2 ميجا — اضغط الـ PDF أو ابعت صور السلايدات!');
       }
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.reply) {
-        throw new Error(data.error || 'تعذر استدعاء شات إيجي');
+        throw new Error(data.error || `تعذر استدعاء شات إيجي (كود ${resp.status})`);
+      }
+      if (isFreshUpload) {
+        setStudyAttachments([]);
       }
       await addDoc(collection(db, 'groups', activeGroup.id, 'messages'), {
         senderId: user.uid,
