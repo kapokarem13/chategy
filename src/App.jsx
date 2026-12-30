@@ -13,6 +13,7 @@ import {
   FileText,
   Film,
   Gamepad2,
+  Headphones,
   Heart,
   Image as ImageIcon,
   KeyRound,
@@ -32,6 +33,7 @@ import {
   RotateCcw,
   Save,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Trash2,
   Tv,
@@ -71,6 +73,8 @@ import PricingModal from './PricingModal.jsx';
 import RewardAdModal from './RewardAdModal.jsx';
 import DonationsModal from './DonationsModal.jsx';
 import CommunityChatModal from './CommunityChatModal.jsx';
+import SupportModal from './SupportModal.jsx';
+import ProfileModal from './ProfileModal.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
 const VALID_MODES = ['general', 'tutor', 'games', 'media', 'coder', 'marketing', 'guide'];
@@ -292,8 +296,48 @@ export default function App() {
   const [showPricing, setShowPricing] = useState(false);
   const [showRewardAd, setShowRewardAd] = useState(false);
   const [showDonations, setShowDonations] = useState(false);
+  const [showSupport, setShowSupport] = useState(false);
+  const [showMyProfile, setShowMyProfile] = useState(false);
   const [showCommunityChat, setShowCommunityChat] = useState(false);
   const [communityInitialSection, setCommunityInitialSection] = useState('public');
+  const [orientationMode, setOrientationMode] = useState(() => {
+    try {
+      return localStorage.getItem('chategy_orientation') === 'portrait' ? 'portrait' : 'landscape';
+    } catch {
+      return 'landscape';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('chategy_orientation', orientationMode);
+    } catch {
+      // ignore
+    }
+    // Native Android APK orientation bridge (opens in Landscape by default, switches to Portrait on request!)
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.setOrientation === 'function') {
+        window.AndroidBridge.setOrientation(orientationMode);
+      }
+    } catch {
+      // ignore
+    }
+    // Mobile browser / PWA Screen Orientation API
+    try {
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      if (isMobile && window.screen?.orientation?.lock) {
+        window.screen.orientation
+          .lock(orientationMode === 'portrait' ? 'portrait' : 'landscape')
+          .catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }, [orientationMode]);
+
+  const toggleOrientationMode = () => {
+    setOrientationMode((prev) => (prev === 'landscape' ? 'portrait' : 'landscape'));
+  };
   const [keyDraft, setKeyDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth > 860 : true
@@ -2586,6 +2630,41 @@ export default function App() {
               <Heart size={15} />
               <span>تبرعات ولوحة الشرف 🏆</span>
             </button>
+            <button
+              type="button"
+              className="dock-action-btn"
+              onClick={() => {
+                setShowSupport(true);
+                setSidebarOpen(false);
+              }}
+            >
+              <Headphones size={15} />
+              <span>{isOwner ? 'الدعم وشكاوى الناس 🎧' : 'الدعم الفني 🎧'}</span>
+            </button>
+            {user && (
+              <button
+                type="button"
+                className="dock-action-btn"
+                onClick={() => {
+                  setShowMyProfile(true);
+                  setSidebarOpen(false);
+                }}
+              >
+                <UserRound size={15} />
+                <span>حسابي وبروفايلي 👤</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="dock-action-btn"
+              onClick={() => {
+                toggleOrientationMode();
+                setSidebarOpen(false);
+              }}
+            >
+              <Smartphone size={15} />
+              <span>{orientationMode === 'landscape' ? 'تبديل للوضع الطولي 📱' : 'تبديل للوضع العرضي 📱'}</span>
+            </button>
           </div>
 
           {!hasServerKey && (
@@ -3085,6 +3164,24 @@ export default function App() {
             <Heart size={15} />
             <span>تبرعات ولوحة الشرف 🏆</span>
           </button>
+          <button
+            type="button"
+            className="dock-action-btn"
+            onClick={() => setShowSupport(true)}
+          >
+            <Headphones size={15} />
+            <span>{isOwner ? 'الدعم 🎧' : 'الدعم 🎧'}</span>
+          </button>
+          {user && (
+            <button
+              type="button"
+              className="dock-action-btn"
+              onClick={() => setShowMyProfile(true)}
+            >
+              <UserRound size={15} />
+              <span>حسابي 👤</span>
+            </button>
+          )}
         </nav>
       </main>
 
@@ -3187,6 +3284,30 @@ export default function App() {
           isOwner={isOwner}
           buildApiHeaders={buildApiHeaders}
           onClose={() => setShowDonations(false)}
+        />
+      )}
+
+      {showSupport && (
+        <SupportModal
+          user={user}
+          isOwner={isOwner}
+          onSignIn={handleGoogleSignIn}
+          onClose={() => setShowSupport(false)}
+        />
+      )}
+
+      {showMyProfile && user && (
+        <ProfileModal
+          user={user}
+          isOwner={isOwner}
+          targetUid={user.uid}
+          fallbackName={user.displayName || 'حسابي'}
+          fallbackPhoto={user.photoURL || ''}
+          onClose={() => setShowMyProfile(false)}
+          onOpenReelsUpload={() => {
+            setCommunityInitialSection('reels');
+            setShowCommunityChat(true);
+          }}
         />
       )}
 

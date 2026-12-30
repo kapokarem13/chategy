@@ -16,6 +16,7 @@ import {
   Download,
   Heart,
   Home,
+  LayoutGrid,
   MessageCircle,
   Play,
   Plus,
@@ -24,6 +25,7 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  User,
   Volume2,
   VolumeX,
   WifiOff,
@@ -31,6 +33,7 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 import { deleteOfflineReel, getAllOfflineReels, saveOfflineReel } from './offlineReelsDb';
+import ProfileModal from './ProfileModal.jsx';
 
 const MAX_VIDEO_BYTES = 4 * 1024 * 1024; // 4 MB
 const CHUNK_CHAR_SIZE = 500000;
@@ -562,6 +565,7 @@ function ReelSponsorAdSlide({ isActive, slideKey }) {
 }
 
 export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
+  const [showCategoryHub, setShowCategoryHub] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [reels, setReels] = useState([]);
   const [categoryReels, setCategoryReels] = useState([]);
@@ -570,6 +574,43 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const [loadingFeed, setLoadingFeed] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [myProfile, setMyProfile] = useState(null);
+  const [activeStories, setActiveStories] = useState([]);
+  const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }
+
+  useEffect(() => {
+    if (!user) {
+      setMyProfile(null);
+      setActiveStories([]);
+      return undefined;
+    }
+    const unsubMe = onSnapshot(
+      doc(db, 'userProfiles', user.uid),
+      (snap) => setMyProfile(snap.exists() ? snap.data() : null),
+      () => {}
+    );
+    const unsubStories = onSnapshot(
+      query(collection(db, 'stories'), orderBy('createdAt', 'desc'), limit(30)),
+      (snap) => {
+        const now = Date.now();
+        const seenAuthors = new Set();
+        const uniqueActive = [];
+        for (const d of snap.docs) {
+          const st = { id: d.id, ...d.data() };
+          if ((st.expiresAt || 0) <= now) continue;
+          if (seenAuthors.has(st.authorUid)) continue;
+          seenAuthors.add(st.authorUid);
+          uniqueActive.push(st);
+        }
+        setActiveStories(uniqueActive);
+      },
+      () => {}
+    );
+    return () => {
+      unsubMe();
+      unsubStories();
+    };
+  }, [user]);
 
   // Gallery upload + AI moderation states
   const [selectedFile, setSelectedFile] = useState(null);
@@ -1020,7 +1061,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     if (!clean || !user || !key || sendingComment) return;
     setSendingComment(true);
     try {
-      const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+      const safeName =
+        String(myProfile?.displayName || user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
       const safePhoto =
         typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
           ? user.photoURL.slice(0, 512)
@@ -1039,6 +1081,117 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       setSendingComment(false);
     }
   };
+
+  if (showCategoryHub) {
+    return (
+      <div className="reels-hub-page">
+        <div className="reels-hub-top">
+          <button type="button" className="reels-float-btn" onClick={() => onBack?.()} title="رجوع">
+            <ArrowRight size={19} />
+          </button>
+          <h3>🎬 ريلز شات إيجي — اختار الفئة</h3>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '7px 12px', fontSize: 12.5 }}
+            onClick={() =>
+              user &&
+              setViewingProfile({
+                uid: user.uid,
+                name: myProfile?.displayName || user.displayName || 'حسابي',
+                photo: myProfile?.avatarUrl || user.photoURL || ''
+              })
+            }
+          >
+            <User size={14} /> حسابي
+          </button>
+        </div>
+
+        {/* Live 24h Stories Bar across users */}
+        <div className="reels-hub-stories">
+          <button
+            type="button"
+            className="story-bubble add-mine"
+            onClick={() =>
+              user &&
+              setViewingProfile({
+                uid: user.uid,
+                name: myProfile?.displayName || user.displayName || 'حسابي',
+                photo: myProfile?.avatarUrl || user.photoURL || ''
+              })
+            }
+          >
+            <div className="story-bubble-ring mine">
+              <Plus size={20} />
+            </div>
+            <span>ستوري +</span>
+          </button>
+          {activeStories.map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              className="story-bubble"
+              onClick={() =>
+                setViewingProfile({
+                  uid: st.authorUid,
+                  name: st.authorName,
+                  photo: st.authorAvatar || ''
+                })
+              }
+            >
+              <div className="story-bubble-ring active">
+                {st.authorAvatar ? (
+                  <img src={st.authorAvatar} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  <span>{String(st.authorName || 'م').slice(0, 1)}</span>
+                )}
+              </div>
+              <span>{st.authorName.slice(0, 12)}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* All 11 Reels Category Cards (including "🔥 الكل" and "📴 بدون نت") */}
+        <div className="reels-hub-grid">
+          {REEL_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={`reels-hub-card ${cat.id === 'all' ? 'featured' : ''} ${cat.id === 'offline' ? 'offline' : ''}`}
+              onClick={() => {
+                setSelectedCategory(cat.id);
+                setShowCategoryHub(false);
+              }}
+            >
+              <span className="reels-hub-card-label">{cat.label}</span>
+              <span className="reels-hub-card-sub">
+                {cat.id === 'all'
+                  ? 'كل الفيديوهات المنوعة بلا حدود'
+                  : cat.id === 'offline'
+                    ? 'شاهد بدون إنترنت وتجدد تلقائي'
+                    : 'فيديوهات متخصصة غير مكررة'}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {viewingProfile && (
+          <ProfileModal
+            user={user}
+            isOwner={isOwner}
+            targetUid={viewingProfile.uid}
+            fallbackName={viewingProfile.name}
+            fallbackPhoto={viewingProfile.photo}
+            onClose={() => setViewingProfile(null)}
+            onOpenReelsUpload={() => {
+              setShowCategoryHub(false);
+              setPublishOpen(true);
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="reels-stage">
@@ -1118,16 +1271,16 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         )}
       </div>
 
-      {/* Floating Transparent Bottom Overlay Buttons (Back + Publish + Refresh Home) */}
+      {/* Floating Transparent Bottom Overlay Buttons (Back to Categories + Publish + Refresh Home) */}
       <div className="reels-floating-bottom-nav">
         <button
           type="button"
           className="reels-float-btn"
-          onClick={() => onBack?.()}
-          title="رجوع خطوة لورا"
-          aria-label="رجوع"
+          onClick={() => setShowCategoryHub(true)}
+          title="قائمة الفئات"
+          aria-label="الفئات"
         >
-          <ArrowRight size={20} />
+          <LayoutGrid size={19} />
         </button>
 
         <button
@@ -1160,6 +1313,16 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           aria-label="تحديث الفيديوهات"
         >
           <Home size={20} />
+        </button>
+
+        <button
+          type="button"
+          className="reels-float-btn"
+          onClick={() => onBack?.()}
+          title="رجوع خطوة لورا"
+          aria-label="رجوع"
+        >
+          <ArrowRight size={20} />
         </button>
       </div>
 
@@ -1248,7 +1411,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         </div>
       )}
 
-      {/* Native ChatEGY Comments Drawer (works for ALL Reels!) */}
+      {/* Native ChatEGY Comments Drawer (clickable user accounts!) */}
       {commentReel && (
         <div className="reels-sheet-backdrop" onClick={() => setCommentReel(null)}>
           <div className="reels-sheet comments-sheet" onClick={(e) => e.stopPropagation()}>
@@ -1264,7 +1427,28 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               ) : (
                 comments.map((c) => (
                   <div key={c.id} className="reel-comment-row">
-                    <strong>{c.authorName}:</strong> <span>{c.text}</span>
+                    <button
+                      type="button"
+                      className="reel-comment-author-btn"
+                      onClick={() =>
+                        c.authorUid &&
+                        setViewingProfile({
+                          uid: c.authorUid,
+                          name: c.authorName,
+                          photo: c.authorPhoto || ''
+                        })
+                      }
+                    >
+                      {c.authorPhoto ? (
+                        <img src={c.authorPhoto} alt="" className="reel-comment-avatar" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span className="reel-comment-avatar fallback">
+                          {String(c.authorName || 'م').slice(0, 1)}
+                        </span>
+                      )}
+                      <strong>{c.authorName}</strong>
+                    </button>
+                    <span>{c.text}</span>
                   </div>
                 ))
               )}
@@ -1273,7 +1457,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               <input
                 type="text"
                 className="community-input"
-                placeholder="اكتب تعليقك..."
+                placeholder="اكتب تعليقك بحسابك..."
                 value={commentDraft}
                 maxLength={300}
                 onChange={(e) => setCommentDraft(e.target.value)}
@@ -1284,6 +1468,18 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
             </form>
           </div>
         </div>
+      )}
+
+      {viewingProfile && (
+        <ProfileModal
+          user={user}
+          isOwner={isOwner}
+          targetUid={viewingProfile.uid}
+          fallbackName={viewingProfile.name}
+          fallbackPhoto={viewingProfile.photo}
+          onClose={() => setViewingProfile(null)}
+          onOpenReelsUpload={() => setPublishOpen(true)}
+        />
       )}
     </div>
   );

@@ -1722,6 +1722,231 @@ service cloud.firestore {
       }
     }
 
+    function isValidSupportTicket(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'userName', 'userEmail', 'subject', 'message',
+          'status', 'adminReply', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'userName', 'userEmail', 'subject', 'message',
+          'status', 'adminReply', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.userName is string
+        && data.userName.trim().size() >= 1
+        && data.userName.size() <= 60
+        && data.userEmail is string
+        && data.userEmail.size() <= 320
+        && data.subject is string
+        && data.subject.trim().size() >= 1
+        && data.subject.size() <= 120
+        && data.message is string
+        && data.message.trim().size() >= 1
+        && data.message.size() <= 2000
+        && data.status is string
+        && data.status in ['open', 'replied', 'resolved']
+        && data.adminReply is string
+        && data.adminReply.size() <= 2000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt;
+    }
+
+    function isValidSupportReply(data) {
+      return hasRequiredFields(data, ['senderId', 'senderName', 'isAdminReply', 'text', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['senderId', 'senderName', 'isAdminReply', 'text', 'createdAt'])
+        && data.senderId is string
+        && data.senderId == request.auth.uid
+        && data.senderName is string
+        && data.senderName.trim().size() >= 1
+        && data.senderName.size() <= 60
+        && data.isAdminReply is bool
+        && (data.isAdminReply == false || isAdmin())
+        && data.text is string
+        && data.text.trim().size() >= 1
+        && data.text.size() <= 2000
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    function isValidAvatarImage(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == ''
+          || val == request.auth.token.get('picture', '')
+          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidUploadedImage(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == ''
+          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidUserProfile(data, profileUid) {
+      return hasRequiredFields(data, ['uid', 'displayName', 'handle', 'bio', 'avatarUrl', 'coverUrl', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'displayName', 'handle', 'bio', 'avatarUrl', 'coverUrl', 'updatedAt'])
+        && data.uid is string
+        && data.uid == profileUid
+        && data.displayName is string
+        && data.displayName.trim().size() >= 1
+        && data.displayName.size() <= 60
+        && data.handle is string
+        && data.handle.size() >= 1
+        && data.handle.size() <= 32
+        && data.bio is string
+        && data.bio.size() <= 220
+        && isValidAvatarImage(data.avatarUrl, 280000)
+        && isValidUploadedImage(data.coverUrl, 450000)
+        && data.updatedAt is int
+        && data.updatedAt > 0;
+    }
+
+    function isValidFollowEdge(data, edgeUid) {
+      return hasRequiredFields(data, ['uid', 'displayName', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'displayName', 'createdAt'])
+        && data.uid is string
+        && data.uid == edgeUid
+        && data.displayName is string
+        && data.displayName.trim().size() >= 1
+        && data.displayName.size() <= 60
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    function isValidStory(data) {
+      return hasRequiredFields(data, [
+          'authorUid', 'authorName', 'authorAvatar', 'mediaType',
+          'imageData', 'caption', 'bgColor', 'createdAt', 'expiresAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'authorUid', 'authorName', 'authorAvatar', 'mediaType',
+          'imageData', 'caption', 'bgColor', 'createdAt', 'expiresAt'
+        ])
+        && data.authorUid is string
+        && data.authorUid == request.auth.uid
+        && data.authorName is string
+        && data.authorName.trim().size() >= 1
+        && data.authorName.size() <= 60
+        && isValidAvatarImage(data.authorAvatar, 280000)
+        && data.mediaType is string
+        && data.mediaType in ['image', 'text']
+        && isValidUploadedImage(data.imageData, 500000)
+        && (data.mediaType == 'text' || data.imageData.size() > 20)
+        && data.caption is string
+        && data.caption.size() <= 220
+        && (data.mediaType == 'image' || data.caption.trim().size() >= 1)
+        && data.bgColor is string
+        && data.bgColor.size() <= 40
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000
+        && data.expiresAt is int
+        && data.expiresAt == data.createdAt + 86400000;
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get, list: if isAdmin()
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if hasVerifiedEmail()
+        && isValidSupportTicket(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.get('email', '')
+        && request.resource.data.status == 'open'
+        && request.resource.data.adminReply == ''
+        && request.resource.data.createdAt <= request.time.toMillis() + 60000
+        && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+      allow update: if isAdmin()
+        && isValidSupportTicket(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'userEmail', 'createdAt']);
+
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+
+      match /messages/{msgId} {
+        allow get, list: if isAdmin()
+          || (
+            isAuthenticated()
+            && exists(/databases/$(database)/documents/supportTickets/$(ticketId))
+            && get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.ownerId == request.auth.uid
+          );
+
+        allow create: if hasVerifiedEmail()
+          && exists(/databases/$(database)/documents/supportTickets/$(ticketId))
+          && (
+            isAdmin()
+            || get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.ownerId == request.auth.uid
+          )
+          && isValidSupportReply(request.resource.data);
+
+        allow update: if false;
+
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /userProfiles/{profileUid} {
+      allow get, list: if isAuthenticated();
+
+      allow create, update: if hasVerifiedEmail()
+        && profileUid == request.auth.uid
+        && isValidUserProfile(request.resource.data, profileUid);
+
+      allow delete: if isAdmin();
+
+      match /followers/{followerUid} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && followerUid == request.auth.uid
+          && profileUid != request.auth.uid
+          && isValidFollowEdge(request.resource.data, followerUid);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && followerUid == request.auth.uid);
+      }
+
+      match /following/{targetUid} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && profileUid == request.auth.uid
+          && targetUid != request.auth.uid
+          && isValidFollowEdge(request.resource.data, targetUid);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && profileUid == request.auth.uid);
+      }
+    }
+
+    match /stories/{storyId} {
+      allow get, list: if isAuthenticated();
+
+      allow create: if hasVerifiedEmail()
+        && isValidStory(request.resource.data);
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
