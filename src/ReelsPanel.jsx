@@ -21,6 +21,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Trash2,
@@ -41,12 +42,14 @@ const SEEN_STORAGE_KEY = 'chategy_seen_reels_v1';
 
 export const REEL_CATEGORIES = [
   { id: 'all', label: '🔥 الكل' },
+  { id: 'islamic', label: '🕌 الدين الإسلامي' },
   { id: 'anime', label: '⛩️ أنمي' },
   { id: 'ai', label: '🤖 ذكاء اصطناعي' },
   { id: 'music', label: '🎵 أغاني' },
   { id: 'action', label: '💥 أكشن' },
   { id: 'tiktok', label: '📱 تيك توك' },
   { id: 'movies', label: '🎬 أفلام' },
+  { id: 'cars', label: '🏎️ عربيات' },
   { id: 'football', label: '⚽ كورة' },
   { id: 'gaming', label: '🎮 جيمنج' },
   { id: 'comedy', label: '😂 كوميدي' },
@@ -755,8 +758,13 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     }
   };
 
-  const loadCategoryReels = async (catId, reset = false) => {
-    if (catId === 'offline') {
+  const [searchInput, setSearchInput] = useState('');
+  const [activeSearchQuery, setActiveSearchQuery] = useState('');
+  const [searchBarOpen, setSearchBarOpen] = useState(false);
+
+  const loadCategoryReels = async (catId, reset = false, queryOverride = null) => {
+    const qText = (queryOverride !== null ? queryOverride : activeSearchQuery).trim();
+    if (catId === 'offline' && !qText) {
       setLoadingFeed(false);
       await refreshOfflineList();
       return;
@@ -765,15 +773,19 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     loadingMoreRef.current = true;
     if (reset) setLoadingFeed(true);
     try {
-      const targetPage = reset ? Math.floor(Math.random() * 5) : pageRef.current;
+      const targetPage = reset ? (qText ? 0 : Math.floor(Math.random() * 5)) : pageRef.current;
       // Pass recently seen IDs + currently loaded IDs so NEVER repeats a watched video!
       const loadedIds = reset ? [] : categoryReels.slice(-80).map((r) => r.videoId).filter(Boolean);
       const recentSeen = seenListRef.current.slice(-120);
       const excludeMerged = Array.from(new Set([...recentSeen, ...loadedIds])).slice(-180).join(',');
 
-      const url = `/api/egyptian-reels?category=${encodeURIComponent(catId)}&page=${targetPage}${
-        reset ? '&refresh=1' : ''
-      }${excludeMerged ? `&exclude=${encodeURIComponent(excludeMerged)}` : ''}`;
+      const url = qText
+        ? `/api/egyptian-reels?q=${encodeURIComponent(qText)}&page=${targetPage}${
+            excludeMerged ? `&exclude=${encodeURIComponent(excludeMerged)}` : ''
+          }`
+        : `/api/egyptian-reels?category=${encodeURIComponent(catId)}&page=${targetPage}${
+            reset ? '&refresh=1' : ''
+          }${excludeMerged ? `&exclude=${encodeURIComponent(excludeMerged)}` : ''}`;
 
       const resp = await fetch(url);
       const data = await resp.json().catch(() => ({}));
@@ -788,7 +800,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
 
         const stamped = usable.map((r, i) => ({
           ...r,
-          id: `${catId}-${batchId}-${i}-${r.videoId}`
+          id: `${qText ? 'srch' : catId}-${batchId}-${i}-${r.videoId}`
         }));
 
         if (reset) {
@@ -800,6 +812,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
             return [...prev, ...uniqueNew];
           });
         }
+      } else if (reset && qText) {
+        setCategoryReels([]);
       }
     } catch {
       // ignore
@@ -809,16 +823,30 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     }
   };
 
+  const handleSubmitReelsSearch = (e) => {
+    e?.preventDefault();
+    const clean = searchInput.trim();
+    if (!clean) return;
+    setActiveSearchQuery(clean);
+    setShowCategoryHub(false);
+    setSearchBarOpen(false);
+    pageRef.current = 0;
+    setActiveIndex(0);
+    if (feedRef.current) feedRef.current.scrollTo({ top: 0 });
+    loadCategoryReels('search', true, clean);
+  };
+
   useEffect(() => {
     refreshOfflineList();
   }, []);
 
   useEffect(() => {
+    if (activeSearchQuery) return;
     pageRef.current = 0;
     setActiveIndex(0);
     if (feedRef.current) feedRef.current.scrollTo({ top: 0 });
-    loadCategoryReels(selectedCategory, true);
-  }, [selectedCategory]);
+    loadCategoryReels(selectedCategory, true, '');
+  }, [selectedCategory, activeSearchQuery]);
 
   useEffect(() => {
     return () => {
@@ -1107,6 +1135,22 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           </button>
         </div>
 
+        {/* Reels Search Bar in Categories Hub */}
+        <form className="reels-hub-search-form" onSubmit={handleSubmitReelsSearch}>
+          <Search size={16} color="#6ee7b7" />
+          <input
+            type="text"
+            className="reels-hub-search-input"
+            placeholder="ابحث عن أي ريل (مثلاً: سورة الكهف، ون بيس، صلاح، الشعراوي)..."
+            value={searchInput}
+            maxLength={100}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+          <button type="submit" className="btn-primary reels-hub-search-btn" disabled={!searchInput.trim()}>
+            بحث
+          </button>
+        </form>
+
         {/* Live 24h Stories Bar across users */}
         <div className="reels-hub-stories">
           <button
@@ -1151,7 +1195,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           ))}
         </div>
 
-        {/* All 11 Reels Category Cards (including "🔥 الكل" and "📴 بدون نت") */}
+        {/* All 12 Reels Category Cards (including "🔥 الكل", "🕌 الدين الإسلامي", and "📴 بدون نت") */}
         <div className="reels-hub-grid">
           {REEL_CATEGORIES.map((cat) => (
             <button
@@ -1159,6 +1203,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               type="button"
               className={`reels-hub-card ${cat.id === 'all' ? 'featured' : ''} ${cat.id === 'offline' ? 'offline' : ''}`}
               onClick={() => {
+                setActiveSearchQuery('');
                 setSelectedCategory(cat.id);
                 setShowCategoryHub(false);
               }}
@@ -1167,9 +1212,11 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               <span className="reels-hub-card-sub">
                 {cat.id === 'all'
                   ? 'كل الفيديوهات المنوعة بلا حدود'
-                  : cat.id === 'offline'
-                    ? 'شاهد بدون إنترنت وتجدد تلقائي'
-                    : 'فيديوهات متخصصة غير مكررة'}
+                  : cat.id === 'islamic'
+                    ? 'قرآن كريم، الشعراوي، أدعية ومواعظ'
+                    : cat.id === 'offline'
+                      ? 'شاهد بدون إنترنت وتجدد تلقائي'
+                      : 'فيديوهات متخصصة غير مكررة'}
               </span>
             </button>
           ))}
@@ -1197,24 +1244,63 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     <div className="reels-stage">
       {/* Floating Translucent Categories Pill Bar (overlays top of video — 0px wasted height!) */}
       <div className="reels-category-float-bar">
+        {activeSearchQuery && (
+          <button
+            type="button"
+            className="reels-cat-pill active"
+            onClick={() => setActiveSearchQuery('')}
+            title="مسح البحث"
+          >
+            🔍 {activeSearchQuery} ✕
+          </button>
+        )}
         {REEL_CATEGORIES.map((cat) => (
           <button
             key={cat.id}
             type="button"
-            className={`reels-cat-pill ${selectedCategory === cat.id ? 'active' : ''}`}
-            onClick={() => setSelectedCategory(cat.id)}
+            className={`reels-cat-pill ${!activeSearchQuery && selectedCategory === cat.id ? 'active' : ''}`}
+            onClick={() => {
+              setActiveSearchQuery('');
+              setSelectedCategory(cat.id);
+            }}
           >
             {cat.label}
           </button>
         ))}
       </div>
 
+      {/* Expandable Floating Search Bar over full-screen Reels */}
+      {searchBarOpen && (
+        <form
+          className="reels-float-search-bar"
+          onSubmit={handleSubmitReelsSearch}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Search size={15} color="#6ee7b7" />
+          <input
+            type="text"
+            autoFocus
+            className="reels-hub-search-input"
+            placeholder="ابحث عن أي ريل..."
+            value={searchInput}
+            maxLength={100}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+          <button type="submit" className="btn-primary reels-hub-search-btn" disabled={!searchInput.trim()}>
+            بحث
+          </button>
+          <button type="button" className="icon-btn" onClick={() => setSearchBarOpen(false)}>
+            <X size={15} />
+          </button>
+        </form>
+      )}
+
       {/* Vertical Snap-Scroll Reels Feed (100% full-screen edge-to-edge!) */}
       <div ref={feedRef} className="reels-feed" onScroll={handleFeedScroll}>
         {feedItems.length === 0 ? (
           <div className="reel-slide">
             <div className="community-empty" style={{ flexDirection: 'column', gap: 12 }}>
-              {selectedCategory === 'offline' ? (
+              {selectedCategory === 'offline' && !activeSearchQuery ? (
                 <>
                   <WifiOff size={34} color="#34d399" />
                   <div>
@@ -1238,7 +1324,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               ) : loadingFeed ? (
                 'جاري تحميل فيديوهات جديدة غير مكررة 🎬🔥...'
               ) : (
-                'اضغط علامة البيت تحت لتحديث الفيديوهات!'
+                'مفيش نتائج — جرب كلمة بحث تانية أو اضغط علامة البيت تحت!'
               )}
             </div>
           </div>
@@ -1271,7 +1357,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         )}
       </div>
 
-      {/* Floating Transparent Bottom Overlay Buttons (Back to Categories + Publish + Refresh Home) */}
+      {/* Floating Transparent Bottom Overlay Buttons (Categories + Search + Publish + Refresh Home + Back) */}
       <div className="reels-floating-bottom-nav">
         <button
           type="button"
@@ -1281,6 +1367,16 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           aria-label="الفئات"
         >
           <LayoutGrid size={19} />
+        </button>
+
+        <button
+          type="button"
+          className="reels-float-btn"
+          onClick={() => setSearchBarOpen((v) => !v)}
+          title="بحث في الريلز"
+          aria-label="بحث"
+        >
+          <Search size={19} />
         </button>
 
         <button
@@ -1301,7 +1397,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           type="button"
           className="reels-float-btn"
           onClick={() => {
-            if (selectedCategory === 'offline') {
+            if (selectedCategory === 'offline' && !activeSearchQuery) {
               syncFreshOfflinePack(reels, true);
             } else {
               loadCategoryReels(selectedCategory, true);

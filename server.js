@@ -3015,6 +3015,34 @@ const REEL_CATEGORY_QUERIES = {
     { q: 'مسرح مصر ضحك shorts', tag: '😂 كوميدي' },
     { q: 'مقالب صحاب مصرية shorts', tag: '😂 كوميدي' },
     { q: 'funny kids moments shorts', tag: '😂 كوميدي' }
+  ],
+  islamic: [
+    { q: 'تلاوة قران كريم خاشعة تريح القلب shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'الشيخ محمد متولي الشعراوي خواطر shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'ياسر الدوسري تلاوة مؤثرة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'محمد صديق المنشاوي قران كريم shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'مصطفى حسني مواعظ دينية قصيرة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'قصص الانبياء والصحابة مؤثرة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'ادعية واذكار تريح القلب shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'عبد الباسط عبد الصمد تلاوة نادرة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'احاديث نبوية شريفة قصيرة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'الشيخ حازم شومان مواعظ قصيرة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'اسلام صبحي تلاوة هادئة shorts', tag: '🕌 الدين الإسلامي' },
+    { q: 'معلومات دينية اسلامية رائعة shorts', tag: '🕌 الدين الإسلامي' }
+  ],
+  cars: [
+    { q: 'supercars exhaust sound lamborghini ferrari shorts', tag: '🏎️ عربيات' },
+    { q: 'عربيات مصرية وتعديل سيارات shorts', tag: '🏎️ عربيات' },
+    { q: 'bmw m4 m5 drift edit 4k shorts', tag: '🏎️ عربيات' },
+    { q: 'mercedes amg g63 edit shorts', tag: '🏎️ عربيات' },
+    { q: 'تفحيط سيارات وتخميس مصر shorts', tag: '🏎️ عربيات' },
+    { q: 'porsche gt3 rs bugatti chiron shorts', tag: '🏎️ عربيات' },
+    { q: 'jdm supra gtr skyline drift edit shorts', tag: '🏎️ عربيات' },
+    { q: 'سباق سيارات سرعة خارقة shorts', tag: '🏎️ عربيات' },
+    { q: 'dodge charger hellcat exhaust shorts', tag: '🏎️ عربيات' },
+    { q: 'مراجعة سيارات جديدة 2026 مصر shorts', tag: '🏎️ عربيات' },
+    { q: 'car edits 4k phonk shorts', tag: '🏎️ عربيات' },
+    { q: 'offroad 4x4 cars extreme shorts', tag: '🏎️ عربيات' }
   ]
 };
 
@@ -3082,6 +3110,7 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag, category = 'all', so
 
 app.get('/api/egyptian-reels', async (req, res) => {
   try {
+    const searchQuery = String(req.query?.q || '').trim().slice(0, 100);
     const rawCat = String(req.query?.category || 'all').trim().toLowerCase();
     const category = REEL_CATEGORY_QUERIES[rawCat] ? rawCat : 'all';
     const queriesPool = REEL_CATEGORY_QUERIES[category];
@@ -3094,6 +3123,33 @@ app.get('/api/egyptian-reels', async (req, res) => {
         .map((s) => s.trim())
         .filter((s) => /^[A-Za-z0-9_-]{11}$/.test(s))
     );
+
+    // Direct Reels Search mode (?q=...)
+    if (searchQuery) {
+      const mod = PAGE_QUERY_MODIFIERS[pageNum % PAGE_QUERY_MODIFIERS.length] || '';
+      const searchVariants = [
+        `${searchQuery} shorts${mod}`,
+        `${searchQuery} ريلز${mod}`,
+        `${searchQuery} tiktok shorts`
+      ];
+      const results = await Promise.allSettled(
+        searchVariants.map((qv, i) =>
+          fetchYouTubeShortsForQuery(qv, `🔍 ${searchQuery}`, 'search', pageNum % 2 === 1 || i === 2)
+        )
+      );
+      const byId = new Map();
+      for (const r of results) {
+        if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+          for (const reel of r.value) {
+            if (!excludeSet.has(reel.videoId) && !byId.has(reel.videoId)) {
+              byId.set(reel.videoId, reel);
+            }
+          }
+        }
+      }
+      const searchList = Array.from(byId.values()).slice(0, 24);
+      return res.json({ reels: searchList, category: 'search', query: searchQuery, nextPage: pageNum + 1 });
+    }
 
     const batchSize = 4;
     const cycleNum = Math.floor((pageNum * batchSize) / queriesPool.length);

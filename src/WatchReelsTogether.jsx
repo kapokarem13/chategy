@@ -27,12 +27,14 @@ import { db } from './firebase';
 
 const WATCH_CATEGORIES = [
   { id: 'all', label: '🔥 الكل' },
+  { id: 'islamic', label: '🕌 الدين الإسلامي' },
   { id: 'anime', label: '⛩️ أنمي' },
   { id: 'ai', label: '🤖 ذكاء اصطناعي' },
   { id: 'music', label: '🎵 أغاني' },
   { id: 'action', label: '💥 أكشن' },
   { id: 'tiktok', label: '📱 تيك توك' },
   { id: 'movies', label: '🎬 أفلام' },
+  { id: 'cars', label: '🏎️ عربيات' },
   { id: 'football', label: '⚽ كورة' },
   { id: 'gaming', label: '🎮 جيمنج' },
   { id: 'comedy', label: '😂 كوميدي' }
