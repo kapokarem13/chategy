@@ -19,6 +19,7 @@ import {
   Bot,
   Check,
   Crown,
+  Film,
   Gamepad2,
   Globe,
   Headphones,
@@ -49,6 +50,7 @@ import { db } from './firebase';
 import ChatGamesPanel from './ChatGamesPanel.jsx';
 import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
+import ReelsPanel from './ReelsPanel.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -1487,24 +1489,27 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   const activeRoomTitle =
     section === 'public'
       ? '🌍 الشات العام'
-      : section === 'groups'
-        ? '👨‍👩‍👧‍👦 المجموعات (صوت وفيديو + AI)'
-        : section === 'voice'
-          ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
-          : section === 'friends'
-            ? activeFriendChat
-              ? `💬 ${activeFriendName}`
-              : '👥 الأصدقاء'
-            : section === 'match'
-              ? matchStatus === 'matched'
-                ? `🎲 ${partnerName || 'شات ثنائي'}`
-                : '🎲 ماتشميكنج (2 بس)'
-              : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
+      : section === 'reels'
+        ? '🎬 ريلز شات إيجي'
+        : section === 'groups'
+          ? '👨‍👩‍👧‍👦 المجموعات (صوت وفيديو + AI)'
+          : section === 'voice'
+            ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
+            : section === 'friends'
+              ? activeFriendChat
+                ? `💬 ${activeFriendName}`
+                : '👥 الأصدقاء'
+              : section === 'match'
+                ? matchStatus === 'matched'
+                  ? `🎲 ${partnerName || 'شات ثنائي'}`
+                  : '🎲 ماتشميكنج (2 بس)'
+                : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
 
   const canShowChatTools =
     Boolean(user) &&
     section !== 'voice' &&
     section !== 'groups' &&
+    section !== 'reels' &&
     (section === 'public' ||
       section === 'gaming' ||
       (section === 'match' && matchStatus === 'matched') ||
@@ -1605,6 +1610,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
           <div className="mobile-lobby-section">
             <div className="mobile-lobby-label">الأقسام الرئيسية</div>
             <div className="mobile-lobby-grid">
+              <button
+                type="button"
+                className="mobile-lobby-card accent-red"
+                onClick={() => openSection('reels')}
+              >
+                <Film size={22} />
+                <strong>🎬 ريلز شات إيجي (فيديوهات قصيرة لايف)</strong>
+                <span>اتفرج وانشر ريلز وتفاعل لايك وكومنت مع الناس!</span>
+              </button>
               <button
                 type="button"
                 className="mobile-lobby-card accent-green"
@@ -1720,6 +1734,14 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
               <div className="community-sidebar-label">الغرف الرئيسية</div>
               <button
                 type="button"
+                className={`community-channel-btn ${section === 'reels' ? 'active' : ''}`}
+                onClick={() => openSection('reels')}
+              >
+                <Film size={16} color="#fb7185" />
+                <span>ريلز شات إيجي 🎬</span>
+              </button>
+              <button
+                type="button"
                 className={`community-channel-btn ${section === 'public' ? 'active' : ''}`}
                 onClick={() => openSection('public')}
               >
@@ -1830,13 +1852,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                 <Users size={44} color="#34d399" />
                 <h4>ادخل اتكلم أونلاين مع الناس والـ AI! 🌍💬</h4>
                 <p>
-                  سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، المجموعات، الغرف الصوتية، وتضيف أصدقاء وتتصل بيهم صوتياً!
+                  سجّل بحساب Google في ثانية واحدة عشان تدخل الريلز، الشات العام، المجموعات، الغرف الصوتية، وتضيف أصدقاء وتتصل بيهم صوتياً!
                 </p>
                 <button type="button" className="btn-primary" onClick={() => onSignIn?.()}>
                   <LogIn size={16} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
                   سجّل بحساب Google وادخل الشات
                 </button>
               </div>
+            ) : section === 'reels' ? (
+              <ReelsPanel user={user} isOwner={isOwner} />
             ) : section === 'groups' ? (
               <GroupChatPanel
                 user={user}

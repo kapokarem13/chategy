@@ -1502,6 +1502,96 @@ service cloud.firestore {
       }
     }
 
+    function isValidReel(data) {
+      return hasRequiredFields(data, ['videoId', 'caption', 'authorUid', 'authorName', 'authorPhoto', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['videoId', 'caption', 'authorUid', 'authorName', 'authorPhoto', 'createdAt'])
+        && data.videoId is string
+        && data.videoId.matches('^[A-Za-z0-9_-]{11}$')
+        && data.caption is string
+        && data.caption.trim().size() >= 1
+        && data.caption.size() <= 160
+        && data.authorUid is string
+        && data.authorUid == request.auth.uid
+        && data.authorName is string
+        && data.authorName.trim().size() >= 1
+        && data.authorName.size() <= 60
+        && data.authorPhoto is string
+        && data.authorPhoto.size() <= 512
+        && (data.authorPhoto == '' || data.authorPhoto == request.auth.token.get('picture', ''))
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    function isValidReelLike(data, likeUid) {
+      return hasRequiredFields(data, ['uid', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'createdAt'])
+        && data.uid is string
+        && data.uid == likeUid
+        && data.uid == request.auth.uid
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    function isValidReelComment(data) {
+      return hasRequiredFields(data, ['authorUid', 'authorName', 'authorPhoto', 'text', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'authorName', 'authorPhoto', 'text', 'createdAt'])
+        && data.authorUid is string
+        && data.authorUid == request.auth.uid
+        && data.authorName is string
+        && data.authorName.trim().size() >= 1
+        && data.authorName.size() <= 60
+        && data.authorPhoto is string
+        && data.authorPhoto.size() <= 512
+        && (data.authorPhoto == '' || data.authorPhoto == request.auth.token.get('picture', ''))
+        && data.text is string
+        && data.text.trim().size() >= 1
+        && data.text.size() <= 300
+        && data.createdAt is int
+        && data.createdAt <= request.time.toMillis() + 60000
+        && data.createdAt >= request.time.toMillis() - 300000;
+    }
+
+    match /reels/{reelId} {
+      allow get, list: if isAuthenticated();
+
+      allow create: if hasVerifiedEmail()
+        && isValidReel(request.resource.data);
+
+      allow update: if false;
+
+      allow delete: if isAdmin()
+        || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+
+      match /likes/{likeUid} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && exists(/databases/$(database)/documents/reels/$(reelId))
+          && likeUid == request.auth.uid
+          && isValidReelLike(request.resource.data, likeUid);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && likeUid == request.auth.uid);
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isAuthenticated();
+
+        allow create: if hasVerifiedEmail()
+          && exists(/databases/$(database)/documents/reels/$(reelId))
+          && isValidReelComment(request.resource.data);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
