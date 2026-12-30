@@ -4575,7 +4575,18 @@ select {
 }
 
 /* ================= MOBILE-ONLY SIDEBAR DOCK + STATUS BAR SPACING ================= */
-.mobile-sidebar-quick-actions {
+.quick-pill.online-pill {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.3), rgba(6, 182, 212, 0.25));
+  border-color: rgba(52, 211, 153, 0.8);
+  color: #ecfdf5;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.28);
+}
+
+.quick-pill.online-pill:hover {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.44), rgba(6, 182, 212, 0.38));
+}
+
+.mobile-quota-actions {
   display: none;
 }
 
@@ -4584,29 +4595,32 @@ select {
     display: none !important;
   }
 
-  .mobile-sidebar-quick-actions {
+  .mobile-quota-actions {
     display: flex !important;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
   }
 
-  .mobile-sidebar-quick-actions .dock-action-btn {
+  .mobile-quota-actions .dock-action-btn {
     width: 100%;
     justify-content: flex-start;
-    padding: 10px 12px;
+    padding: 9px 11px;
+    font-size: 0.8rem;
   }
 
-  .topbar {
-    padding-top: max(38px, calc(env(safe-area-inset-top) + 14px)) !important;
-    min-height: 82px !important;
+  .minimal-header {
+    padding-top: max(44px, calc(env(safe-area-inset-top) + 20px)) !important;
+    padding-bottom: 8px !important;
+    height: auto !important;
+    min-height: 86px !important;
   }
 
   .sidebar {
-    padding-top: max(34px, calc(env(safe-area-inset-top) + 10px)) !important;
+    padding-top: max(38px, calc(env(safe-area-inset-top) + 14px)) !important;
   }
 
   .community-app-header {
-    padding-top: max(36px, calc(env(safe-area-inset-top) + 12px)) !important;
+    padding-top: max(40px, calc(env(safe-area-inset-top) + 16px)) !important;
   }
 }
 

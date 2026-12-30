@@ -1841,8 +1841,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Live Voice, AI Image & AI Video right beside the composer! */}
+      {/* Live Voice, AI Image & Online Community right beside the composer! */}
       <div className="composer-quick-row">
+        <button
+          type="button"
+          className="quick-pill online-pill"
+          onClick={() => setShowCommunityChat(true)}
+          title="ادخل شات المجتمع أونلاين، الغرف الصوتية، المجموعات، والريلز"
+        >
+          <Users size={14} />
+          شات أونلاين 🌍
+        </button>
+
         <button
           type="button"
           className="quick-pill active"
@@ -2141,54 +2151,6 @@ export default function App() {
             )}
           </div>
 
-          <div className="sidebar-group mobile-sidebar-quick-actions">
-            <div className="sidebar-label">اختصارات سريعة</div>
-            <button
-              type="button"
-              className="dock-action-btn community-cta-btn"
-              onClick={() => {
-                setShowCommunityChat(true);
-                setSidebarOpen(false);
-              }}
-            >
-              <Users size={15} />
-              <span>شات المجتمع أونلاين 🌍</span>
-            </button>
-            <button
-              type="button"
-              className="dock-action-btn"
-              onClick={() => {
-                setShowRewardAd(true);
-                setSidebarOpen(false);
-              }}
-            >
-              <Tv size={15} />
-              <span>شاهد فيديو (+10 كريدت)</span>
-            </button>
-            <button
-              type="button"
-              className="dock-action-btn"
-              onClick={() => {
-                setShowPricing(true);
-                setSidebarOpen(false);
-              }}
-            >
-              <Coins size={15} />
-              <span>{isOwner ? 'الشحن ولوحة المطوّر' : 'شحن كريدت (من 10 ج.م)'}</span>
-            </button>
-            <button
-              type="button"
-              className="dock-action-btn donor-cta-btn"
-              onClick={() => {
-                setShowDonations(true);
-                setSidebarOpen(false);
-              }}
-            >
-              <Heart size={15} />
-              <span>تبرعات ولوحة الشرف 🏆</span>
-            </button>
-          </div>
-
           <div className="sidebar-group">
             <div className="sidebar-label">المحادثات المحفوظة</div>
             {!user ? (
@@ -2245,6 +2207,42 @@ export default function App() {
                 }}
               />
             </div>
+          </div>
+
+          <div className="mobile-quota-actions">
+            <button
+              type="button"
+              className="dock-action-btn"
+              onClick={() => {
+                setShowRewardAd(true);
+                setSidebarOpen(false);
+              }}
+            >
+              <Tv size={15} />
+              <span>شاهد فيديو (+10 كريدت)</span>
+            </button>
+            <button
+              type="button"
+              className="dock-action-btn"
+              onClick={() => {
+                setShowPricing(true);
+                setSidebarOpen(false);
+              }}
+            >
+              <Coins size={15} />
+              <span>{isOwner ? 'الشحن ولوحة المطوّر' : 'شحن كريدت (من 10 ج.م)'}</span>
+            </button>
+            <button
+              type="button"
+              className="dock-action-btn donor-cta-btn"
+              onClick={() => {
+                setShowDonations(true);
+                setSidebarOpen(false);
+              }}
+            >
+              <Heart size={15} />
+              <span>تبرعات ولوحة الشرف 🏆</span>
+            </button>
           </div>
 
           {!hasServerKey && (
