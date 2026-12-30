@@ -48,6 +48,7 @@ import {
 import { db } from './firebase';
 import ChatGamesPanel from './ChatGamesPanel.jsx';
 import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
+import GroupChatPanel from './GroupChatPanel.jsx';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -1486,21 +1487,24 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
   const activeRoomTitle =
     section === 'public'
       ? '🌍 الشات العام'
-      : section === 'voice'
-        ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
-        : section === 'friends'
-          ? activeFriendChat
-            ? `💬 ${activeFriendName}`
-            : '👥 الأصدقاء'
-          : section === 'match'
-            ? matchStatus === 'matched'
-              ? `🎲 ${partnerName || 'شات ثنائي'}`
-              : '🎲 ماتشميكنج (2 بس)'
-            : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
+      : section === 'groups'
+        ? '👨‍👩‍👧‍👦 المجموعات (صوت وفيديو + AI)'
+        : section === 'voice'
+          ? `${VOICE_ROOMS.find((v) => v.id === voiceRoom)?.label || '🎙️ غرفة صوتية'}`
+          : section === 'friends'
+            ? activeFriendChat
+              ? `💬 ${activeFriendName}`
+              : '👥 الأصدقاء'
+            : section === 'match'
+              ? matchStatus === 'matched'
+                ? `🎲 ${partnerName || 'شات ثنائي'}`
+                : '🎲 ماتشميكنج (2 بس)'
+              : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
 
   const canShowChatTools =
     Boolean(user) &&
     section !== 'voice' &&
+    section !== 'groups' &&
     (section === 'public' ||
       section === 'gaming' ||
       (section === 'match' && matchStatus === 'matched') ||
@@ -1642,6 +1646,15 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                 <strong>ماتشميكنج (2 بس)</strong>
                 <span>تعرّف على حد عشوائي</span>
               </button>
+              <button
+                type="button"
+                className="mobile-lobby-card accent-pink"
+                onClick={() => openSection('groups')}
+              >
+                <Users size={22} />
+                <strong>👨‍👩‍👧‍👦 المجموعات (صوت + فيديو جماعي + AI)</strong>
+                <span>اعمل مجموعة مع أصحابك بكود دعوة واتكلموا صوت وفيديو مع شات إيجي!</span>
+              </button>
             </div>
           </div>
 
@@ -1712,6 +1725,14 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
               >
                 <Globe size={16} />
                 <span>الشات العام</span>
+              </button>
+              <button
+                type="button"
+                className={`community-channel-btn ${section === 'groups' ? 'active' : ''}`}
+                onClick={() => openSection('groups')}
+              >
+                <Users size={16} color="#f472b6" />
+                <span>المجموعات (فيديو + AI) 📹</span>
               </button>
               <button
                 type="button"
@@ -1809,13 +1830,19 @@ export default function CommunityChatModal({ user, isOwner, onSignIn, onClose, b
                 <Users size={44} color="#34d399" />
                 <h4>ادخل اتكلم أونلاين مع الناس والـ AI! 🌍💬</h4>
                 <p>
-                  سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، الغرف الصوتية، وتضيف أصدقاء وتتصل بيهم صوتياً!
+                  سجّل بحساب Google في ثانية واحدة عشان تدخل الشات العام، المجموعات، الغرف الصوتية، وتضيف أصدقاء وتتصل بيهم صوتياً!
                 </p>
                 <button type="button" className="btn-primary" onClick={() => onSignIn?.()}>
                   <LogIn size={16} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
                   سجّل بحساب Google وادخل الشات
                 </button>
               </div>
+            ) : section === 'groups' ? (
+              <GroupChatPanel
+                user={user}
+                isOwner={isOwner}
+                buildApiHeaders={buildApiHeaders}
+              />
             ) : section === 'voice' ? (
               <VoiceRoomsPanel
                 user={user}

@@ -1294,6 +1294,191 @@ service cloud.firestore {
       }
     }
 
+    function isValidGroupCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isGroupMember(groupId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/groups/$(groupId))
+        && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+    }
+
+    function isValidGroupBase(data, groupId) {
+      return hasRequiredFields(data, ['name', 'code', 'creatorUid', 'memberUids', 'memberNames', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['name', 'code', 'creatorUid', 'memberUids', 'memberNames', 'createdAt', 'updatedAt'])
+        && data.name is string
+        && data.name.trim().size() >= 1
+        && data.name.size() <= 60
+        && data.code is string
+        && data.code == groupId
+        && isValidGroupCode(data.code)
+        && data.creatorUid is string
+        && data.creatorUid.size() >= 1
+        && data.creatorUid.size() <= 128
+        && data.memberUids is list
+        && data.memberUids.size() >= 1
+        && data.memberUids.size() <= 25
+        && data.memberUids.toSet().size() == data.memberUids.size()
+        && data.memberNames is map
+        && data.memberNames.size() <= 25
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= request.time.toMillis() + 60000
+        && data.updatedAt >= request.time.toMillis() - 300000;
+    }
+
+    function isValidGroupCallMember(data, memberUid) {
+      return hasRequiredFields(data, ['uid', 'displayName', 'photoURL', 'muted', 'videoOn', 'joinedAt', 'lastSeen'])
+        && hasOnlyAllowedFields(data, ['uid', 'displayName', 'photoURL', 'muted', 'videoOn', 'joinedAt', 'lastSeen'])
+        && data.uid is string
+        && data.uid == memberUid
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.trim().size() >= 1
+        && data.displayName.size() <= 60
+        && data.photoURL is string
+        && data.photoURL.size() <= 512
+        && (data.photoURL == '' || data.photoURL == request.auth.token.get('picture', ''))
+        && data.muted is bool
+        && data.videoOn is bool
+        && data.joinedAt is int
+        && data.joinedAt > 0
+        && data.lastSeen is int
+        && data.lastSeen >= data.joinedAt
+        && data.lastSeen <= request.time.toMillis() + 60000
+        && data.lastSeen >= request.time.toMillis() - 300000;
+    }
+
+    function isActiveGroupCallMember(groupId, uid) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)/callMembers/$(uid))
+        && get(/databases/$(database)/documents/groups/$(groupId)/callMembers/$(uid)).data.lastSeen >= request.time.toMillis() - 120000;
+    }
+
+    match /groups/{groupId} {
+      // Anyone authenticated with the exact 6-char invite code can get the group to join;
+      // list is strictly restricted to groups the user is already a member of.
+      allow get: if isAuthenticated() && isValidGroupCode(groupId);
+      allow list: if isAuthenticated() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if hasVerifiedEmail()
+        && isValidGroupBase(request.resource.data, groupId)
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.memberNames.keys().hasOnly([request.auth.uid])
+        && request.resource.data.memberNames[request.auth.uid] is string
+        && request.resource.data.memberNames[request.auth.uid].trim().size() >= 1
+        && request.resource.data.memberNames[request.auth.uid].size() <= 60
+        && request.resource.data.createdAt <= request.time.toMillis() + 60000
+        && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+      allow update: if hasVerifiedEmail()
+        && isValidGroupBase(request.resource.data, groupId)
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.creatorUid == resource.data.creatorUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (
+            // 1. User joins group via invite code
+            !(request.auth.uid in resource.data.memberUids)
+            && request.resource.data.name == resource.data.name
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+            && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+            && request.auth.uid in request.resource.data.memberUids
+            && request.resource.data.memberNames.diff(resource.data.memberNames).affectedKeys().hasOnly([request.auth.uid])
+            && request.resource.data.memberNames[request.auth.uid] is string
+            && request.resource.data.memberNames[request.auth.uid].trim().size() >= 1
+            && request.resource.data.memberNames[request.auth.uid].size() <= 60
+          )
+          || (
+            // 2. Member leaves group
+            request.auth.uid in resource.data.memberUids
+            && request.resource.data.name == resource.data.name
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1
+            && resource.data.memberUids.hasAll(request.resource.data.memberUids)
+            && !(request.auth.uid in request.resource.data.memberUids)
+            && request.resource.data.memberNames.diff(resource.data.memberNames).affectedKeys().hasOnly([request.auth.uid])
+            && !(request.auth.uid in request.resource.data.memberNames)
+          )
+          || (
+            // 3. Creator renames group
+            request.auth.uid == resource.data.creatorUid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin()
+        || (
+          isAuthenticated()
+          && (
+            resource.data.creatorUid == request.auth.uid
+            || resource.data.memberUids == [request.auth.uid]
+          )
+        );
+
+      match /messages/{msgId} {
+        allow get, list: if isGroupMember(groupId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && isGroupMember(groupId)
+          && isValidPrivateMessage(request.resource.data)
+          && request.resource.data.senderId == request.auth.uid
+          && (request.resource.data.isOwner == false || isAdmin())
+          && (request.resource.data.isAi == false || (request.resource.data.isOwner == false && request.resource.data.senderPhoto == ''))
+          && (request.resource.data.senderPhoto == '' || request.resource.data.senderPhoto == request.auth.token.get('picture', ''))
+          && request.resource.data.createdAt <= request.time.toMillis() + 60000
+          && request.resource.data.createdAt >= request.time.toMillis() - 300000;
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isGroupMember(groupId) && resource.data.senderId == request.auth.uid);
+      }
+
+      match /callMembers/{memberUid} {
+        allow get, list: if isGroupMember(groupId) || isAdmin();
+
+        allow create: if hasVerifiedEmail()
+          && isGroupMember(groupId)
+          && isValidGroupCallMember(request.resource.data, memberUid)
+          && request.resource.data.joinedAt <= request.time.toMillis() + 60000
+          && request.resource.data.joinedAt >= request.time.toMillis() - 300000;
+
+        allow update: if hasVerifiedEmail()
+          && isGroupMember(groupId)
+          && isValidGroupCallMember(request.resource.data, memberUid)
+          && (
+            request.resource.data.joinedAt == resource.data.joinedAt
+            || (
+              request.resource.data.joinedAt == request.resource.data.lastSeen
+              && request.resource.data.joinedAt >= resource.data.joinedAt
+            )
+          );
+
+        allow delete: if isAdmin()
+          || (isAuthenticated() && request.auth.uid == memberUid);
+      }
+
+      match /callSignals/{signalId} {
+        allow get, list: if isGroupMember(groupId)
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+        allow create: if hasVerifiedEmail()
+          && isGroupMember(groupId)
+          && isValidVoiceSignal(request.resource.data)
+          && isActiveGroupCallMember(groupId, request.auth.uid)
+          && isActiveGroupCallMember(groupId, request.resource.data.toUid);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          || (isAuthenticated()
+            && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid));
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
