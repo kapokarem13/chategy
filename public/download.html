@@ -16,6 +16,8 @@
     <meta property="og:image" content="https://chategy.vercel.app/icon-512.png" />
     <meta name="theme-color" content="#071a24" />
     <link rel="icon" type="image/png" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" href="/icon-192.png?v=2" />
+    <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -177,6 +179,82 @@
 
       .btn-web:hover {
         background: rgba(16, 185, 129, 0.34);
+      }
+
+      .btn-android {
+        background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+        color: #ffffff;
+        box-shadow: 0 10px 26px rgba(34, 197, 94, 0.32);
+      }
+
+      .btn-android:hover {
+        box-shadow: 0 14px 34px rgba(34, 197, 94, 0.48);
+      }
+
+      .btn-ios {
+        background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+        color: #0f172a;
+        box-shadow: 0 10px 26px rgba(226, 232, 240, 0.24);
+      }
+
+      .btn-ios:hover {
+        background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 100%);
+      }
+
+      .install-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(2, 10, 18, 0.78);
+        backdrop-filter: blur(8px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+
+      .install-modal-backdrop.open {
+        display: flex;
+      }
+
+      .install-modal-card {
+        width: min(460px, 94vw);
+        background: linear-gradient(160deg, #092230, #061722);
+        border: 1px solid rgba(250, 204, 21, 0.45);
+        border-radius: 22px;
+        padding: 24px;
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+        position: relative;
+      }
+
+      .install-modal-close {
+        position: absolute;
+        top: 14px;
+        left: 14px;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1px solid rgba(148, 163, 184, 0.3);
+        background: rgba(15, 23, 42, 0.75);
+        color: #f8fafc;
+        font-size: 1.05rem;
+        cursor: pointer;
+      }
+
+      .install-steps-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin: 16px 0 20px;
+      }
+
+      .install-steps-list li {
+        padding: 10px 13px;
+        border-radius: 12px;
+        background: rgba(15, 36, 52, 0.85);
+        border: 1px solid rgba(110, 231, 183, 0.24);
+        font-size: 0.9rem;
       }
 
       /* Hero */
@@ -572,10 +650,16 @@
               rel="noopener noreferrer"
               class="btn btn-store"
             >
-              🪟 تحميل مجاني من Microsoft Store
+              🪟 تحميل للكمبيوتر (Microsoft Store)
             </a>
+            <button type="button" class="btn btn-android" onclick="handleAndroidDownload()">
+              🤖 تحميل للأندرويد (Android / APK)
+            </button>
+            <button type="button" class="btn btn-ios" onclick="openInstallModal('ios')">
+              🍎 تحميل للآيفون (iPhone / iOS)
+            </button>
             <a href="https://chategy.vercel.app" class="btn btn-web">
-              🌐 افتح التطبيق على الويب فوراً
+              🌐 افتح على الويب فوراً
             </a>
           </div>
 
@@ -760,8 +844,14 @@
               rel="noopener noreferrer"
               class="btn btn-store"
             >
-              🪟 حمّل التطبيق من Microsoft Store
+              🪟 تحميل للكمبيوتر (Microsoft Store)
             </a>
+            <button type="button" class="btn btn-android" onclick="handleAndroidDownload()">
+              🤖 تحميل للأندرويد (Android / APK)
+            </button>
+            <button type="button" class="btn btn-ios" onclick="openInstallModal('ios')">
+              🍎 تحميل للآيفون (iPhone / iOS)
+            </button>
             <a href="https://chategy.vercel.app" class="btn btn-web">
               🌐 افتح ChatEGY على الويب
             </a>
@@ -784,5 +874,79 @@
         </div>
       </div>
     </footer>
+
+    <!-- Android & iPhone Install Modal -->
+    <div id="installModal" class="install-modal-backdrop" onclick="closeInstallModal(event)">
+      <div class="install-modal-card" onclick="event.stopPropagation()">
+        <button type="button" class="install-modal-close" onclick="closeInstallModal()" aria-label="إغلاق">
+          ✕
+        </button>
+        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px">
+          <img src="/icon-192.png?v=3" alt="ChatEGY" style="width: 48px; height: 48px; border-radius: 14px" />
+          <div>
+            <h3 id="modalTitle" style="font-size: 1.15rem; font-weight: 900">تثبيت تطبيق ChatEGY</h3>
+            <p id="modalSubtitle" style="font-size: 0.82rem; color: var(--muted)">ينزل على شاشتك بأيقونة الهرم الذهبي 🔺</p>
+          </div>
+        </div>
+        <ol id="modalSteps" class="install-steps-list"></ol>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <a href="https://chategy.vercel.app" class="btn btn-store" style="flex: 1">
+            🚀 افتح التطبيق للتثبيت الفوري
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
+      }
+
+      async function handleAndroidDownload() {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice.catch(() => {});
+          deferredPrompt = null;
+          return;
+        }
+        openInstallModal('android');
+      }
+
+      function openInstallModal(platform) {
+        const modal = document.getElementById('installModal');
+        const title = document.getElementById('modalTitle');
+        const sub = document.getElementById('modalSubtitle');
+        const steps = document.getElementById('modalSteps');
+
+        if (platform === 'ios') {
+          title.textContent = '🍎 تثبيت ChatEGY على الآيفون (iPhone / iPad)';
+          sub.textContent = 'الآيفون لا يدعم ملفات APK — لكن التطبيق بيتثبت أصلياً من Safari في 5 ثواني!';
+          steps.innerHTML = `
+            <li>1️⃣ افتح موقع <strong>chategy.vercel.app</strong> من متصفح <strong>Safari</strong> على الآيفون.</li>
+            <li>2️⃣ اضغط على زر <strong>المشاركة (Share ⬆️)</strong> الموجود أسفل الشاشة.</li>
+            <li>3️⃣ اختار <strong>"إضافة إلى الشاشة الرئيسية" (Add to Home Screen)</strong> ثم اضغط <strong>إضافة (Add)</strong> — هيظهر بأيقونة الهرم الذهبي زي أي تطبيق أصلي! 🔺</li>
+          `;
+        } else {
+          title.textContent = '🤖 تثبيت ChatEGY على الأندرويد (Android)';
+          sub.textContent = 'تثبيت مباشر بدون تحذير مصادر غير معروفة وبأيقونة الهرم الذهبي 🔺';
+          steps.innerHTML = `
+            <li>1️⃣ افتح موقع <strong>chategy.vercel.app</strong> من متصفح <strong>Google Chrome</strong> على موبايلك الأندرويد.</li>
+            <li>2️⃣ اضغط على <strong>النقط التلاتة (⋮)</strong> أعلى المتصفح.</li>
+            <li>3️⃣ اختار <strong>"تثبيت التطبيق" (Install App)</strong> — وهينزل ChatEGY كأيقونة تطبيق مستقل على شاشة موبايلك فوراً! ⚡</li>
+          `;
+        }
+        modal.classList.add('open');
+      }
+
+      function closeInstallModal() {
+        document.getElementById('installModal').classList.remove('open');
+      }
+    </script>
   </body>
 </html>
