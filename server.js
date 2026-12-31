@@ -2364,9 +2364,11 @@ app.post('/api/transcribe', async (req, res) => {
 
     const sttModels = [
       'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
       'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-3.6-flash',
+      'gemini-2.0-flash',
       'gemini-3.1-flash-lite'
     ];
     let transcript = '';
@@ -2517,60 +2519,68 @@ app.post('/api/live-voice', async (req, res) => {
     const safeTone = TONE_PROMPTS[tone] ? tone : 'egyptian';
     const systemText = `${LIVE_VOICE_SYSTEM_PROMPT}\n${TONE_PROMPTS[safeTone]}`;
 
+    const keys = getGeminiKeys(apiKey);
     const fastModels = [
-      'gemini-3.5-flash-lite',
       cachedWorkingModel,
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
+      'gemini-2.0-flash',
       'gemini-3.1-flash-lite'
     ].filter((v, i, arr) => v && arr.indexOf(v) === i);
 
     let replyText = '';
-    for (const modelId of fastModels) {
-      const cleanId = modelId.replace(/^models\//, '');
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
-      const generationConfig = { maxOutputTokens: 160 };
-      if (cleanId.includes('flash-lite')) {
-        generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
-      } else if (cleanId.includes('gemini-3.')) {
-        generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
-      }
-      try {
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemText }] },
-            contents,
-            safetySettings: [
-              { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
-              { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
-              { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
-              { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
-            ],
-            generationConfig
-          }),
-          signal: AbortSignal.timeout(12000)
-        });
-        if (!r.ok) {
-          if (r.status === 401 || r.status === 403) break;
-          continue;
+    for (const currentKey of keys) {
+      for (const modelId of fastModels) {
+        const cleanId = modelId.replace(/^models\//, '');
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanId)}:generateContent`;
+        const generationConfig = { maxOutputTokens: 160 };
+        if (cleanId.startsWith('gemini-3.')) {
+          generationConfig.thinkingConfig = {
+            thinkingLevel: cleanId.includes('flash-lite') ? 'MINIMAL' : 'LOW'
+          };
         }
-        const json = await r.json().catch(() => ({}));
-        const textOut = json?.candidates?.[0]?.content?.parts
-          ?.filter((p) => !p.thought && typeof p.text === 'string')
-          .map((p) => p.text)
-          .join('')
-          .trim();
-        if (textOut) {
-          replyText = textOut;
-          break;
+        try {
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': currentKey
+            },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemText }] },
+              contents,
+              safetySettings: [
+                { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+                { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+                { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+                { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
+              ],
+              generationConfig
+            }),
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!r.ok) {
+            if (r.status === 401 || r.status === 403 || r.status === 429) break;
+            continue;
+          }
+          const json = await r.json().catch(() => ({}));
+          const textOut = json?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim();
+          if (textOut) {
+            replyText = textOut;
+            cachedWorkingModel = cleanId;
+            break;
+          }
+        } catch {
+          // Try next fast model
         }
-      } catch {
-        // Try next fast model
       }
+      if (replyText) break;
     }
 
     if (!replyText) {

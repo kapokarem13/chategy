@@ -898,7 +898,37 @@ export default function App() {
         { role: 'model', text: data.reply }
       ];
 
-      setLiveTranscript(cleanTextForSpeech(data.reply));
+      const spokenReply = cleanTextForSpeech(data.reply);
+      setLiveTranscript(spokenReply);
+
+      const speakBrowserFallback = () => {
+        if (!liveVoiceOpenRef.current) return;
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && spokenReply) {
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(spokenReply);
+            utter.lang = 'ar-EG';
+            utter.rate = 1.05;
+            setLivePhase('speaking');
+            utter.onend = () => {
+              if (!liveVoiceOpenRef.current) return;
+              setLivePhase('listening');
+              scheduleLiveListen(200);
+            };
+            utter.onerror = () => {
+              if (!liveVoiceOpenRef.current) return;
+              setLivePhase('listening');
+              scheduleLiveListen(300);
+            };
+            window.speechSynthesis.speak(utter);
+            return;
+          } catch {
+            // fall through
+          }
+        }
+        setLivePhase('listening');
+        scheduleLiveListen(300);
+      };
 
       if (data.audioBase64 && liveVoiceOpenRef.current) {
         setLivePhase('speaking');
@@ -913,18 +943,13 @@ export default function App() {
           scheduleLiveListen(150);
         };
         audio.onerror = () => {
-          if (!liveVoiceOpenRef.current) return;
-          setLivePhase('listening');
-          scheduleLiveListen(250);
+          speakBrowserFallback();
         };
         audio.play().catch(() => {
-          if (!liveVoiceOpenRef.current) return;
-          setLivePhase('listening');
-          scheduleLiveListen(300);
+          speakBrowserFallback();
         });
       } else {
-        setLivePhase('listening');
-        scheduleLiveListen(300);
+        speakBrowserFallback();
       }
     } catch {
       if (!liveVoiceOpenRef.current) return;

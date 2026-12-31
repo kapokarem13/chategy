@@ -45,6 +45,7 @@ import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 import { formatUnreadBadge, loadLastSeenMap, saveLastSeenTimestamp } from './unreadTracker.js';
+import { useProfileAvatars } from './useProfileAvatars.js';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -130,6 +131,10 @@ export default function GroupChatPanel({
 
   // Group chat messages + AI + Shared Lecture Study Uploads
   const [messages, setMessages] = useState([]);
+  const avatarsByUid = useProfileAvatars(
+    messages.filter((m) => !m.isAi && m.senderId).map((m) => m.senderId),
+    Boolean(user)
+  );
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -1444,8 +1449,13 @@ export default function GroupChatPanel({
                     })
                   }
                 >
-                  {m.senderPhoto ? (
-                    <img src={m.senderPhoto} alt="" className="community-avatar" referrerPolicy="no-referrer" />
+                  {(avatarsByUid[m.senderId] || m.senderPhoto) ? (
+                    <img
+                      src={avatarsByUid[m.senderId] || m.senderPhoto}
+                      alt=""
+                      className="community-avatar"
+                      referrerPolicy="no-referrer"
+                    />
                   ) : (
                     <div className="community-avatar community-avatar-fallback">
                       {String(m.senderName || 'م').slice(0, 1)}

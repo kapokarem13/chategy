@@ -59,6 +59,7 @@ import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 import { formatUnreadBadge, loadLastSeenMap, saveLastSeenTimestamp } from './unreadTracker.js';
+import { useProfileAvatars } from './useProfileAvatars.js';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -1307,6 +1308,14 @@ export default function CommunityChatModal({
     return allPublicMessages.filter((m) => (m.room || 'general') === activePublicRoom);
   }, [section, privateMessages, friendMessages, allPublicMessages, activePublicRoom]);
 
+  const avatarsByUid = useProfileAvatars(
+    [
+      ...visibleMessages.filter((m) => !m.isAi && m.senderId).map((m) => m.senderId),
+      ...friendChats.map((fc) => (fc.participantIds || []).find((id) => id !== user?.uid)).filter(Boolean),
+    ],
+    Boolean(user)
+  );
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [visibleMessages.length, section, gamingRoom, activeFriendChatId]);
@@ -1717,8 +1726,13 @@ export default function CommunityChatModal({
                     })
                   }
                 >
-                  {m.senderPhoto ? (
-                    <img src={m.senderPhoto} alt="" className="community-avatar" referrerPolicy="no-referrer" />
+                  {(avatarsByUid[m.senderId] || m.senderPhoto) ? (
+                    <img
+                      src={avatarsByUid[m.senderId] || m.senderPhoto}
+                      alt=""
+                      className="community-avatar"
+                      referrerPolicy="no-referrer"
+                    />
                   ) : (
                     <div className="community-avatar community-avatar-fallback">
                       {String(m.senderName || 'م').slice(0, 1)}
@@ -2445,9 +2459,18 @@ export default function CommunityChatModal({
                                   }
                                 }}
                               >
-                                <div className="community-avatar community-avatar-fallback">
-                                  {String(otherName).slice(0, 1)}
-                                </div>
+                                {avatarsByUid[otherId] ? (
+                                  <img
+                                    src={avatarsByUid[otherId]}
+                                    alt=""
+                                    className="community-avatar"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="community-avatar community-avatar-fallback">
+                                    {String(otherName).slice(0, 1)}
+                                  </div>
+                                )}
                               </button>
                               <div className="friend-inbox-body">
                                 <div className="friend-inbox-top">

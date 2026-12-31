@@ -443,8 +443,19 @@ function ReelItemCard({
   };
 
   const canDelete = isUploadedReel && (isOwner || reel.authorUid === user?.uid);
-  const shouldMountIframe = !isUploadedReel && !isOfflineReel && (isActive || isPreload);
+  const isMobileOrLowData =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 768 ||
+      Boolean(navigator?.connection?.saveData) ||
+      ['slow-2g', '2g', '3g'].includes(navigator?.connection?.effectiveType));
+  // On mobile / low-data connections, only load the ACTIVE reel iframe so 100% of bandwidth goes to instant playback!
+  const shouldMountIframe = !isUploadedReel && !isOfflineReel && (isActive || (!isMobileOrLowData && isPreload));
+  const [iframeLoaded, setIframeLoaded] = useState(false);
   const endedFiredRef = useRef(false);
+
+  useEffect(() => {
+    setIframeLoaded(false);
+  }, [reel.videoId, shouldMountIframe]);
 
   useEffect(() => {
     endedFiredRef.current = false;
@@ -477,7 +488,7 @@ function ReelItemCard({
               ref={videoElRef}
               className="reel-native-video"
               src={uploadedBlobUrl}
-              preload="auto"
+              preload={isActive ? 'auto' : 'metadata'}
               autoPlay={isActive}
               playsInline
               muted={muted}
@@ -494,28 +505,42 @@ function ReelItemCard({
             </div>
           )
         ) : shouldMountIframe ? (
-          <iframe
-            ref={iframeRef}
-            className="reel-iframe"
-            src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
-            title="ChatEGY Reel"
-            allow="autoplay; encrypted-media"
-            onLoad={() => {
-              try {
-                iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
-              } catch {
-                // ignore
-              }
-              if (isActive) postPlayerCmd('playVideo');
-              else postPlayerCmd('pauseVideo');
-            }}
-          />
+          <>
+            {!iframeLoaded && (
+              <img
+                className="reel-thumb"
+                src={`https://i.ytimg.com/vi/${reel.videoId}/mqdefault.jpg`}
+                alt=""
+                decoding="async"
+                fetchPriority="high"
+                style={{ position: 'absolute', inset: 0, zIndex: 1 }}
+              />
+            )}
+            <iframe
+              ref={iframeRef}
+              className="reel-iframe"
+              src={`https://www.youtube-nocookie.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
+              title="ChatEGY Reel"
+              allow="autoplay; encrypted-media"
+              onLoad={() => {
+                setIframeLoaded(true);
+                try {
+                  iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
+                } catch {
+                  // ignore
+                }
+                if (isActive) postPlayerCmd('playVideo');
+                else postPlayerCmd('pauseVideo');
+              }}
+            />
+          </>
         ) : (
           <img
             className="reel-thumb"
-            src={`https://i.ytimg.com/vi/${reel.videoId}/hqdefault.jpg`}
+            src={`https://i.ytimg.com/vi/${reel.videoId}/mqdefault.jpg`}
             alt=""
             loading="lazy"
+            decoding="async"
           />
         )}
 
