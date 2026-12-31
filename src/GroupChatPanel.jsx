@@ -44,6 +44,7 @@ import { db } from './firebase';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
+import { formatUnreadBadge, loadLastSeenMap, saveLastSeenTimestamp } from './unreadTracker.js';
 
 const RTC_CONFIG = {
   iceServers: [
@@ -156,6 +157,62 @@ export default function GroupChatPanel({
   const activeCallUidsRef = useRef(new Set());
 
   const activeGroup = groups.find((g) => g.id === activeGroupId) || null;
+
+  const [groupLastSeen, setGroupLastSeen] = useState(() => loadLastSeenMap());
+  const [groupRecentMsgs, setGroupRecentMsgs] = useState({}); // groupId -> [{ senderId, createdAt }]
+  const groupSessionStartRef = useRef(Date.now());
+
+  useEffect(() => {
+    if (!user || groups.length === 0) {
+      setGroupRecentMsgs({});
+      return undefined;
+    }
+    const unsubs = groups.slice(0, 20).map((g) => {
+      const q = query(
+        collection(db, 'groups', g.id, 'messages'),
+        orderBy('createdAt', 'desc'),
+        limit(20)
+      );
+      return onSnapshot(
+        q,
+        (snap) => {
+          setGroupRecentMsgs((prev) => ({
+            ...prev,
+            [g.id]: snap.docs.map((d) => {
+              const data = d.data();
+              return { senderId: data.senderId || '', createdAt: Number(data.createdAt || 0) };
+            })
+          }));
+        },
+        () => {}
+      );
+    });
+    return () => unsubs.forEach((u) => u());
+  }, [user, groups]);
+
+  useEffect(() => {
+    if (!user || !activeGroupId) return;
+    const key = `group:${activeGroupId}`;
+    const now = Date.now();
+    saveLastSeenTimestamp(key, now);
+    setGroupLastSeen((prev) => ({ ...prev, [key]: now }));
+  }, [user, activeGroupId, messages.length]);
+
+  const unreadByGroup = React.useMemo(() => {
+    const out = {};
+    if (!user) return out;
+    Object.entries(groupRecentMsgs).forEach(([gid, list]) => {
+      if (activeGroupId === gid) {
+        out[gid] = 0;
+        return;
+      }
+      const since = Number(groupLastSeen[`group:${gid}`] || groupSessionStartRef.current);
+      out[gid] = (list || []).filter(
+        (m) => m.senderId && m.senderId !== user.uid && m.createdAt > since
+      ).length;
+    });
+    return out;
+  }, [user, activeGroupId, groupRecentMsgs, groupLastSeen]);
 
   // 1. Subscribe to groups where I am a member
   useEffect(() => {
@@ -1107,22 +1164,30 @@ export default function GroupChatPanel({
             <div className="community-empty">لسه مش في أي مجموعة — اعمل أول مجموعة فوق وابعت كودها لأصحابك! 🚀</div>
           ) : (
             <div className="groups-grid">
-              {groups.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className="group-item-card"
-                  onClick={() => {
-                    setAddFriendDrawerOpen(false);
-                    setActiveGroupId(g.id);
-                  }}
-                >
-                  <strong>{g.name}</strong>
-                  <span>
-                    👥 {g.memberUids?.length || 1} أعضاء • كود: <code>{g.code}</code>
-                  </span>
-                </button>
-              ))}
+              {groups.map((g) => {
+                const gUnread = Number(unreadByGroup[g.id] || 0);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="group-item-card"
+                    onClick={() => {
+                      setAddFriendDrawerOpen(false);
+                      setActiveGroupId(g.id);
+                    }}
+                  >
+                    <strong style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span>{g.name}</span>
+                      {gUnread > 0 && (
+                        <span className="chat-unread-badge">{formatUnreadBadge(gUnread)}</span>
+                      )}
+                    </strong>
+                    <span>
+                      👥 {g.memberUids?.length || 1} أعضاء • كود: <code>{g.code}</code>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

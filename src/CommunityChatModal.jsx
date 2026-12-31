@@ -58,6 +58,7 @@ import ReelsPanel from './ReelsPanel.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
+import { formatUnreadBadge, loadLastSeenMap, saveLastSeenTimestamp } from './unreadTracker.js';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -225,22 +226,38 @@ export default function CommunityChatModal({
     return activeFriendChat.participantNames?.[otherId] || 'صديق';
   }, [activeFriendChat, user]);
 
-  // Live last-message preview for every friend in the Friends Inbox!
+  const [lastSeenMap, setLastSeenMap] = useState(() => loadLastSeenMap());
+  const [friendRecentMsgs, setFriendRecentMsgs] = useState({}); // chatId -> [{ senderId, createdAt }]
+  const sessionStartRef = useRef(Date.now());
+
+  const markRoomSeen = (roomKey, ts = Date.now()) => {
+    if (!roomKey) return;
+    saveLastSeenTimestamp(roomKey, ts);
+    setLastSeenMap((prev) => {
+      const cur = Number(prev[roomKey] || 0);
+      if (ts <= cur) return prev;
+      return { ...prev, [roomKey]: ts };
+    });
+  };
+
+  // Live last-message preview + unread counter for every friend in the Friends Inbox!
   useEffect(() => {
     if (!user || friendChats.length === 0) {
       setFriendLastMsgs({});
+      setFriendRecentMsgs({});
       return undefined;
     }
     const unsubs = friendChats.slice(0, 20).map((fc) => {
       const q = query(
         collection(db, 'friendChats', fc.id, 'messages'),
         orderBy('createdAt', 'desc'),
-        limit(1)
+        limit(25)
       );
       return onSnapshot(
         q,
         (snap) => {
-          const doc0 = snap.docs[0]?.data();
+          const docs = snap.docs.map((d) => d.data());
+          const doc0 = docs[0];
           if (doc0) {
             setFriendLastMsgs((prev) => ({
               ...prev,
@@ -252,12 +269,79 @@ export default function CommunityChatModal({
               }
             }));
           }
+          setFriendRecentMsgs((prev) => ({
+            ...prev,
+            [fc.id]: docs.map((d) => ({
+              senderId: d.senderId || '',
+              createdAt: Number(d.createdAt || 0)
+            }))
+          }));
         },
         () => {}
       );
     });
     return () => unsubs.forEach((u) => u());
   }, [user, friendChats]);
+
+  // Automatically clear unread count the instant the user is viewing a room or friend chat!
+  useEffect(() => {
+    if (!user) return;
+    if (section === 'public') {
+      markRoomSeen('public', Date.now());
+    } else if (section === 'gaming' && gamingRoom) {
+      markRoomSeen(`gaming:${gamingRoom}`, Date.now());
+    } else if (section === 'friends' && activeFriendChatId) {
+      markRoomSeen(`friend:${activeFriendChatId}`, Date.now());
+    }
+  }, [user, section, gamingRoom, activeFriendChatId, allPublicMessages.length, friendRecentMsgs]);
+
+  // Compute live unread counts across Public Chat, all 20 Gaming Rooms, and every Friend Chat
+  const unreadPublic = useMemo(() => {
+    if (!user || section === 'public') return 0;
+    const since = Number(lastSeenMap.public || sessionStartRef.current);
+    return allPublicMessages.filter(
+      (m) => (m.room || 'public') === 'public' && m.senderId !== user.uid && Number(m.createdAt || 0) > since
+    ).length;
+  }, [user, section, allPublicMessages, lastSeenMap]);
+
+  const unreadByGaming = useMemo(() => {
+    const out = {};
+    if (!user) return out;
+    GAMING_ROOMS.forEach((g) => {
+      const key = `gaming:${g.id}`;
+      if (section === 'gaming' && gamingRoom === g.id) {
+        out[g.id] = 0;
+        return;
+      }
+      const since = Number(lastSeenMap[key] || sessionStartRef.current);
+      out[g.id] = allPublicMessages.filter(
+        (m) => m.room === key && m.senderId !== user.uid && Number(m.createdAt || 0) > since
+      ).length;
+    });
+    return out;
+  }, [user, section, gamingRoom, allPublicMessages, lastSeenMap]);
+
+  const unreadByFriend = useMemo(() => {
+    const out = {};
+    if (!user) return out;
+    Object.entries(friendRecentMsgs).forEach(([chatId, list]) => {
+      if (section === 'friends' && activeFriendChatId === chatId) {
+        out[chatId] = 0;
+        return;
+      }
+      const key = `friend:${chatId}`;
+      const since = Number(lastSeenMap[key] || sessionStartRef.current);
+      out[chatId] = (list || []).filter(
+        (m) => m.senderId && m.senderId !== user.uid && m.createdAt > since
+      ).length;
+    });
+    return out;
+  }, [user, section, activeFriendChatId, friendRecentMsgs, lastSeenMap]);
+
+  const totalUnreadFriends = useMemo(
+    () => Object.values(unreadByFriend).reduce((acc, n) => acc + Number(n || 0), 0),
+    [unreadByFriend]
+  );
 
   // Unified scope for WebRTC Voice Calls (Friends Chat OR 1v1 Matchmaking Chat)
   const activeCallScope = useMemo(() => {
@@ -1975,7 +2059,12 @@ export default function CommunityChatModal({
                 onClick={() => openSection('public')}
               >
                 <Globe size={22} />
-                <strong>الشات العام</strong>
+                <strong>
+                  الشات العام
+                  {unreadPublic > 0 && (
+                    <span className="chat-unread-badge">{formatUnreadBadge(unreadPublic)}</span>
+                  )}
+                </strong>
                 <span>كل الناس أونلاين</span>
               </button>
               <button
@@ -1995,8 +2084,10 @@ export default function CommunityChatModal({
                 <UserCheck size={22} />
                 <strong>
                   الأصدقاء 📞
-                  {incomingRequests.length > 0 && (
-                    <span className="community-req-badge">{incomingRequests.length}</span>
+                  {(incomingRequests.length + totalUnreadFriends) > 0 && (
+                    <span className="chat-unread-badge">
+                      {formatUnreadBadge(incomingRequests.length + totalUnreadFriends)}
+                    </span>
                   )}
                 </strong>
                 <span>شات خاص ومكالمات</span>
@@ -2054,17 +2145,18 @@ export default function CommunityChatModal({
                 {friendChats.map((fc) => {
                   const otherId = fc.participantIds?.find((id) => id !== user?.uid);
                   const otherName = fc.participantNames?.[otherId] || 'صديق';
-                  const last = friendLastMsgs[fc.id];
-                  const hasNewFromFriend = Boolean(last && last.senderId && last.senderId !== user?.uid);
+                  const unreadN = Number(unreadByFriend[fc.id] || 0);
                   return (
                     <button
                       key={fc.id}
                       type="button"
-                      className={`mobile-lobby-pill ${hasNewFromFriend ? 'has-unread' : ''}`}
+                      className={`mobile-lobby-pill ${unreadN > 0 ? 'has-unread' : ''}`}
                       onClick={() => openSection('friends', { friendChatId: fc.id })}
                     >
-                      {hasNewFromFriend ? '🟢 ' : '💬 '}
-                      {otherName}
+                      💬 {otherName}
+                      {unreadN > 0 && (
+                        <span className="chat-unread-badge">{formatUnreadBadge(unreadN)}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -2075,16 +2167,22 @@ export default function CommunityChatModal({
           <div className="mobile-lobby-section">
             <div className="mobile-lobby-label big-group-title">🎮 غرف الجيمنج ({GAMING_ROOMS.length} لعبة)</div>
             <div className="mobile-lobby-pills">
-              {GAMING_ROOMS.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className="mobile-lobby-pill"
-                  onClick={() => openSection('gaming', { gamingRoom: g.id })}
-                >
-                  {g.label}
-                </button>
-              ))}
+              {GAMING_ROOMS.map((g) => {
+                const gUnread = Number(unreadByGaming[g.id] || 0);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`mobile-lobby-pill ${gUnread > 0 ? 'has-unread' : ''}`}
+                    onClick={() => openSection('gaming', { gamingRoom: g.id })}
+                  >
+                    {g.label}
+                    {gUnread > 0 && (
+                      <span className="chat-unread-badge">{formatUnreadBadge(gUnread)}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -2117,6 +2215,9 @@ export default function CommunityChatModal({
               >
                 <Globe size={16} />
                 <span>الشات العام</span>
+                {unreadPublic > 0 && (
+                  <span className="chat-unread-badge">{formatUnreadBadge(unreadPublic)}</span>
+                )}
               </button>
               <button
                 type="button"
@@ -2141,8 +2242,10 @@ export default function CommunityChatModal({
               >
                 <UserCheck size={16} />
                 <span>الأصدقاء والمكالمات 📞</span>
-                {incomingRequests.length > 0 && (
-                  <span className="community-req-badge">{incomingRequests.length}</span>
+                {(incomingRequests.length + totalUnreadFriends) > 0 && (
+                  <span className="chat-unread-badge">
+                    {formatUnreadBadge(incomingRequests.length + totalUnreadFriends)}
+                  </span>
                 )}
               </button>
               <button
@@ -2176,7 +2279,7 @@ export default function CommunityChatModal({
                   const otherId = fc.participantIds?.find((id) => id !== user?.uid);
                   const otherName = fc.participantNames?.[otherId] || 'صديق';
                   const last = friendLastMsgs[fc.id];
-                  const hasNew = Boolean(last && last.senderId && last.senderId !== user?.uid);
+                  const unreadN = Number(unreadByFriend[fc.id] || 0);
                   return (
                     <button
                       key={fc.id}
@@ -2184,13 +2287,16 @@ export default function CommunityChatModal({
                       className={`community-channel-btn ${section === 'friends' && activeFriendChatId === fc.id ? 'active' : ''}`}
                       onClick={() => openSection('friends', { friendChatId: fc.id })}
                     >
-                      <Phone size={14} color={hasNew ? '#4ade80' : '#34d399'} />
-                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', overflow: 'hidden' }}>
-                        <span>{otherName} {hasNew ? '🟢' : ''}</span>
+                      <Phone size={14} color={unreadN > 0 ? '#4ade80' : '#34d399'} />
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', overflow: 'hidden', flex: 1 }}>
+                        <span>{otherName}</span>
                         {last?.text && (
                           <small className="sidebar-friend-preview">{last.text.slice(0, 26)}</small>
                         )}
                       </span>
+                      {unreadN > 0 && (
+                        <span className="chat-unread-badge">{formatUnreadBadge(unreadN)}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -2201,16 +2307,22 @@ export default function CommunityChatModal({
               <div className="community-sidebar-label big-group-title">
                 🎮 غرف الجيمنج ({GAMING_ROOMS.length} لعبة)
               </div>
-              {GAMING_ROOMS.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className={`community-channel-btn ${section === 'gaming' && gamingRoom === g.id ? 'active' : ''}`}
-                  onClick={() => openSection('gaming', { gamingRoom: g.id })}
-                >
-                  <span>{g.label}</span>
-                </button>
-              ))}
+              {GAMING_ROOMS.map((g) => {
+                const gUnread = Number(unreadByGaming[g.id] || 0);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`community-channel-btn ${section === 'gaming' && gamingRoom === g.id ? 'active' : ''}`}
+                    onClick={() => openSection('gaming', { gamingRoom: g.id })}
+                  >
+                    <span style={{ flex: 1, textAlign: 'right' }}>{g.label}</span>
+                    {gUnread > 0 && (
+                      <span className="chat-unread-badge">{formatUnreadBadge(gUnread)}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </aside>
 
@@ -2313,11 +2425,11 @@ export default function CommunityChatModal({
                           const otherId = fc.participantIds?.find((id) => id !== user?.uid);
                           const otherName = fc.participantNames?.[otherId] || 'صديق';
                           const last = friendLastMsgs[fc.id];
-                          const isFromFriend = Boolean(last && last.senderId && last.senderId !== user?.uid);
+                          const unreadN = Number(unreadByFriend[fc.id] || 0);
                           return (
                             <div
                               key={fc.id}
-                              className={`friend-inbox-row ${isFromFriend ? 'unread' : ''}`}
+                              className={`friend-inbox-row ${unreadN > 0 ? 'unread' : ''}`}
                               onClick={() => setActiveFriendChatId(fc.id)}
                               role="button"
                               tabIndex={0}
@@ -2350,7 +2462,9 @@ export default function CommunityChatModal({
                                       ? `${last.senderId === user?.uid ? 'أنت: ' : ''}${last.text.slice(0, 68)}`
                                       : 'اضغط لبدء المحادثة أو المكالمة...'}
                                   </span>
-                                  {isFromFriend && <span className="friend-unread-dot">جديد</span>}
+                                  {unreadN > 0 && (
+                                    <span className="chat-unread-badge">{formatUnreadBadge(unreadN)}</span>
+                                  )}
                                 </div>
                               </div>
                             </div>
