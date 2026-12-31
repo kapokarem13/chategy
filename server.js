@@ -2848,186 +2848,180 @@ app.post('/api/search-song', async (req, res) => {
   }
 });
 
-// Live Infinite Categorized Reels (10 strict categories with massive rotating query pools!)
+// Live Infinite Categorized Reels — 100% ARABIC / EGYPTIAN ONLY (zero foreign-language videos!)
 const REEL_CATEGORY_QUERIES = {
   all: [
-    { q: 'ترند تيك توك مصري shorts', tag: '🔥 ترند مصر' },
-    { q: 'كوميديا مصرية ضحك shorts', tag: '😂 كوميديا' },
-    { q: 'محمد صلاح كورة مصر shorts', tag: '⚽ كورة' },
-    { q: 'جيمنج مصري ببجي فورتنايت shorts', tag: '🎮 جيمنج' },
-    { q: 'anime edit 4k shorts', tag: '⛩️ أنمي' },
-    { q: 'ai generated video viral shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'اغاني مصرية ترند shorts', tag: '🎵 أغاني' },
-    { q: 'action movie epic fight scene shorts', tag: '💥 أكشن' },
-    { q: 'افشات افلام مصرية مضحكة shorts', tag: '🎬 أفلام' },
-    { q: 'مقالب شوارع مصرية shorts', tag: '😂 مقالب' },
-    { q: 'الاهلي والزمالك اهداف shorts', tag: '⚽ الدوري المصري' },
-    { q: 'عربيات وتفحيط وسباقات shorts', tag: '🏎️ سيارات' }
+    { q: 'ترند تيك توك مصري جديد', tag: '🔥 ترند مصر' },
+    { q: 'كوميديا مصرية ضحك موت', tag: '😂 كوميديا' },
+    { q: 'محمد صلاح اهداف ومهارات عربي', tag: '⚽ كورة' },
+    { q: 'جيمنج مصري ببجي فورتنايت ضحك', tag: '🎮 جيمنج' },
+    { q: 'تعديلات انمي فخمة عربي', tag: '⛩️ أنمي' },
+    { q: 'فيديوهات ذكاء اصطناعي عربي مذهلة', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'اغاني مصرية ترند جديدة', tag: '🎵 أغاني' },
+    { q: 'مشاهد اكشن اسطورية افلام مترجمة عربي', tag: '💥 أكشن' },
+    { q: 'افشات افلام مصرية مضحكة', tag: '🎬 أفلام' },
+    { q: 'مقالب شوارع مصرية مضحكة', tag: '😂 مقالب' },
+    { q: 'الاهلي والزمالك اهداف عربي', tag: '⚽ الدوري المصري' },
+    { q: 'تلاوة قران كريم خاشعة تريح القلب', tag: '🕌 الدين الإسلامي' },
+    { q: 'عربيات وتفحيط سيارات مصر عربي', tag: '🏎️ عربيات' }
   ],
   anime: [
-    { q: 'anime edit 4k amv shorts', tag: '⛩️ أنمي' },
-    { q: 'jujutsu kaisen gojo sukuna edit shorts', tag: '⛩️ أنمي' },
-    { q: 'one piece luffy zoro edit shorts', tag: '⛩️ أنمي' },
-    { q: 'naruto sasuke itachi edit shorts', tag: '⛩️ أنمي' },
-    { q: 'demon slayer fight edit shorts', tag: '⛩️ أنمي' },
-    { q: 'solo leveling sung jin woo edit shorts', tag: '⛩️ أنمي' },
-    { q: 'attack on titan levi eren edit shorts', tag: '⛩️ أنمي' },
-    { q: 'dragon ball goku ultra instinct edit shorts', tag: '⛩️ أنمي' },
-    { q: 'bleach ichigo aizen edit shorts', tag: '⛩️ أنمي' },
-    { q: 'anime badass moments shorts', tag: '⛩️ أنمي' },
-    { q: 'تعديلات انمي فخمة shorts', tag: '⛩️ أنمي' },
-    { q: 'لقطات انمي اسطورية shorts', tag: '⛩️ أنمي' },
-    { q: 'blue lock isagi rin edit shorts', tag: '⛩️ أنمي' },
-    { q: 'hunter x hunter killua gon edit shorts', tag: '⛩️ أنمي' }
+    { q: 'تعديلات انمي فخمة عربي', tag: '⛩️ أنمي' },
+    { q: 'لقطات انمي اسطورية مترجمة عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي جوجوتسو كايسن غوجو عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي ون بيس لوفي زورو عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي ناروتو ساسكي ايتاشي عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي قاتل الشياطين قتال عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي سولو ليفيلينج عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي هجوم العمالقة ليفاي عربي', tag: '⛩️ أنمي' },
+    { q: 'انمي دراغون بول غوكو عربي', tag: '⛩️ أنمي' },
+    { q: 'ملخص انمي في دقيقة عربي', tag: '⛩️ أنمي' },
+    { q: 'افضل لقطات انمي عربي حماس', tag: '⛩️ أنمي' },
+    { q: 'انمي القناص كيلوا غون عربي', tag: '⛩️ أنمي' }
   ],
   ai: [
-    { q: 'ai generated video viral shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'veo ai video cinematic shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'sora ai video amazing shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai animation short film shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'فيديوهات ذكاء اصطناعي مذهلة shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai cats funny story shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai evolution transformation video shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai futuristic city cyberpunk shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai superhero movie trailer shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ذكاء اصطناعي مصر فرعوني shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai scary realistic video shorts', tag: '🤖 ذكاء اصطناعي' },
-    { q: 'ai art illusion mind blowing shorts', tag: '🤖 ذكاء اصطناعي' }
+    { q: 'فيديوهات ذكاء اصطناعي عربي مذهلة', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'قصص ذكاء اصطناعي مصري مضحكة', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'ذكاء اصطناعي مصر فرعوني عربي', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'قطط بالذكاء الاصطناعي قصص عربي', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'معلومات وتجارب ذكاء اصطناعي عربي', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'فيلم قصير بالذكاء الاصطناعي عربي', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'انيميشن ذكاء اصطناعي مصري', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'تطور المستقبل بالذكاء الاصطناعي عربي', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'حقائق مرعبة بالذكاء الاصطناعي عربي', tag: '🤖 ذكاء اصطناعي' },
+    { q: 'تخيلات تاريخية بالذكاء الاصطناعي عربي', tag: '🤖 ذكاء اصطناعي' }
   ],
   music: [
-    { q: 'اغاني مصرية ترند shorts', tag: '🎵 أغاني' },
-    { q: 'راب مصري ويجز مروان بابلو shorts', tag: '🎵 أغاني' },
-    { q: 'مهرجانات مصرية جديدة ترند shorts', tag: '🎵 أغاني' },
-    { q: 'عمرو دياب تامر حسني اغاني shorts', tag: '🎵 أغاني' },
-    { q: 'اغاني عربية حماسية ريمكس shorts', tag: '🎵 أغاني' },
-    { q: 'ابيوسف عفروتو ليجي سي shorts', tag: '🎵 أغاني' },
-    { q: 'توليت اغاني مصرية shorts', tag: '🎵 أغاني' },
-    { q: 'phonk music bass boosted edit shorts', tag: '🎵 أغاني' },
-    { q: 'english songs slowed reverb shorts', tag: '🎵 أغاني' },
-    { q: 'حالات واتس اغاني مصرية shorts', tag: '🎵 أغاني' },
-    { q: 'عزف جيتار بيانو اغاني عربية shorts', tag: '🎵 أغاني' },
-    { q: 'مقاطع اغاني ترند تيك توك shorts', tag: '🎵 أغاني' }
+    { q: 'اغاني مصرية ترند جديدة', tag: '🎵 أغاني' },
+    { q: 'راب مصري ويجز مروان بابلو', tag: '🎵 أغاني' },
+    { q: 'مهرجانات مصرية جديدة ترند', tag: '🎵 أغاني' },
+    { q: 'عمرو دياب تامر حسني اغاني', tag: '🎵 أغاني' },
+    { q: 'اغاني عربية حماسية ريمكس', tag: '🎵 أغاني' },
+    { q: 'ابيوسف عفروتو ليجي سي مصري', tag: '🎵 أغاني' },
+    { q: 'توليت اغاني مصرية ترند', tag: '🎵 أغاني' },
+    { q: 'حالات واتس اغاني مصرية', tag: '🎵 أغاني' },
+    { q: 'عزف جيتار بيانو اغاني عربية', tag: '🎵 أغاني' },
+    { q: 'مقاطع اغاني ترند تيك توك عربي', tag: '🎵 أغاني' },
+    { q: 'اغاني شيرين حماقي بهاء سلطان', tag: '🎵 أغاني' },
+    { q: 'اناشيد عربية حماسية جميلة', tag: '🎵 أغاني' }
   ],
   action: [
-    { q: 'action movie epic fight scene shorts', tag: '💥 أكشن' },
-    { q: 'john wick fight scene edit shorts', tag: '💥 أكشن' },
-    { q: 'مشاهد اكشن اسطورية افلام shorts', tag: '💥 أكشن' },
-    { q: 'supercars drifting exhaust sound shorts', tag: '💥 أكشن' },
-    { q: 'parkour extreme stunts rooftop shorts', tag: '💥 أكشن' },
-    { q: 'martial arts kung fu ufc knockout shorts', tag: '💥 أكشن' },
-    { q: 'fast and furious car chase edit shorts', tag: '💥 أكشن' },
-    { q: 'military fighter jet action shorts', tag: '💥 أكشن' },
-    { q: 'motorcycles wheelie extreme speed shorts', tag: '💥 أكشن' },
-    { q: 'jason statham scott adkins fight shorts', tag: '💥 أكشن' },
-    { q: 'تفحيط سيارات اكشن shorts', tag: '💥 أكشن' },
-    { q: 'epic movie explosion stunt shorts', tag: '💥 أكشن' }
+    { q: 'مشاهد اكشن اسطورية افلام مترجمة عربي', tag: '💥 أكشن' },
+    { q: 'اقوى مشاهد قتال افلام اكشن عربي', tag: '💥 أكشن' },
+    { q: 'ملخص فيلم اكشن في دقيقة عربي', tag: '💥 أكشن' },
+    { q: 'مطاردة سيارات اكشن عربي', tag: '💥 أكشن' },
+    { q: 'مشاهد افلام اكشن مصرية احمد السقا', tag: '💥 أكشن' },
+    { q: 'لقطات ملاكمة وفنون قتالية عربي', tag: '💥 أكشن' },
+    { q: 'باركور ومغامرات خطيرة عربي', tag: '💥 أكشن' },
+    { q: 'مشاهد اكشن جون ويك مترجم عربي', tag: '💥 أكشن' },
+    { q: 'اقوى مشاهد افلام محمد رمضان اكشن', tag: '💥 أكشن' },
+    { q: 'تفحيط ومغامرات سيارات اكشن عربي', tag: '💥 أكشن' }
   ],
   tiktok: [
-    { q: 'ترند تيك توك مصري shorts', tag: '📱 تيك توك' },
-    { q: 'تيك توك مصري جديد 2026 shorts', tag: '📱 تيك توك' },
-    { q: 'تحديات تيك توك مصري shorts', tag: '📱 تيك توك' },
-    { q: 'مقالب تيك توك مصرية مضحكة shorts', tag: '📱 تيك توك' },
-    { q: 'افضل مقاطع تيك توك عربي shorts', tag: '📱 تيك توك' },
-    { q: 'viral tiktok trends funny shorts', tag: '📱 تيك توك' },
-    { q: 'تحدي الاكل تيك توك مصري shorts', tag: '📱 تيك توك' },
-    { q: 'اسئلة الشارع المصري تيك توك shorts', tag: '📱 تيك توك' },
-    { q: 'ترندات السوشيال ميديا مصر shorts', tag: '📱 تيك توك' },
-    { q: 'tiktok life hacks satisfying shorts', tag: '📱 تيك توك' },
-    { q: 'مواقف تيك توك مضحكة جدا shorts', tag: '📱 تيك توك' },
-    { q: 'تيك توك بنات وشباب مصر shorts', tag: '📱 تيك توك' }
+    { q: 'ترند تيك توك مصري جديد', tag: '📱 تيك توك' },
+    { q: 'تيك توك مصري جديد 2026', tag: '📱 تيك توك' },
+    { q: 'تحديات تيك توك مصري مضحكة', tag: '📱 تيك توك' },
+    { q: 'مقالب تيك توك مصرية مضحكة', tag: '📱 تيك توك' },
+    { q: 'افضل مقاطع تيك توك عربي', tag: '📱 تيك توك' },
+    { q: 'تحدي الاكل تيك توك مصري', tag: '📱 تيك توك' },
+    { q: 'اسئلة الشارع المصري تيك توك', tag: '📱 تيك توك' },
+    { q: 'ترندات السوشيال ميديا مصر', tag: '📱 تيك توك' },
+    { q: 'مواقف تيك توك مصرية مضحكة جدا', tag: '📱 تيك توك' },
+    { q: 'تيك توك شباب وبنات مصر', tag: '📱 تيك توك' }
   ],
   movies: [
-    { q: 'افشات افلام مصرية مضحكة shorts', tag: '🎬 أفلام' },
-    { q: 'مشاهد افلام هوليوود اسطورية shorts', tag: '🎬 أفلام' },
-    { q: 'عادل امام احمد حلمي مقاطع shorts', tag: '🎬 أفلام' },
-    { q: 'ملخص فيلم في دقيقة shorts', tag: '🎬 أفلام' },
-    { q: 'marvel spiderman ironman edit shorts', tag: '🎬 أفلام' },
-    { q: 'batman joker dark knight scene shorts', tag: '🎬 أفلام' },
-    { q: 'افلام رعب وتشويق مشاهد shorts', tag: '🎬 أفلام' },
-    { q: 'peaky blinders thomas shelby edit shorts', tag: '🎬 أفلام' },
-    { q: 'breaking bad walter white scene shorts', tag: '🎬 أفلام' },
-    { q: 'مسلسلات مصرية مشاهد قوية shorts', tag: '🎬 أفلام' },
-    { q: 'cinema movie plot twist shorts', tag: '🎬 أفلام' },
-    { q: 'كريم عبد العزيز احمد عز مشاهد shorts', tag: '🎬 أفلام' }
+    { q: 'افشات افلام مصرية مضحكة', tag: '🎬 أفلام' },
+    { q: 'مشاهد افلام عالمية مترجمة عربي', tag: '🎬 أفلام' },
+    { q: 'عادل امام احمد حلمي مقاطع مضحكة', tag: '🎬 أفلام' },
+    { q: 'ملخص فيلم في دقيقة عربي', tag: '🎬 أفلام' },
+    { q: 'مسلسلات مصرية مشاهد قوية', tag: '🎬 أفلام' },
+    { q: 'كريم عبد العزيز احمد عز مشاهد', tag: '🎬 أفلام' },
+    { q: 'افلام رعب وتشويق ملخص عربي', tag: '🎬 أفلام' },
+    { q: 'محمد هنيدي اللمبي مقاطع ضحك', tag: '🎬 أفلام' },
+    { q: 'مشاهد بيكي بلايندرز مترجمة عربي', tag: '🎬 أفلام' },
+    { q: 'اقوى مشاهد افلام السينما المصرية', tag: '🎬 أفلام' }
   ],
   football: [
-    { q: 'محمد صلاح اهداف ومهارات shorts', tag: '⚽ كورة' },
-    { q: 'الاهلي والزمالك اهداف shorts', tag: '⚽ كورة' },
-    { q: 'cristiano ronaldo goals edit shorts', tag: '⚽ كورة' },
-    { q: 'lionel messi dribbling goals shorts', tag: '⚽ كورة' },
-    { q: 'champions league epic goals shorts', tag: '⚽ كورة' },
-    { q: 'منتخب مصر اهداف اسطورية shorts', tag: '⚽ كورة' },
-    { q: 'football crazy skills nutmegs shorts', tag: '⚽ كورة' },
-    { q: 'real madrid barcelona edit shorts', tag: '⚽ كورة' },
-    { q: 'mbappe vinicius bellingham edit shorts', tag: '⚽ كورة' },
-    { q: 'اهداف الدوري الانجليزي shorts', tag: '⚽ كورة' }
+    { q: 'محمد صلاح اهداف ومهارات عربي', tag: '⚽ كورة' },
+    { q: 'الاهلي والزمالك اهداف ومهارات', tag: '⚽ كورة' },
+    { q: 'اهداف كريستيانو رونالدو تعليق عربي', tag: '⚽ كورة' },
+    { q: 'مهارات واهداف ميسي تعليق عربي', tag: '⚽ كورة' },
+    { q: 'منتخب مصر اهداف اسطورية', tag: '⚽ كورة' },
+    { q: 'اهداف دوري ابطال اوروبا تعليق عربي', tag: '⚽ كورة' },
+    { q: 'ريال مدريد وبرشلونة اهداف عربي', tag: '⚽ كورة' },
+    { q: 'اهداف الدوري الانجليزي تعليق عربي', tag: '⚽ كورة' },
+    { q: 'تحليل واخبار الكورة المصرية', tag: '⚽ كورة' },
+    { q: 'مهارات كرة قدم مجنونة تعليق عربي', tag: '⚽ كورة' }
   ],
   gaming: [
-    { q: 'GTA 5 عربي مصري لقطات shorts', tag: '🎮 جيمنج' },
-    { q: 'ببجي موبايل لقطات جلد مصرية shorts', tag: '🎮 جيمنج' },
-    { q: 'فورتنايت لقطات اسطورية shorts', tag: '🎮 جيمنج' },
-    { q: 'فيفا ايفوتبول اهداف اسطورية shorts', tag: '🎮 جيمنج' },
-    { q: 'روبلوكس عربي مصري مضحك shorts', tag: '🎮 جيمنج' },
-    { q: 'روكيت ليج اهداف اسطورية shorts', tag: '🎮 جيمنج' },
-    { q: 'valorant insane clutch edit shorts', tag: '🎮 جيمنج' },
-    { q: 'minecraft funny moments shorts', tag: '🎮 جيمنج' },
-    { q: 'call of duty warzone sniper shorts', tag: '🎮 جيمنج' },
-    { q: 'جيمنج مصري ضحك ولقطات shorts', tag: '🎮 جيمنج' }
+    { q: 'جي تي اي 5 عربي مصري لقطات', tag: '🎮 جيمنج' },
+    { q: 'ببجي موبايل لقطات جلد مصرية', tag: '🎮 جيمنج' },
+    { q: 'فورتنايت عربي لقطات اسطورية', tag: '🎮 جيمنج' },
+    { q: 'فيفا ايفوتبول اهداف اسطورية عربي', tag: '🎮 جيمنج' },
+    { q: 'روبلوكس عربي مصري مضحك', tag: '🎮 جيمنج' },
+    { q: 'ماينكرافت عربي مواقف مضحكة', tag: '🎮 جيمنج' },
+    { q: 'فالورانت عربي لقطات جلد', tag: '🎮 جيمنج' },
+    { q: 'فري فاير عربي لقطات هيدشوت', tag: '🎮 جيمنج' },
+    { q: 'جيمنج مصري ضحك ولقطات', tag: '🎮 جيمنج' },
+    { q: 'كول اوف ديوتي عربي سنايبر', tag: '🎮 جيمنج' }
   ],
   comedy: [
-    { q: 'كوميديا مصرية ضحك موت shorts', tag: '😂 كوميدي' },
-    { q: 'ستاند اب كوميدي مصري shorts', tag: '😂 كوميدي' },
-    { q: 'مقالب شوارع مصرية مضحكة shorts', tag: '😂 كوميدي' },
-    { q: 'مواقف مضحكة جدا مصري shorts', tag: '😂 كوميدي' },
-    { q: 'قطط وحيوانات مضحكة جدا shorts', tag: '😂 كوميدي' },
-    { q: 'ميمز مصرية مضحكة shorts', tag: '😂 كوميدي' },
-    { q: 'try not to laugh funny fails shorts', tag: '😂 كوميدي' },
-    { q: 'مسرح مصر ضحك shorts', tag: '😂 كوميدي' },
-    { q: 'مقالب صحاب مصرية shorts', tag: '😂 كوميدي' },
-    { q: 'funny kids moments shorts', tag: '😂 كوميدي' }
+    { q: 'كوميديا مصرية ضحك موت', tag: '😂 كوميدي' },
+    { q: 'ستاند اب كوميدي مصري', tag: '😂 كوميدي' },
+    { q: 'مقالب شوارع مصرية مضحكة', tag: '😂 كوميدي' },
+    { q: 'مواقف مضحكة جدا مصري', tag: '😂 كوميدي' },
+    { q: 'قطط وحيوانات مضحكة تعليق مصري', tag: '😂 كوميدي' },
+    { q: 'ميمز مصرية مضحكة جدا', tag: '😂 كوميدي' },
+    { q: 'مسرح مصر ضحك هستيري', tag: '😂 كوميدي' },
+    { q: 'مقالب صحاب مصرية مضحكة', tag: '😂 كوميدي' },
+    { q: 'نكت ومواقف مصرية تموت ضحك', tag: '😂 كوميدي' },
+    { q: 'مقاطع مضحكة جدا عربي', tag: '😂 كوميدي' }
   ],
   islamic: [
-    { q: 'تلاوة قران كريم خاشعة تريح القلب shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'الشيخ محمد متولي الشعراوي خواطر shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'ياسر الدوسري تلاوة مؤثرة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'محمد صديق المنشاوي قران كريم shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'مصطفى حسني مواعظ دينية قصيرة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'قصص الانبياء والصحابة مؤثرة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'ادعية واذكار تريح القلب shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'عبد الباسط عبد الصمد تلاوة نادرة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'احاديث نبوية شريفة قصيرة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'الشيخ حازم شومان مواعظ قصيرة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'اسلام صبحي تلاوة هادئة shorts', tag: '🕌 الدين الإسلامي' },
-    { q: 'معلومات دينية اسلامية رائعة shorts', tag: '🕌 الدين الإسلامي' }
+    { q: 'تلاوة قران كريم خاشعة تريح القلب', tag: '🕌 الدين الإسلامي' },
+    { q: 'الشيخ محمد متولي الشعراوي خواطر', tag: '🕌 الدين الإسلامي' },
+    { q: 'ياسر الدوسري تلاوة مؤثرة', tag: '🕌 الدين الإسلامي' },
+    { q: 'محمد صديق المنشاوي قران كريم', tag: '🕌 الدين الإسلامي' },
+    { q: 'مصطفى حسني مواعظ دينية قصيرة', tag: '🕌 الدين الإسلامي' },
+    { q: 'قصص الانبياء والصحابة مؤثرة', tag: '🕌 الدين الإسلامي' },
+    { q: 'ادعية واذكار تريح القلب', tag: '🕌 الدين الإسلامي' },
+    { q: 'عبد الباسط عبد الصمد تلاوة نادرة', tag: '🕌 الدين الإسلامي' },
+    { q: 'احاديث نبوية شريفة قصيرة', tag: '🕌 الدين الإسلامي' },
+    { q: 'الشيخ حازم شومان مواعظ قصيرة', tag: '🕌 الدين الإسلامي' },
+    { q: 'اسلام صبحي تلاوة هادئة', tag: '🕌 الدين الإسلامي' },
+    { q: 'معلومات دينية اسلامية رائعة', tag: '🕌 الدين الإسلامي' }
   ],
   cars: [
-    { q: 'supercars exhaust sound lamborghini ferrari shorts', tag: '🏎️ عربيات' },
-    { q: 'عربيات مصرية وتعديل سيارات shorts', tag: '🏎️ عربيات' },
-    { q: 'bmw m4 m5 drift edit 4k shorts', tag: '🏎️ عربيات' },
-    { q: 'mercedes amg g63 edit shorts', tag: '🏎️ عربيات' },
-    { q: 'تفحيط سيارات وتخميس مصر shorts', tag: '🏎️ عربيات' },
-    { q: 'porsche gt3 rs bugatti chiron shorts', tag: '🏎️ عربيات' },
-    { q: 'jdm supra gtr skyline drift edit shorts', tag: '🏎️ عربيات' },
-    { q: 'سباق سيارات سرعة خارقة shorts', tag: '🏎️ عربيات' },
-    { q: 'dodge charger hellcat exhaust shorts', tag: '🏎️ عربيات' },
-    { q: 'مراجعة سيارات جديدة 2026 مصر shorts', tag: '🏎️ عربيات' },
-    { q: 'car edits 4k phonk shorts', tag: '🏎️ عربيات' },
-    { q: 'offroad 4x4 cars extreme shorts', tag: '🏎️ عربيات' }
+    { q: 'عربيات مصرية وتعديل سيارات', tag: '🏎️ عربيات' },
+    { q: 'تفحيط سيارات وتخميس مصر عربي', tag: '🏎️ عربيات' },
+    { q: 'مراجعة سيارات جديدة 2026 مصر', tag: '🏎️ عربيات' },
+    { q: 'سباق سيارات سرعة خارقة عربي', tag: '🏎️ عربيات' },
+    { q: 'صوت شكمان سيارات رياضية عربي', tag: '🏎️ عربيات' },
+    { q: 'سيارات مرسيدس وبي ام دبليو عربي', tag: '🏎️ عربيات' },
+    { q: 'لامبورجيني وفيراري في مصر عربي', tag: '🏎️ عربيات' },
+    { q: 'تعديل عربيات في مصر شوارع', tag: '🏎️ عربيات' },
+    { q: 'تجربة قيادة سيارات فخمة عربي', tag: '🏎️ عربيات' },
+    { q: 'تجمع سيارات رياضية مصر عربي', tag: '🏎️ عربيات' }
   ]
 };
 
-const PAGE_QUERY_MODIFIERS = ['', ' 2026', ' viral', ' جديد', ' best', ' 4k', ' epic', ' hd', ' trend'];
+const PAGE_QUERY_MODIFIERS = ['', ' 2026', ' مصري', ' عربي', ' جديد', ' ترند', ' جامد', ' نار', ' شورتس'];
 
 const egyptianPageCache = new Map(); // cacheKey -> { ts, items }
 
+function hasArabicText(str) {
+  return /[\u0600-\u06FF]{2,}/.test(String(str || ''));
+}
+
 async function fetchYouTubeShortsForQuery(searchQuery, tag, category = 'all', sortNewest = false) {
   const sp = sortNewest ? 'CAI%253D' : 'EgIYAQ%253D%253D';
-  const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}&sp=${sp}`;
+  const arQuery = hasArabicText(searchQuery) ? `${searchQuery} شورتس` : `${searchQuery} عربي مصري شورتس`;
+  const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(arQuery)}&sp=${sp}&hl=ar&gl=EG`;
   const r = await fetch(ytUrl, {
     headers: {
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8'
+      'Accept-Language': 'ar-EG,ar;q=1.0'
     },
     signal: AbortSignal.timeout(8000)
   });
@@ -3037,12 +3031,14 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag, category = 'all', so
   const found = [];
   const seen = new Set();
 
-  // 1. Prioritize true vertical YouTube Shorts (reelWatchEndpoint)
+  // 1. Prioritize true vertical YouTube Shorts whose title/accessibility text contains Arabic!
   const reelRegex = /"reelWatchEndpoint":\{"videoId":"([A-Za-z0-9_-]{11})"/g;
   let m;
   while ((m = reelRegex.exec(html)) !== null && found.length < 16) {
     const videoId = m[1];
     if (seen.has(videoId)) continue;
+    const contextSlice = html.slice(Math.max(0, m.index - 450), Math.min(html.length, m.index + 650));
+    if (!hasArabicText(contextSlice)) continue;
     seen.add(videoId);
     found.push({
       id: `yt-${videoId}`,
@@ -3055,13 +3051,14 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag, category = 'all', so
     });
   }
 
-  // 2. Fallback to short videoRenderers if fewer than 6 vertical shorts returned
+  // 2. Fallback to short videoRenderers with strictly Arabic titles
   if (found.length < 6) {
     const videoRegex =
       /"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]{2,140})"/g;
     while ((m = videoRegex.exec(html)) !== null && found.length < 10) {
       const videoId = m[1];
-      if (seen.has(videoId)) continue;
+      const titleText = m[2] || '';
+      if (seen.has(videoId) || !hasArabicText(titleText)) continue;
       seen.add(videoId);
       found.push({
         id: `yt-${videoId}`,
@@ -3265,15 +3262,14 @@ const OFFLINE_VIDEO_CATALOG = [
 ];
 
 const OFFLINE_ARCHIVE_CATEGORIES = [
-  { label: '🕌 إسلامي بدون نت', q: 'quran recitation OR islamic reminder OR nasheed' },
-  { label: '⛩️ أنمي بدون نت', q: 'anime amv OR anime edit OR naruto OR dragon ball' },
-  { label: '🏎️ سيارات بدون نت', q: 'supercar OR lamborghini OR ferrari OR drift car' },
-  { label: '⚽ كورة بدون نت', q: 'football goal OR messi OR ronaldo OR soccer skills' },
-  { label: '🎮 جيمنج بدون نت', q: 'minecraft OR fortnite OR pubg OR gta gameplay' },
-  { label: '🌿 طبيعة وروقان', q: 'nature timelapse OR ocean waves OR mountain drone' },
-  { label: '🎬 أفلام وأكشن', q: 'action trailer OR movie clip OR cinematic short' },
-  { label: '😂 كوميدي ومقالب', q: 'funny cat OR funny dog OR comedy short' },
-  { label: '🤖 ذكاء وإبداع', q: 'ai animation OR cyberpunk 3d OR space galaxy' }
+  { label: '🕌 إسلامي بدون نت', q: 'قران OR تلاوة OR دعاء OR الشعراوي OR المنشاوي OR quran arabic' },
+  { label: '⛩️ أنمي عربي', q: 'انمي عربي OR مترجم عربي OR ناروتو OR ون بيس' },
+  { label: '🏎️ سيارات عربي', q: 'سيارات عربي OR تفحيط OR عربيات مصر' },
+  { label: '⚽ كورة عربي', q: 'اهداف عربي OR محمد صلاح OR الاهلي OR الزمالك OR كورة' },
+  { label: '🎮 جيمنج عربي', q: 'ببجي عربي OR فورتنايت عربي OR ماينكرافت عربي OR جيمنج مصري' },
+  { label: '🎬 أفلام ومقاطع عربي', q: 'افلام مصرية OR مسلسلات مصرية OR عادل امام OR عربي' },
+  { label: '😂 كوميدي مصري', q: 'كوميديا مصرية OR ضحك مصري OR مقالب مصرية OR نكت' },
+  { label: '🎵 أغاني وأناشيد عربي', q: 'اغاني مصرية OR اناشيد عربية OR اغاني عربي' }
 ];
 
 const OFFLINE_SAFE_BLOCKLIST = /nsfw|porn|sex|xxx|gore|nude|hentai|poop|balls|fuck|shit|bitch|dick|pussy|18\+|2 girls|1 cup|n-word|nigg|kill|murder|blood/i;
