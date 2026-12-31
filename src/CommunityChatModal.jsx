@@ -135,8 +135,13 @@ export default function CommunityChatModal({
   const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }
   const [friendLastMsgs, setFriendLastMsgs] = useState({}); // chatId -> { text, senderId, senderName, createdAt }
   const [sectionResetKey, setSectionResetKey] = useState(0);
+  const [waitingMatchCount, setWaitingMatchCount] = useState(0);
 
   const openSection = (nextSection, opts = {}) => {
+    if (section === 'match' && nextSection !== 'match' && user) {
+      deleteDoc(doc(db, 'matchQueue', user.uid)).catch(() => {});
+      if (matchStatus === 'searching') setMatchStatus('idle');
+    }
     setSection(nextSection);
     setFriendWatchPartyOpen(false);
     setGamesOpen(false);
@@ -338,19 +343,8 @@ export default function CommunityChatModal({
         requestedByName: safeName,
         startedAt: now
       });
-      // Re-open locally for the requester
+      // Re-open locally for the requester (play silently without posting any AI text in chat!)
       setDismissedMusicKey('');
-      // Announce in chat as ChatEGY DJ
-      await addDoc(collection(db, 'communityMessages'), {
-        senderId: user.uid,
-        senderName: 'شات إيجي AI 🤖',
-        senderPhoto: '',
-        isOwner: false,
-        isAi: true,
-        room: activePublicRoom,
-        text: `🎵 شغّلتلكوا أغنية "${String(data.title || cleanQ).slice(0, 90)}" للغرفة كلها دلوقتي! 🎧🔥 (اللي عايز يقفلها عنده بس يضغط "إغلاق عندي")`,
-        createdAt: Date.now()
-      });
     } catch (err) {
       console.warn('Play song error:', err);
       setErrorMsg(err.message || 'تعذر تشغيل الأغنية حالياً.');
@@ -358,6 +352,29 @@ export default function CommunityChatModal({
       setMusicBusy(false);
     }
   };
+
+  // Real-time Matchmaking callout listener (auto-disappears the instant the waiter cancels or gets matched!)
+  useEffect(() => {
+    if (!user) {
+      setWaitingMatchCount(0);
+      return undefined;
+    }
+    const q = query(collection(db, 'matchQueue'), where('status', '==', 'waiting'), limit(10));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const now = Date.now();
+        const freshOthers = snap.docs.filter((d) => {
+          if (d.id === user.uid) return false;
+          const ts = Number(d.data()?.createdAt || 0);
+          return ts > 0 && now - ts < 3 * 60 * 1000;
+        });
+        setWaitingMatchCount(freshOthers.length);
+      },
+      () => setWaitingMatchCount(0)
+    );
+    return () => unsub();
+  }, [user]);
 
   const friendUidSet = useMemo(() => {
     const s = new Set();
@@ -2699,6 +2716,38 @@ export default function CommunityChatModal({
                     </div>
                     {renderCallScreenStage()}
                   </>
+                )}
+                {(section === 'public' || section === 'gaming') && waitingMatchCount > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      margin: '8px 12px 4px',
+                      padding: '9px 14px',
+                      borderRadius: 14,
+                      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.2))',
+                      border: '1px solid rgba(52, 211, 153, 0.55)',
+                      boxShadow: '0 6px 20px rgba(16, 185, 129, 0.18)'
+                    }}
+                  >
+                    <span style={{ fontSize: 13.5, fontWeight: 800, color: '#ecfdf5' }}>
+                      🎲 {waitingMatchCount > 1 ? `فيه ${waitingMatchCount} أشخاص بيدوروا` : 'فيه شخص بيدور'} على ماتشميكنج دلوقتي!
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '6px 14px', fontSize: 12.5 }}
+                      onClick={() => {
+                        openSection('match');
+                        setTimeout(() => startMatchmaking(), 120);
+                      }}
+                    >
+                      ادخل معاه فوراً 🔥
+                    </button>
+                  </div>
                 )}
                 {renderMessagesArea()}
               </>
