@@ -175,6 +175,8 @@ function ReelItemCard({
   isPreload,
   user,
   isOwner,
+  clearScreen = false,
+  onToggleClearScreen,
   onOpenComments,
   onDeleteReel,
   onSaveOffline,
@@ -187,6 +189,7 @@ function ReelItemCard({
   const [commentsCount, setCommentsCount] = useState(0);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [fastForward2x, setFastForward2x] = useState(false);
   const [uploadedBlobUrl, setUploadedBlobUrl] = useState('');
   const [uploadedBlob, setUploadedBlob] = useState(null);
   const [loadingVideo, setLoadingVideo] = useState(false);
@@ -194,6 +197,52 @@ function ReelItemCard({
 
   const iframeRef = useRef(null);
   const videoElRef = useRef(null);
+  const speedHoldTimerRef = useRef(null);
+  const didHold2xRef = useRef(false);
+
+  const applyPlaybackRate = (rate) => {
+    if (videoElRef.current) {
+      try {
+        videoElRef.current.playbackRate = rate;
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func: 'setPlaybackRate', args: [rate] }),
+        '*'
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const startSideHold2x = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const xRatio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+    if (xRatio > 0.3 && xRatio < 0.7) return; // Only left/right side edges trigger 2x speed!
+    clearTimeout(speedHoldTimerRef.current);
+    speedHoldTimerRef.current = setTimeout(() => {
+      didHold2xRef.current = true;
+      setFastForward2x(true);
+      applyPlaybackRate(2);
+    }, 180);
+  };
+
+  const endSideHold2x = () => {
+    clearTimeout(speedHoldTimerRef.current);
+    if (fastForward2x) {
+      setFastForward2x(false);
+      applyPlaybackRate(1);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(speedHoldTimerRef.current);
+    };
+  }, []);
 
   const isUploadedReel = reel.mediaType === 'upload';
   const isOfflineReel = reel.mediaType === 'offline';
@@ -470,16 +519,29 @@ function ReelItemCard({
           />
         )}
 
-        {/* Native tap shield: prevents accidental YouTube redirects and toggles play/pause like TikTok! */}
+        {/* Native tap shield: center tap play/pause + hold left/right side for 2x speed like TikTok! */}
         <div
           className="reel-tap-shield"
           role="button"
           tabIndex={0}
           aria-label={paused ? 'تشغيل' : 'إيقاف مؤقت'}
-          onClick={togglePlayPause}
+          onPointerDown={startSideHold2x}
+          onPointerUp={endSideHold2x}
+          onPointerCancel={endSideHold2x}
+          onPointerLeave={endSideHold2x}
+          onClick={() => {
+            if (didHold2xRef.current) {
+              didHold2xRef.current = false;
+              return;
+            }
+            togglePlayPause();
+          }}
           onKeyDown={(e) => e.key === ' ' && togglePlayPause()}
         >
-          {paused && (
+          {fastForward2x && (
+            <div className="reel-speed-2x-badge">⚡ 2x السرعة</div>
+          )}
+          {paused && !fastForward2x && (
             <div className="reel-paused-indicator">
               <Play size={34} fill="#fff" />
             </div>
@@ -488,7 +550,7 @@ function ReelItemCard({
       </div>
 
       {/* Clean Native ChatEGY Bottom Caption for user-published / offline reels */}
-      {(isUploadedReel || isOfflineReel) && (
+      {!clearScreen && (isUploadedReel || isOfflineReel) && (
         <div className="reel-overlay-bottom">
           <div className="reel-author-row">
             {reel.authorPhoto ? (
@@ -504,7 +566,8 @@ function ReelItemCard({
         </div>
       )}
 
-      {/* Native ChatEGY Side Actions (Sound, Like, Comment, Save Offline, Delete) on EVERY REEL! */}
+      {/* Native ChatEGY Side Actions (hidden completely in الشاشة الخيالية mode!) */}
+      {!clearScreen && (
       <div className="reel-side-actions">
         <button
           type="button"
@@ -571,6 +634,19 @@ function ReelItemCard({
           <span>اسأل AI</span>
         </button>
 
+        <button
+          type="button"
+          className="reel-action-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleClearScreen?.();
+          }}
+          title="الشاشة الخيالية — إخفاء كل الأزرار"
+        >
+          <Sparkles size={20} />
+          <span>خيالية</span>
+        </button>
+
         {isUploadedReel && uploadedBlob && (
           <button
             type="button"
@@ -611,6 +687,7 @@ function ReelItemCard({
           </button>
         )}
       </div>
+      )}
     </article>
   );
 }
@@ -769,6 +846,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   };
 
   const [offlineStatusMsg, setOfflineStatusMsg] = useState('');
+  const [clearScreen, setClearScreen] = useState(false);
 
   const stopOfflineSyncRef = useRef(false);
 
@@ -1445,7 +1523,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         </form>
       )}
 
-      {selectedCategory === 'offline' && !activeSearchQuery && (
+      {!clearScreen && selectedCategory === 'offline' && !activeSearchQuery && (
         <div
           style={{
             position: 'absolute',
@@ -1560,6 +1638,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                 isPreload={idx === activeIndex + 1 || idx === activeIndex - 1}
                 user={user}
                 isOwner={isOwner}
+                clearScreen={clearScreen}
+                onToggleClearScreen={() => setClearScreen((v) => !v)}
                 onOpenComments={(r) => setCommentReel(r)}
                 onDeleteReel={handleDeleteReel}
                 onSaveOffline={async (r, blob) => {
@@ -1583,7 +1663,17 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         )}
       </div>
 
-      {/* Floating Transparent Bottom Overlay Buttons (Categories + Search + Publish + Refresh Home + Back) */}
+      {/* Floating Transparent Bottom Overlay Buttons (hidden in الشاشة الخيالية mode!) */}
+      {clearScreen ? (
+        <button
+          type="button"
+          className="reel-exit-clear-btn"
+          onClick={() => setClearScreen(false)}
+          title="إظهار الأزرار والخروج من الشاشة الخيالية"
+        >
+          ✨ إظهار الأزرار
+        </button>
+      ) : (
       <div className="reels-floating-bottom-nav">
         <button
           type="button"
@@ -1647,6 +1737,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           <ArrowRight size={20} />
         </button>
       </div>
+      )}
 
       {/* Publish Reel From Gallery + Full AI Safety Check Sheet */}
       {publishOpen && (

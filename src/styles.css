@@ -6922,3 +6922,45 @@ select {
   font-weight: 800;
   font-size: 14px;
 }
+
+/* === Reels 2x Side-Hold Speed Badge + الشاشة الخيالية Exit Pill === */
+.reel-speed-2x-badge {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(9, 17, 32, 0.78);
+  border: 1px solid rgba(52, 211, 153, 0.7);
+  color: #6ee7b7;
+  font-size: 13.5px;
+  font-weight: 800;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 25;
+}
+
+.reel-exit-clear-btn {
+  position: absolute;
+  bottom: 16px;
+  left: 14px;
+  z-index: 30;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(9, 17, 32, 0.42);
+  color: rgba(255, 255, 255, 0.86);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.reel-exit-clear-btn:hover {
+  background: rgba(16, 185, 129, 0.75);
+  transform: scale(1.04);
+}
