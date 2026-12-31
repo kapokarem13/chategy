@@ -519,9 +519,10 @@ function ReelItemCard({
             <iframe
               ref={iframeRef}
               className="reel-iframe"
-              src={`https://www.youtube-nocookie.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1`}
+              src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&mute=${isMobileOrLowData ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://chategy.vercel.app')}`}
               title="ChatEGY Reel"
-              allow="autoplay; encrypted-media"
+              allow="autoplay; encrypted-media; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
               onLoad={() => {
                 setIframeLoaded(true);
                 try {
@@ -529,8 +530,12 @@ function ReelItemCard({
                 } catch {
                   // ignore
                 }
-                if (isActive) postPlayerCmd('playVideo');
-                else postPlayerCmd('pauseVideo');
+                if (isActive) {
+                  postPlayerCmd('playVideo');
+                  if (!muted) postPlayerCmd('unMute');
+                } else {
+                  postPlayerCmd('pauseVideo');
+                }
               }}
             />
           </>
