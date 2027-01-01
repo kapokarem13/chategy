@@ -401,6 +401,18 @@ export default function CommunityChatModal({
     return () => unsub();
   }, [user, section, activePublicRoom]);
 
+  // "اقفل كل الاغاني" → stop the room song instantly (silently, no AI chat text)
+  const stopAllSongs = async () => {
+    // Close locally right away
+    setDismissedMusicKey(musicTrackKey || 'stopped');
+    setRoomMusic(null);
+    try {
+      await deleteDoc(doc(db, 'communityMusic', activePublicRoom));
+    } catch {
+      // Only the requester/admin may delete for everyone; local close still applies
+    }
+  };
+
   const playSongInRoom = async (songQuery) => {
     if (!user || musicBusy) return;
     if (section !== 'public' && section !== 'gaming') return;
@@ -1604,7 +1616,13 @@ export default function CommunityChatModal({
             ) || clean.match(/^(?:play|\/play)\s+(.+)/i)
           : null;
 
-      if (songMatch && songMatch[1]?.trim()) {
+      const stopSongIntent =
+        (section === 'public' || section === 'gaming') &&
+        /(?:اقفل|قفل|وقف|سكّ?ت|اطفي|اطفى|أطفي|ايقاف|إيقاف|stop)\s*(?:لي|لنا)?\s*(?:كل\s*)?(?:ال)?(?:اغاني|أغاني|اغنيه|اغنية|أغنية|أغنيه|الموسيقى|موسيقى|المزيكا|مزيكا|الصوت|music|songs?)/i.test(clean);
+
+      if (stopSongIntent) {
+        stopAllSongs();
+      } else if (songMatch && songMatch[1]?.trim()) {
         playSongInRoom(songMatch[1].trim());
       } else if (/(@شات\s*ايجي|@شات\s*إيجي|@ai|يا\s*شات\s*ايجي|يا\s*شات\s*إيجي)/i.test(clean)) {
         summonAiInRoom(clean);
