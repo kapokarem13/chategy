@@ -1498,8 +1498,23 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     );
   }
 
+  // Phone back button: step back out of Reels only (never exits the whole chat/app unexpectedly)
+  useEffect(() => {
+    try {
+      window.history.pushState({ chategyReels: true }, '');
+    } catch {
+      return undefined;
+    }
+    const onPop = () => {
+      onBack?.();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div className="reels-stage">
+    <div className="reels-stage" style={{ background: '#000' }}>
       {/* Floating Translucent Categories Pill Bar (overlays top of video — 0px wasted height!) */}
       <div className="reels-category-float-bar">
         {activeSearchQuery && (
@@ -1756,18 +1771,19 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         >
           <Home size={20} />
         </button>
-
-        <button
-          type="button"
-          className="reels-float-btn"
-          onClick={() => onBack?.()}
-          title="رجوع خطوة لورا"
-          aria-label="رجوع"
-        >
-          <ArrowRight size={20} />
-        </button>
       </div>
       )}
+
+      {/* Persistent back button — ALWAYS visible, even in الشاشة الخيالية / while loading */}
+      <button
+        type="button"
+        className="reels-float-btn reels-always-back"
+        onClick={() => onBack?.()}
+        title="رجوع"
+        aria-label="رجوع"
+      >
+        <ArrowRight size={22} />
+      </button>
 
       {/* Publish Reel From Gallery + Full AI Safety Check Sheet */}
       {publishOpen && (
