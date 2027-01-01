@@ -2133,6 +2133,7 @@ export default function CommunityChatModal({
                 <Shuffle size={22} />
                 <strong>ماتشميكنج (2 بس)</strong>
                 <span>تعرّف على حد عشوائي</span>
+                {waitingMatchCount > 0 && section !== 'match' && <span className="chat-unread-badge">{formatUnreadBadge(waitingMatchCount)}</span>}
               </button>
               <button
                 type="button"
@@ -2288,6 +2289,7 @@ export default function CommunityChatModal({
               >
                 <Shuffle size={16} />
                 <span>ماتشميكنج (2 بس)</span>
+                {waitingMatchCount > 0 && section !== 'match' && <span className="chat-unread-badge">{formatUnreadBadge(waitingMatchCount)}</span>}
               </button>
             </div>
 
