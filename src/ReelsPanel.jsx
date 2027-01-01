@@ -36,6 +36,7 @@ import {
 import { db } from './firebase';
 import { deleteOfflineReel, getAllOfflineReels, saveOfflineReel } from './offlineReelsDb';
 import ProfileModal from './ProfileModal.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 
 const MAX_VIDEO_BYTES = 4 * 1024 * 1024; // 4 MB
 const CHUNK_CHAR_SIZE = 500000;
@@ -1676,6 +1677,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
             item.kind === 'ad' ? (
               <ReelSponsorAdSlide key={item.key} isActive={idx === activeIndex} slideKey={item.key} />
             ) : (
+              <ErrorBoundary key={item.key} mode="reel">
               <ReelItemCard
                 key={item.key}
                 reel={item.reel}
@@ -1703,6 +1705,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                   setAiMsgs([]);
                 }}
               />
+              </ErrorBoundary>
             )
           )
         )}

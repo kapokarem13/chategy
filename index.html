@@ -25,7 +25,8 @@
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot-fallback" style="min-height:100vh;background:#050816;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-family:Cairo,sans-serif;direction:rtl;text-align:center;padding:24px"><div style="font-size:22px;font-weight:800">ChatEGY جاري التحميل...</div><div id="boot-hint" style="opacity:0;transition:opacity .5s;font-size:14px">لو علّق أو النت ضعيف: اقفل التطبيق وافتحه تاني (ريستارت)<br/><button onclick="location.reload()" style="margin-top:12px;padding:9px 20px;border:0;border-radius:999px;background:#10b981;color:#fff;font-weight:800;font-size:15px">إعادة المحاولة</button></div></div></div>
+    <script>setTimeout(function(){var h=document.getElementById('boot-hint');if(h)h.style.opacity=1;},4000);</script>
     <script type="module" src="/src/main.jsx"></script>
     <script>
       if ('serviceWorker' in navigator) {

@@ -55,6 +55,7 @@ import ChatGamesPanel from './ChatGamesPanel.jsx';
 import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
@@ -2359,6 +2360,7 @@ export default function CommunityChatModal({
                 </button>
               </div>
             ) : section === 'reels' ? (
+              <ErrorBoundary mode="reel">
               <ReelsPanel
                 key={`reels-${sectionResetKey}`}
                 user={user}
@@ -2366,6 +2368,7 @@ export default function CommunityChatModal({
                 buildApiHeaders={buildApiHeaders}
                 onBack={onClose}
               />
+              </ErrorBoundary>
             ) : section === 'study' || section === 'groups' ? (
               <GroupChatPanel
                 key={`${section}-${sectionResetKey}`}
