@@ -1042,9 +1042,9 @@ async function synthesizeTtsBase64(rawText, voice, apiKey, timeoutMs = 14000, is
 
   let result = null;
 
-  // Developer Account ONLY (kapokarem13@gmail.com): Ultra-expressive ElevenLabs v3 for short conversational replies only!
-  // Long lectures/explanations (>450 chars) automatically use free Gemini TTS so ElevenLabs credits are NEVER drained.
-  if (isOwnerOnly && cleaned.length <= 450) {
+  // All users: Ultra-expressive ElevenLabs v3 for conversational replies (<=450 chars)!
+  // Long lectures/explanations (>450 chars) automatically fall back to Gemini/Azure TTS so credits aren't drained.
+  if (cleaned.length <= 450) {
     result = await synthesizeWithElevenLabs(rawText, safeVoice, Math.max(timeoutMs, 16000));
   }
 
