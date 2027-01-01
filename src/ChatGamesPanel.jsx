@@ -12,6 +12,28 @@ import {
 } from 'firebase/firestore';
 import { Brain, Coins, Gamepad2, Grid3X3, Sparkles, Trash2, Trophy, Users, X } from 'lucide-react';
 import { db } from './firebase';
+import XoArena3D from './XoArena3D.jsx';
+
+// Firestore rules only accept timestamps within a window of SERVER time, so correct for a wrong phone clock.
+let serverOffsetMs = 0;
+let offsetRequested = false;
+function syncServerClock() {
+  if (offsetRequested || typeof fetch === 'undefined') return;
+  offsetRequested = true;
+  const t0 = Date.now();
+  fetch('/manifest.json', { method: 'HEAD', cache: 'no-store' })
+    .then((r) => {
+      const d = r.headers.get('date');
+      if (!d) return;
+      const serverMs = new Date(d).getTime();
+      if (Number.isFinite(serverMs)) serverOffsetMs = serverMs - (t0 + Date.now()) / 2;
+    })
+    .catch(() => {
+      offsetRequested = false;
+    });
+}
+const nowMs = () => Math.round(Date.now() + serverOffsetMs);
+const stamp = (game) => Math.max(nowMs(), Number(game?.createdAt) || 0);
 
 const TRIVIA_BANK = [
   { q: 'ما هي أطول سورة في القرآن الكريم؟', options: ['آل عمران', 'البقرة', 'النساء', 'المائدة'], answer: 1 },
@@ -61,6 +83,14 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
   const [busy, setBusy] = useState(false);
   const [localTriviaPick, setLocalTriviaPick] = useState({});
   const [err, setErr] = useState('');
+  const [arenaNotice, setArenaNotice] = useState('');
+  const [dismissedArena, setDismissedArena] = useState({});
+  const [rematchWaiting, setRematchWaiting] = useState(false);
+  const lastOpponentRef = React.useRef(null); // { uid, createdAt } — for rematch auto-join
+
+  useEffect(() => {
+    syncServerClock();
+  }, []);
 
   const safeName = useMemo(
     () => String(user?.displayName || 'لاعب ChatEGY').trim().slice(0, 60) || 'لاعب',
@@ -113,12 +143,77 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
     return () => unsub();
   }, [user, scope?.col, scope?.parentId, scope?.room]);
 
-  const createGame = async (type) => {
+  // Private 3D arena: the newest XO game I'm actually playing in (or waiting for after a rematch request)
+  const arenaGame = useMemo(() => {
+    if (!user) return null;
+    const mine = games
+      .filter(
+        (g) =>
+          g.type === 'xo' &&
+          !dismissedArena[g.id] &&
+          (g.hostUid === user.uid || g.guestUid === user.uid) &&
+          ((g.status === 'playing' && nowMs() - (g.updatedAt || 0) < 30 * 60 * 1000) ||
+            (g.status === 'finished' && nowMs() - (g.updatedAt || 0) < 10 * 60 * 1000) ||
+            (g.status === 'waiting' && g.hostUid === user.uid && rematchWaiting))
+      )
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return mine[0] || null;
+  }, [games, user, dismissedArena, rematchWaiting]);
+
+  useEffect(() => {
+    if (!arenaGame || !user) return;
+    lastOpponentRef.current = {
+      uid: arenaGame.hostUid === user.uid ? arenaGame.guestUid : arenaGame.hostUid,
+      createdAt: arenaGame.createdAt || 0
+    };
+    if (arenaGame.status !== 'waiting' && rematchWaiting) setRematchWaiting(false);
+  }, [arenaGame, user, rematchWaiting]);
+
+  // Opponent pressed "play again" → auto-join their fresh game so both land in the arena together
+  useEffect(() => {
+    const opp = lastOpponentRef.current;
+    if (!opp || !user || !arenaGame) return;
+    if (arenaGame.status === 'playing') return;
+    // If both pressed "play again" at once, the larger uid joins the smaller uid's game (no deadlock)
+    if (rematchWaiting && user.uid < opp.uid) return;
+    const offer = games.find(
+      (g) =>
+        g.type === 'xo' &&
+        g.status === 'waiting' &&
+        g.hostUid === opp.uid &&
+        (g.createdAt || 0) > opp.createdAt
+    );
+    if (offer) {
+      setRematchWaiting(false);
+      joinGame(offer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [games, arenaGame, user, rematchWaiting]);
+
+  const handleRematch = async () => {
+    if (!arenaGame || !user || busy) return;
+    setArenaNotice('');
+    setRematchWaiting(true);
+    if (arenaGame.hostUid === user.uid) {
+      await deleteGame(arenaGame.id);
+    }
+    setDismissedArena((d) => ({ ...d, [arenaGame.id]: true }));
+    await createGame('xo', { silent: true });
+  };
+
+  const handleLeaveArena = () => {
+    if (arenaGame) setDismissedArena((d) => ({ ...d, [arenaGame.id]: true }));
+    lastOpponentRef.current = null;
+    setRematchWaiting(false);
+    onClose?.();
+  };
+
+  const createGame = async (type, opts = {}) => {
     const colRef = getGamesCollectionRef();
     if (!user || !colRef || busy) return;
     setBusy(true);
     setErr('');
-    const now = Date.now();
+    const now = nowMs();
     const roomVal = scope.col === 'communityGames' ? scope.room : 'private';
     const qIdx = type === 'trivia' ? Math.floor(Math.random() * TRIVIA_BANK.length) : 0;
 
@@ -143,7 +238,7 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
 
     try {
       await addDoc(colRef, payload);
-      if (onPostChatNote) {
+      if (onPostChatNote && !opts.silent) {
         const label =
           type === 'xo'
             ? '❌⭕ فتح لعبة إكس أو (X/O) أونلاين! اضغط "🎮 ألعاب الشات" وانضم دلوقتي!'
@@ -169,7 +264,7 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
         status: 'playing',
         guestUid: user.uid,
         guestName: safeName,
-        updatedAt: Math.max(Date.now(), Number(game.createdAt) || 0)
+        updatedAt: stamp(game)
       });
     } catch (e) {
       console.warn('Join game error:', e);
@@ -194,7 +289,7 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
 
     const patch = {
       board: nextBoard,
-      updatedAt: Math.max(Date.now(), Number(game.createdAt) || 0)
+      updatedAt: stamp(game)
     };
 
     if (won) {
@@ -212,9 +307,11 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
     }
 
     try {
+      setArenaNotice('');
       await updateDoc(ref, patch);
     } catch (e) {
       console.warn('Play XO error:', e);
+      setArenaNotice('تعذر تسجيل حركتك — اتأكد من النت وجرب تاني.');
     }
   };
 
@@ -232,7 +329,7 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
     const myName = isHost ? game.hostName : game.guestName;
     const patch = {
       remaining: nextRem,
-      updatedAt: Math.max(Date.now(), Number(game.createdAt) || 0)
+      updatedAt: stamp(game)
     };
 
     if (nextRem === 0) {
@@ -259,7 +356,7 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
       await updateDoc(ref, {
         status: 'finished',
         resultText: `✅ الإجابة الصحيحة: ${item.options[item.answer]}`,
-        updatedAt: Math.max(Date.now(), Number(game.createdAt) || 0)
+        updatedAt: stamp(game)
       });
     } catch (e) {
       console.warn('Reveal trivia error:', e);
@@ -354,7 +451,18 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
                     </div>
                   )}
 
-                  <div className="xo-grid">
+                  {(isHost || isGuest) && g.status !== 'waiting' ? (
+                    <button
+                      type="button"
+                      className="chat-game-join-btn"
+                      onClick={() => setDismissedArena((d) => ({ ...d, [g.id]: false }))}
+                    >
+                      🎮 ادخل الحلبة الخاصة (3D)
+                    </button>
+                  ) : g.status !== 'waiting' ? (
+                    <div className="chat-game-status">🔒 بيلعبوا في حلبة خاصة — لاعبين اتنين بس</div>
+                  ) : null}
+                  <div className="xo-grid" style={{ display: 'none' }}>
                     {(g.board || []).map((cell, i) => (
                       <button
                         key={i}
@@ -496,6 +604,15 @@ export default function ChatGamesPanel({ user, isOwner, scope, onClose, onPostCh
           })}
         </div>
       )}
+      <XoArena3D
+        game={arenaGame}
+        user={user}
+        notice={arenaNotice}
+        rematchWaiting={rematchWaiting}
+        onCell={(i) => arenaGame && playXoCell(arenaGame, i)}
+        onRematch={handleRematch}
+        onLeave={handleLeaveArena}
+      />
     </div>
   );
 }

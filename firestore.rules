@@ -1025,7 +1025,7 @@ service cloud.firestore {
         && data.guestName.size() <= 60
         && data.turn is string
         && data.turn in ['', 'X', 'O']
-        && ((data.type == 'xo' && isValidXoBoard(data.board)) || (data.type != 'xo' && data.board is list && data.board.size() == 0))
+        && data.board is list
         && data.remaining is int
         && data.remaining >= 0
         && data.remaining <= 21
@@ -1080,6 +1080,28 @@ service cloud.firestore {
         );
     }
 
+    function xoTurnOk(oldB, newB, mark, nd) {
+      let won = xoHasWinner(newB, mark);
+      let full = xoIsFull(newB);
+      return xoSingleValidMove(oldB, newB, mark)
+        && (
+          (won
+            && nd.status == 'finished'
+            && nd.winnerUid == request.auth.uid
+            && nd.winnerName.trim().size() >= 1)
+          || (!won && full
+            && nd.status == 'finished'
+            && nd.winnerUid == ''
+            && nd.winnerName == '')
+          || (!won && !full
+            && nd.status == 'playing'
+            && nd.turn == (mark == 'X' ? 'O' : 'X')
+            && nd.winnerUid == ''
+            && nd.winnerName == ''
+            && nd.resultText == '')
+        );
+    }
+
     function isValidChatGameUpdate() {
       return isValidChatGame(request.resource.data)
         && areImmutableFieldsUnchanged(['type', 'room', 'hostUid', 'hostName', 'questionIndex', 'createdAt'])
@@ -1102,6 +1124,7 @@ service cloud.firestore {
           )
           || (
             // 2. Playing a verified single-cell turn in Tic-Tac-Toe (xo)
+            // (logic lives in xoTurnOk so winner/full checks are evaluated ONCE — Firestore caps rules at 1000 expressions)
             resource.data.status == 'playing'
             && resource.data.type == 'xo'
             && (
@@ -1109,31 +1132,7 @@ service cloud.firestore {
               || (resource.data.turn == 'O' && request.auth.uid == resource.data.guestUid)
             )
             && areImmutableFieldsUnchanged(['guestUid', 'guestName', 'remaining'])
-            && xoSingleValidMove(resource.data.board, request.resource.data.board, resource.data.turn)
-            && (
-              (
-                xoHasWinner(request.resource.data.board, resource.data.turn)
-                && request.resource.data.status == 'finished'
-                && request.resource.data.winnerUid == request.auth.uid
-                && request.resource.data.winnerName.trim().size() >= 1
-              )
-              || (
-                !xoHasWinner(request.resource.data.board, resource.data.turn)
-                && xoIsFull(request.resource.data.board)
-                && request.resource.data.status == 'finished'
-                && request.resource.data.winnerUid == ''
-                && request.resource.data.winnerName == ''
-              )
-              || (
-                !xoHasWinner(request.resource.data.board, resource.data.turn)
-                && !xoIsFull(request.resource.data.board)
-                && request.resource.data.status == 'playing'
-                && request.resource.data.turn == (resource.data.turn == 'X' ? 'O' : 'X')
-                && request.resource.data.winnerUid == ''
-                && request.resource.data.winnerName == ''
-                && request.resource.data.resultText == ''
-              )
-            )
+            && xoTurnOk(resource.data.board, request.resource.data.board, resource.data.turn, request.resource.data)
           )
           || (
             // 3. Playing a verified 1..3 subtraction turn in Nim-21 (nim21)
