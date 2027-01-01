@@ -711,19 +711,7 @@ export default function App() {
         setMessages((prev) =>
           prev.map((m) => (m.createdAt === msgCreatedAt ? { ...m, audioLoading: false } : m))
         );
-        // Instant built-in Arabic speech fallback if server TTS is temporarily busy so the button NEVER feels dead!
-        try {
-          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(speakable.slice(0, 900));
-            utter.lang = 'ar-EG';
-            utter.rate = 1.02;
-            window.speechSynthesis.speak(utter);
-            return;
-          }
-        } catch {
-          // ignore
-        }
+        // Never play robotic browser/Google Translate voice — stay silent if natural Egyptian voice is unavailable.
         return;
       }
 
@@ -901,33 +889,10 @@ export default function App() {
       const spokenReply = cleanTextForSpeech(data.reply);
       setLiveTranscript(spokenReply);
 
-      const speakBrowserFallback = () => {
+      const resumeListening = () => {
         if (!liveVoiceOpenRef.current) return;
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window && spokenReply) {
-          try {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(spokenReply);
-            utter.lang = 'ar-EG';
-            utter.rate = 1.05;
-            setLivePhase('speaking');
-            utter.onend = () => {
-              if (!liveVoiceOpenRef.current) return;
-              setLivePhase('listening');
-              scheduleLiveListen(200);
-            };
-            utter.onerror = () => {
-              if (!liveVoiceOpenRef.current) return;
-              setLivePhase('listening');
-              scheduleLiveListen(300);
-            };
-            window.speechSynthesis.speak(utter);
-            return;
-          } catch {
-            // fall through
-          }
-        }
         setLivePhase('listening');
-        scheduleLiveListen(300);
+        scheduleLiveListen(250);
       };
 
       if (data.audioBase64 && liveVoiceOpenRef.current) {
@@ -942,14 +907,10 @@ export default function App() {
           setLivePhase('listening');
           scheduleLiveListen(150);
         };
-        audio.onerror = () => {
-          speakBrowserFallback();
-        };
-        audio.play().catch(() => {
-          speakBrowserFallback();
-        });
+        audio.onerror = resumeListening;
+        audio.play().catch(resumeListening);
       } else {
-        speakBrowserFallback();
+        resumeListening();
       }
     } catch {
       if (!liveVoiceOpenRef.current) return;

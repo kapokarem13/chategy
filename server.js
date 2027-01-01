@@ -924,7 +924,7 @@ async function synthesizeWithGeminiTts(cleanedText, safeVoice, primaryApiKey, ti
             'x-goog-api-key': apiKey
           },
           body: payload,
-          signal: AbortSignal.timeout(Math.min(Math.max(timeoutMs, 14000), 18000))
+          signal: AbortSignal.timeout(Math.min(Math.max(timeoutMs, 7500), 9500))
         });
         if (!r.ok) {
           if (r.status === 429) sawQuotaLimit = true;
