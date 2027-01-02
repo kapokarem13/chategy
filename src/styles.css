@@ -12481,3 +12481,360 @@ body,
   border-color: #fb7185 !important;
   box-shadow: 0 0 20px rgba(244, 63, 94, 0.65);
 }
+
+/* ===== Cyber Neon Stores & Games Hubs (Mockup v2 Exact Design) ===== */
+.cyber-stores-page {
+  background: radial-gradient(circle at 18% 8%, rgba(168, 85, 247, 0.28), transparent 46%),
+    radial-gradient(circle at 82% 24%, rgba(124, 58, 237, 0.22), transparent 44%),
+    radial-gradient(circle at 50% 96%, rgba(168, 85, 247, 0.24), transparent 40%),
+    #060414 !important;
+}
+
+.cnc-topbar {
+  background: rgba(8, 5, 24, 0.92) !important;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.32) !important;
+}
+
+.cnc-topbar-sub-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.cnc-sub-line {
+  width: 24px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(192, 132, 252, 0.85), transparent);
+}
+
+.cnc-stores-hero {
+  position: relative;
+  width: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1.5px solid rgba(168, 85, 247, 0.55);
+  box-shadow: 0 0 30px rgba(168, 85, 247, 0.34), inset 0 0 18px rgba(192, 132, 252, 0.2);
+  background: #070418;
+  flex-shrink: 0;
+}
+
+.cnc-stores-hero-img {
+  width: 100%;
+  height: auto;
+  max-height: 230px;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+@media (min-width: 769px) {
+  .cnc-stores-hero-img {
+    max-height: 280px;
+    object-fit: contain;
+    background: radial-gradient(circle at center, rgba(88, 28, 135, 0.32), #070418 72%);
+  }
+}
+
+.cnc-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 999px;
+  background: rgba(16, 11, 44, 0.88);
+  border: 1.5px solid rgba(168, 85, 247, 0.48);
+  box-shadow: 0 0 18px rgba(124, 58, 237, 0.22);
+  flex-shrink: 0;
+}
+
+.cnc-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.cnc-search-bar input::placeholder {
+  color: rgba(203, 213, 225, 0.65);
+}
+
+/* Glowing Beveled Purple Section Divider */
+.cnc-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  flex-shrink: 0;
+}
+
+.cnc-divider-line {
+  flex: 1;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.15), rgba(192, 132, 252, 0.92), rgba(168, 85, 247, 0.15));
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.75);
+}
+
+.cnc-divider-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(46, 16, 101, 0.94), rgba(19, 10, 48, 0.96));
+  border: 1.5px solid rgba(192, 132, 252, 0.82);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.55), inset 0 0 10px rgba(192, 132, 252, 0.25);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Responsive 3-col Mobile / 5-col Desktop Cyber Cards Grid */
+.cnc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.cnc-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 769px) {
+  .cnc-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .cnc-grid-2 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+/* Individual Glossy Cyber Neon Card */
+.cnc-card {
+  position: relative;
+  min-height: 118px;
+  border-radius: 17px;
+  border: 1.6px solid rgba(255, 255, 255, 0.45);
+  padding: 8px 8px 9px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  color: #ffffff;
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.cnc-card:hover {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+}
+
+.cnc-card:active {
+  transform: scale(0.96);
+}
+
+.cnc-card-sheen {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.28), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.34) 100%);
+  pointer-events: none;
+}
+
+.cnc-card-silhouette {
+  position: absolute;
+  left: -10px;
+  bottom: -6px;
+  width: 82px;
+  height: 82px;
+  color: #000000;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.cnc-unread-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff2d55, #ef4444);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 19px;
+  text-align: center;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+}
+
+.cnc-online-dot {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 4;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+.cnc-tag-pill {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(6, 7, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.cnc-emblem-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  margin-top: 2px;
+  margin-bottom: 4px;
+}
+
+.cnc-svg-icon {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+}
+
+.cnc-svg-icon.wide {
+  width: 44px;
+  height: 28px;
+}
+
+.cnc-card-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.cnc-card-texts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cnc-card-texts strong {
+  font-size: 0.76rem;
+  font-weight: 900;
+  line-height: 1.22;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  word-break: break-word;
+}
+
+.cnc-card-texts span {
+  font-size: 0.6rem;
+  font-weight: 600;
+  line-height: 1.22;
+  color: rgba(241, 245, 249, 0.88);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cnc-chevron-circle {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(6, 7, 20, 0.56);
+  border: 1.2px solid rgba(255, 255, 255, 0.78);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 769px) {
+  .cnc-card {
+    min-height: 138px;
+    padding: 11px 11px 12px;
+  }
+  .cnc-svg-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .cnc-svg-icon.wide {
+    width: 52px;
+    height: 32px;
+  }
+  .cnc-card-texts strong {
+    font-size: 0.88rem;
+  }
+  .cnc-card-texts span {
+    font-size: 0.68rem;
+  }
+}
+
+/* Bottom Neon Skyline + Golden Crown Footer */
+.cnc-footer-crown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 4px 4px;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.cnc-footer-wing {
+  flex: 1;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(168, 85, 247, 0.88), rgba(232, 121, 249, 0.9));
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.8);
+}
+
+.cnc-footer-wing.right {
+  background: linear-gradient(270deg, transparent, rgba(168, 85, 247, 0.88), rgba(232, 121, 249, 0.9));
+}
+
+.cnc-footer-gem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.95));
+}

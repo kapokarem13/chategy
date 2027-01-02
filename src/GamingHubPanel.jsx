@@ -7,34 +7,34 @@ import {
   Flag,
   Gamepad2,
   LayoutGrid,
-  Play,
   Swords,
   Trophy,
   Users
 } from 'lucide-react';
 import { formatUnreadBadge } from './unreadTracker';
 import AdBannerSlot from './AdBannerSlot.jsx';
+import GameNeonCard, { CyberCrownFooter, CyberSectionDivider } from './GameNeonCard.jsx';
 
 const GAME_CATALOG = [
-  { id: 'pubg', title: 'PUBG', sub: 'MOBILE', ar: 'ببجي موبايل', cat: 'action', emoji: '🪖', bg: 'linear-gradient(155deg,#0ea5e9 0%,#1e3a5f 45%,#0f172a 100%)', accent: '#38bdf8' },
-  { id: 'fortnite', title: 'FORTNITE', sub: 'BATTLE', ar: 'فورتنايت', cat: 'action', emoji: '⚡', bg: 'linear-gradient(155deg,#9333ea 0%,#4c1d95 50%,#1e1b4b 100%)', accent: '#c084fc' },
-  { id: 'rocket', title: 'ROCKET', sub: 'LEAGUE', ar: 'روكيت ليج', cat: 'racing', emoji: '🚀', bg: 'linear-gradient(155deg,#2563eb 0%,#1d4ed8 45%,#0f172a 100%)', accent: '#60a5fa' },
-  { id: 'minecraft', title: 'MINECRAFT', sub: 'CRAFT', ar: 'ماينكرافت', cat: 'other', emoji: '⛏️', bg: 'linear-gradient(155deg,#22c55e 0%,#15803d 48%,#14532d 100%)', accent: '#4ade80' },
-  { id: 'gta5', title: 'GTA V', sub: 'ONLINE', ar: 'قراند 5', cat: 'action', emoji: '🚗', bg: 'linear-gradient(155deg,#f59e0b 0%,#b45309 48%,#1c1917 100%)', accent: '#fbbf24' },
-  { id: 'freefire', title: 'FREE FIRE', sub: 'MAX', ar: 'فري فاير', cat: 'action', emoji: '🔥', bg: 'linear-gradient(155deg,#f97316 0%,#be123c 55%,#1f1024 100%)', accent: '#fb923c' },
-  { id: 'fifa', title: 'FC 27', sub: 'FIFA', ar: 'فيفا / FC 27', cat: 'sports', emoji: '⚽', bg: 'linear-gradient(155deg,#10b981 0%,#047857 50%,#064e3b 100%)', accent: '#34d399' },
-  { id: 'cod', title: 'COD', sub: 'WARZONE', ar: 'كول أوف ديوتي', cat: 'action', emoji: '💣', bg: 'linear-gradient(155deg,#64748b 0%,#334155 50%,#0f172a 100%)', accent: '#94a3b8' },
-  { id: 'valorant', title: 'VALORANT', sub: 'FPS', ar: 'فالورانت', cat: 'action', emoji: '🎯', bg: 'linear-gradient(155deg,#f43f5e 0%,#9f1239 50%,#1e1b4b 100%)', accent: '#fb7185' },
-  { id: 'efootball', title: 'eFootball', sub: 'PRO', ar: 'إيفوتبول', cat: 'sports', emoji: '🏟️', bg: 'linear-gradient(155deg,#3b82f6 0%,#1e40af 50%,#0f172a 100%)', accent: '#60a5fa' },
-  { id: 'roblox', title: 'ROBLOX', sub: 'WORLD', ar: 'روبلوكس', cat: 'other', emoji: '🧱', bg: 'linear-gradient(155deg,#ef4444 0%,#991b1b 50%,#18181b 100%)', accent: '#f87171' },
-  { id: 'needforspeed', title: 'NFS', sub: 'RACING', ar: 'نيد فور سبيد', cat: 'racing', emoji: '🏎️', bg: 'linear-gradient(155deg,#ec4899 0%,#7e22ce 50%,#0f172a 100%)', accent: '#f472b6' },
-  { id: 'amongus', title: 'AMONG US', sub: 'PARTY', ar: 'أمونج أص', cat: 'other', emoji: '🛸', bg: 'linear-gradient(155deg,#06b6d4 0%,#1d4ed8 50%,#0f172a 100%)', accent: '#22d3ee' },
-  { id: 'lol', title: 'LOL', sub: 'ARENA', ar: 'ليج أوف ليجندز', cat: 'other', emoji: '⚔️', bg: 'linear-gradient(155deg,#0284c7 0%,#312e81 55%,#090b1d 100%)', accent: '#38bdf8' },
-  { id: 'cs2', title: 'CS2', sub: 'STRIKE', ar: 'كاونتر سترايك', cat: 'action', emoji: '🔫', bg: 'linear-gradient(155deg,#d97706 0%,#1e293b 55%,#090b1d 100%)', accent: '#f59e0b' },
-  { id: 'apex', title: 'APEX', sub: 'LEGENDS', ar: 'أبيكس ليجندز', cat: 'action', emoji: '🦾', bg: 'linear-gradient(155deg,#dc2626 0%,#7f1d1d 55%,#18181b 100%)', accent: '#f87171' },
-  { id: 'brawlstars', title: 'BRAWL', sub: 'STARS', ar: 'براول ستارز', cat: 'action', emoji: '⭐', bg: 'linear-gradient(155deg,#facc15 0%,#9333ea 58%,#1e1b4b 100%)', accent: '#fde047' },
-  { id: 'clashroyale', title: 'CLASH', sub: 'ROYALE', ar: 'كلاش رويال', cat: 'other', emoji: '👑', bg: 'linear-gradient(155deg,#3b82f6 0%,#6d28d9 55%,#0f172a 100%)', accent: '#93c5fd' },
-  { id: 'wwe', title: 'WWE', sub: 'RING', ar: 'مصارعة', cat: 'sports', emoji: '🤼', bg: 'linear-gradient(155deg,#e11d48 0%,#4c0519 55%,#090b1d 100%)', accent: '#fb7185' }
+  { id: 'pubg', title: 'ببجي موبايل', sub: 'PUBG Mobile', cat: 'action', bg: 'linear-gradient(155deg,#0ea5e9 0%,#1e3a8a 48%,#090e2c 100%)', accent: '#38bdf8' },
+  { id: 'fortnite', title: 'فورتنايت', sub: 'Fortnite Battle', cat: 'action', bg: 'linear-gradient(155deg,#9333ea 0%,#581c87 48%,#1e1042 100%)', accent: '#c084fc' },
+  { id: 'freefire', title: 'فري فاير', sub: 'Free Fire MAX', cat: 'action', bg: 'linear-gradient(155deg,#f97316 0%,#c2183a 52%,#3a0814 100%)', accent: '#fb923c' },
+  { id: 'fifa', title: 'FC 27', sub: 'FIFA / FC 27', cat: 'sports', bg: 'linear-gradient(155deg,#10b981 0%,#047857 50%,#03281d 100%)', accent: '#34d399' },
+  { id: 'gta5', title: 'قراند 5', sub: 'GTA V Online', cat: 'action', bg: 'linear-gradient(155deg,#f59e0b 0%,#c2410c 50%,#361205 100%)', accent: '#fbbf24' },
+  { id: 'minecraft', title: 'ماينكرافت', sub: 'Minecraft', cat: 'other', bg: 'linear-gradient(155deg,#22c55e 0%,#15803d 50%,#062c14 100%)', accent: '#4ade80' },
+  { id: 'rocket', title: 'روكيت ليج', sub: 'Rocket League', cat: 'racing', bg: 'linear-gradient(155deg,#3b82f6 0%,#1d4ed8 50%,#0c1744 100%)', accent: '#60a5fa' },
+  { id: 'cod', title: 'كول أوف ديوتي', sub: 'COD / Warzone', cat: 'action', bg: 'linear-gradient(155deg,#64748b 0%,#334155 50%,#0f172a 100%)', accent: '#94a3b8' },
+  { id: 'valorant', title: 'فالورانت', sub: 'Valorant FPS', cat: 'action', bg: 'linear-gradient(155deg,#f43f5e 0%,#be123c 50%,#3b071c 100%)', accent: '#fb7185' },
+  { id: 'roblox', title: 'روبلوكس', sub: 'Roblox World', cat: 'other', bg: 'linear-gradient(155deg,#e11d48 0%,#9f1239 50%,#320816 100%)', accent: '#f43f5e' },
+  { id: 'needforspeed', title: 'نيد فور سبيد', sub: 'Need For Speed', cat: 'racing', bg: 'linear-gradient(155deg,#ec4899 0%,#9333ea 52%,#2a0b4a 100%)', accent: '#f472b6' },
+  { id: 'amongus', title: 'أمونج أص', sub: 'Among Us', cat: 'other', bg: 'linear-gradient(155deg,#06b6d4 0%,#1d4ed8 52%,#0b1544 100%)', accent: '#38bdf8' },
+  { id: 'lol', title: 'ليج أوف ليجندز', sub: 'League of Legends', cat: 'other', bg: 'linear-gradient(155deg,#2563eb 0%,#1e3a8a 52%,#090e30 100%)', accent: '#60a5fa' },
+  { id: 'cs2', title: 'كاونتر سترايك', sub: 'Counter-Strike 2', cat: 'action', bg: 'linear-gradient(155deg,#eab308 0%,#854d0e 52%,#221506 100%)', accent: '#facc15' },
+  { id: 'apex', title: 'أبيكس ليجندز', sub: 'Apex Legends', cat: 'action', bg: 'linear-gradient(155deg,#ef4444 0%,#991b1b 52%,#33090b 100%)', accent: '#f87171' },
+  { id: 'brawlstars', title: 'براول ستارز', sub: 'Brawl Stars', cat: 'action', bg: 'linear-gradient(155deg,#f59e0b 0%,#9333ea 56%,#280a48 100%)', accent: '#fde047' },
+  { id: 'clashroyale', title: 'كلاش رويال', sub: 'Clash Royale', cat: 'other', bg: 'linear-gradient(155deg,#3b82f6 0%,#6d28d9 52%,#1b0e44 100%)', accent: '#818cf8' },
+  { id: 'efootball', title: 'إيفوتبول', sub: 'eFootball PRO', cat: 'sports', bg: 'linear-gradient(155deg,#2563eb 0%,#1e40af 52%,#0b1338 100%)', accent: '#60a5fa' },
+  { id: 'wwe', title: 'مصارعة WWE', sub: 'WWE Ring', cat: 'sports', bg: 'linear-gradient(155deg,#e11d48 0%,#881337 52%,#2a0715 100%)', accent: '#fb7185' }
 ];
 
 const CATEGORIES = [
@@ -50,7 +50,6 @@ export default function GamingHubPanel({
   friends = [],
   avatarsByUid = {},
   onSelectGame,
-  onOpenTournaments,
   onOpenFriends,
   onBack
 }) {
@@ -63,9 +62,9 @@ export default function GamingHubPanel({
   }, [cat]);
 
   return (
-    <div className="gaming-hub-page" dir="rtl">
-      {/* Top Bar */}
-      <div className="gh-topbar">
+    <div className="gaming-hub-page cyber-stores-page" dir="rtl">
+      {/* Top Bar matching Cyber Neon mockup */}
+      <div className="gh-topbar cnc-topbar">
         <button
           type="button"
           className="gh-circle-btn gold"
@@ -77,10 +76,14 @@ export default function GamingHubPanel({
 
         <div className="gh-title-center">
           <div className="gh-title-row">
-            <Gamepad2 size={24} className="gh-pad-glow" />
-            <h2>الألعاب</h2>
+            <Gamepad2 size={22} className="gh-pad-glow" />
+            <h2 className="gh-title">الألعاب</h2>
           </div>
-          <span>العب .. تواصل .. استمتع</span>
+          <div className="cnc-topbar-sub-wrap">
+            <span className="cnc-sub-line" />
+            <span>العب .. تواصل .. استمتع</span>
+            <span className="cnc-sub-line" />
+          </div>
         </div>
 
         <button type="button" className="gh-circle-btn" onClick={onBack} title="رجوع">
@@ -124,43 +127,33 @@ export default function GamingHubPanel({
           })}
         </div>
 
-        {/* Section Heading */}
-        <div className="gh-section-head">
-          <span>🔥 أشهر الألعاب ({visibleGames.length})</span>
-        </div>
+        {/* Beveled Cyber Neon Section Divider */}
+        <CyberSectionDivider
+          icon={<Gamepad2 size={15} color="#c084fc" />}
+          text={`غرف كل الألعاب (${visibleGames.length})`}
+        />
 
-        {/* 3-Column (mobile) / 5-Column (laptop) Game Poster Cards */}
-        <div className="gh-games-grid">
+        {/* 3-Column (mobile) / 5-Column (laptop) Cyber Neon Game Cards */}
+        <div className="cnc-grid">
           {visibleGames.map((g) => {
             const unread = Number(unreadByRoom[g.id] || 0);
             return (
-              <button
+              <GameNeonCard
                 key={g.id}
-                type="button"
-                className="gh-game-card"
-                style={{ background: g.bg, borderColor: `${g.accent}88` }}
+                gameKey={g.id}
+                title={g.title}
+                sub={g.sub}
+                bg={g.bg}
+                accent={g.accent}
+                unreadLabel={unread > 0 ? formatUnreadBadge(unread) : ''}
+                showOnlineDot={unread === 0}
                 onClick={() => onSelectGame?.(g.id)}
-              >
-                {unread > 0 ? (
-                  <span className="gh-card-badge">{formatUnreadBadge(unread)}</span>
-                ) : (
-                  <span className="gh-card-online-dot" />
-                )}
-                <div className="gh-card-emoji">{g.emoji}</div>
-                <div className="gh-card-titles">
-                  <strong>{g.title}</strong>
-                  <span>{g.ar}</span>
-                </div>
-                <span className="gh-play-pill">
-                  <Play size={10} fill="currentColor" />
-                  <span>العب الآن</span>
-                </span>
-              </button>
+              />
             );
           })}
         </div>
 
-        {/* Gold Tournaments Banner */}
+        {/* Gold Tournaments Banner (Empty — Coming Soon) */}
         <div
           role="button"
           tabIndex={0}
@@ -183,7 +176,7 @@ export default function GamingHubPanel({
           </span>
         </div>
 
-        <AdBannerSlot slotKey="gaming-hub" height={115} />
+        <AdBannerSlot slotKey="gaming-hub" height={110} />
 
         {/* Friends in Games Row */}
         <div className="gh-friends-box">
@@ -226,6 +219,8 @@ export default function GamingHubPanel({
             )}
           </div>
         </div>
+
+        <CyberCrownFooter />
       </div>
 
       {tournamentsOpen && (
