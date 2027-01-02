@@ -12720,20 +12720,28 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
   margin-top: 2px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.cnc-icon-stage {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.16), rgba(6, 7, 22, 0.52) 72%);
+  border: 1.4px solid rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
 }
 
 .cnc-svg-icon {
-  width: 34px;
-  height: 34px;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
-}
-
-.cnc-svg-icon.wide {
-  width: 44px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
+  display: block;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.65));
 }
 
 .cnc-card-body {
@@ -12790,16 +12798,17 @@ body,
 
 @media (min-width: 769px) {
   .cnc-card {
-    min-height: 138px;
+    min-height: 146px;
     padding: 11px 11px 12px;
   }
-  .cnc-svg-icon {
-    width: 40px;
-    height: 40px;
+  .cnc-icon-stage {
+    width: 56px;
+    height: 56px;
+    border-radius: 17px;
   }
-  .cnc-svg-icon.wide {
-    width: 52px;
-    height: 32px;
+  .cnc-svg-icon {
+    width: 42px;
+    height: 42px;
   }
   .cnc-card-texts strong {
     font-size: 0.88rem;

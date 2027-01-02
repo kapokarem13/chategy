@@ -13,10 +13,10 @@ export function canPostInStores(user, isOwner = false) {
 }
 
 export const STORE_ROOMS = [
-  // Featured Dual Stores for PES & PUBG (Rank Store + Buy/Sell Store!)
+  // Featured Dual Stores for PES & PUBG (Rank Store + Buy/Sell Store — each with its own unique studio icon!)
   {
     id: 'store_pes_rank',
-    iconKey: 'rank',
+    iconKey: 'pes_rank',
     featuredGroup: 'pes',
     title: 'بيس استور — تصنيف',
     sub: 'تصنيف وتقييم حسابات بيس',
@@ -26,7 +26,7 @@ export const STORE_ROOMS = [
   },
   {
     id: 'store_pes_buy',
-    iconKey: 'pes',
+    iconKey: 'pes_buy',
     featuredGroup: 'pes',
     title: 'بيس استور — بيع وشراء',
     sub: 'بيع وشراء حسابات بيس',
@@ -36,7 +36,7 @@ export const STORE_ROOMS = [
   },
   {
     id: 'store_pubg_rank',
-    iconKey: 'rank',
+    iconKey: 'pubg_rank',
     featuredGroup: 'pubg',
     title: 'ببجي استور — تصنيف',
     sub: 'تصنيف وتقييم حسابات ببجي',
