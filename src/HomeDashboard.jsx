@@ -79,7 +79,7 @@ export default function HomeDashboard({
             <button
               type="button"
               className="cyber-hero-cta"
-              onClick={() => onOpenCommunity('lobby')}
+              onClick={() => onOpenCommunity('public')}
             >
               <span>اكتشف كل المميزات</span>
               <span className="cyber-cta-arrow">

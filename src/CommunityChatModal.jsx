@@ -136,7 +136,7 @@ export default function CommunityChatModal({
   const [gamingRoom, setGamingRoom] = useState('gta5');
   const [gamingHubOpen, setGamingHubOpen] = useState(initialSection === 'gaming');
   const [voiceRoom, setVoiceRoom] = useState('lounge');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(initialSection === 'lobby');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [friendWatchPartyOpen, setFriendWatchPartyOpen] = useState(false);
 
   const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }
@@ -389,7 +389,7 @@ export default function CommunityChatModal({
     viewingProfile,
     gamesOpen,
     friendWatchPartyOpen,
-    mobileMenuOpen,
+    gamingHubOpen,
     section,
     activeFriendChatId,
     user,
@@ -416,15 +416,15 @@ export default function CommunityChatModal({
         setActiveFriendChatId('');
         return true;
       }
-      if (!s.mobileMenuOpen) {
-        if (s.section === 'match' && s.user) {
-          deleteDoc(doc(db, 'matchQueue', s.user.uid)).catch(() => {});
-          if (s.matchStatus === 'searching') setMatchStatus('idle');
-        }
-        setMobileMenuOpen(true);
+      if (s.section === 'gaming' && !s.gamingHubOpen) {
+        setGamingHubOpen(true);
         return true;
       }
-      return false; // Already at lobby → let App.jsx close CommunityChatModal
+      if (s.section === 'match' && s.user) {
+        deleteDoc(doc(db, 'matchQueue', s.user.uid)).catch(() => {});
+        if (s.matchStatus === 'searching') setMatchStatus('idle');
+      }
+      return false; // Return straight to Neon Home Dashboard
     };
     return () => {
       delete window.__chategyHandleCommunityBack;
@@ -2064,7 +2064,7 @@ export default function CommunityChatModal({
         />
       )}
       <div
-        className={`community-chat-modal ${mobileMenuOpen ? 'mobile-menu-open' : 'mobile-room-open'} ${section === 'reels' && !mobileMenuOpen ? 'reels-immersive' : ''}`}
+        className={`community-chat-modal mobile-room-open ${section === 'reels' || (section === 'gaming' && gamingHubOpen) ? 'reels-immersive' : ''}`}
       >
         {/* Top Full-Screen App Header */}
         <header className="community-app-header">
@@ -2081,16 +2081,18 @@ export default function CommunityChatModal({
             <button
               type="button"
               className="community-mobile-menu-btn"
-              onClick={() => (mobileMenuOpen ? onClose() : setMobileMenuOpen(true))}
-              aria-label={mobileMenuOpen ? 'رجوع لشات إيجي' : 'القائمة'}
+              onClick={() => {
+                if (section === 'gaming' && !gamingHubOpen) setGamingHubOpen(true);
+                else if (section === 'friends' && activeFriendChatId) setActiveFriendChatId('');
+                else onClose();
+              }}
+              aria-label="رجوع"
             >
-              {mobileMenuOpen ? <ArrowRight size={16} /> : <Menu size={16} />}
-              <span>{mobileMenuOpen ? 'رجوع' : 'القائمة'}</span>
+              <ArrowRight size={16} />
+              <span>رجوع</span>
             </button>
             <div className="community-app-title-wrap">
-              <h3 className="community-header-title">
-                {mobileMenuOpen ? 'شات المجتمع أونلاين' : activeRoomTitle}
-              </h3>
+              <h3 className="community-header-title">{activeRoomTitle}</h3>
             </div>
           </div>
 
@@ -2142,155 +2144,6 @@ export default function CommunityChatModal({
             </button>
           </div>
         </header>
-
-        {/* Full-Screen Mobile Rooms Lobby Menu (shown outside chat so chat stays HUGE!) */}
-        <div className="community-mobile-lobby">
-          <div className="mobile-lobby-section">
-            <div className="mobile-lobby-label">الأقسام الرئيسية</div>
-            <div className="mobile-lobby-grid">
-              <button
-                type="button"
-                className="mobile-lobby-card accent-red"
-                onClick={() => openSection('reels')}
-              >
-                <Film size={22} />
-                <strong>🎬 ريلز شات إيجي (فيديوهات قصيرة لايف)</strong>
-                <span>اتفرج وانشر ريلز وتفاعل لايك وكومنت مع الناس!</span>
-              </button>
-              <button
-                type="button"
-                className="mobile-lobby-card accent-green"
-                onClick={() => openSection('public')}
-              >
-                <Globe size={22} />
-                <strong>
-                  الشات العام
-                  {unreadPublic > 0 && (
-                    <span className="chat-unread-badge">{formatUnreadBadge(unreadPublic)}</span>
-                  )}
-                </strong>
-                <span>كل الناس أونلاين</span>
-              </button>
-              <button
-                type="button"
-                className="mobile-lobby-card accent-purple"
-                onClick={() => openSection('voice', { voiceRoom: 'lounge' })}
-              >
-                <Headphones size={22} />
-                <strong>غرف صوتية بس 🎙️</strong>
-                <span>كلام صوتي لايف</span>
-              </button>
-              <button
-                type="button"
-                className="mobile-lobby-card accent-blue"
-                onClick={() => openSection('friends')}
-              >
-                <UserCheck size={22} />
-                <strong>
-                  الأصدقاء 📞
-                  {(incomingRequests.length + totalUnreadFriends) > 0 && (
-                    <span className="chat-unread-badge">
-                      {formatUnreadBadge(incomingRequests.length + totalUnreadFriends)}
-                    </span>
-                  )}
-                </strong>
-                <span>شات خاص ومكالمات</span>
-              </button>
-              <button
-                type="button"
-                className="mobile-lobby-card accent-amber"
-                onClick={() => openSection('match')}
-              >
-                <Shuffle size={22} />
-                <strong>ماتشميكنج (2 بس)</strong>
-                <span>تعرّف على حد عشوائي</span>
-                {waitingMatchCount > 0 && section !== 'match' && <span className="chat-unread-badge">{formatUnreadBadge(waitingMatchCount)}</span>}
-              </button>
-              <button
-                type="button"
-                className="mobile-lobby-card accent-emerald"
-                onClick={() => openSection('study')}
-              >
-                <BookOpen size={22} />
-                <strong>📚 غرف المذاكرة (مع AI + فيديو) 🎓</strong>
-                <span>ذاكر مع صاحبك في نفس الشات — ارفع المحاضرة وشات إيجي يشرحهالكم سلايد سلايد!</span>
-              </button>
-              <button
-                type="button"
-                className="mobile-lobby-card accent-pink"
-                onClick={() => openSection('groups')}
-              >
-                <Users size={22} />
-                <strong>👨‍👩‍👧‍👦 المجموعات (صوت + فيديو جماعي + AI)</strong>
-                <span>اعمل مجموعة مع أصحابك بكود دعوة واتكلموا صوت وفيديو مع شات إيجي!</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mobile-lobby-section">
-            <div className="mobile-lobby-label big-group-title">🎙️ الغرف الصوتية</div>
-            <div className="mobile-lobby-pills">
-              {VOICE_ROOMS.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  className="mobile-lobby-pill voice"
-                  onClick={() => openSection('voice', { voiceRoom: v.id })}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {friendChats.length > 0 && (
-            <div className="mobile-lobby-section">
-              <div className="mobile-lobby-label big-group-title">👥 الأصدقاء ({friendChats.length})</div>
-              <div className="mobile-lobby-pills">
-                {friendChats.map((fc) => {
-                  const otherId = fc.participantIds?.find((id) => id !== user?.uid);
-                  const otherName = fc.participantNames?.[otherId] || 'صديق';
-                  const unreadN = Number(unreadByFriend[fc.id] || 0);
-                  return (
-                    <button
-                      key={fc.id}
-                      type="button"
-                      className={`mobile-lobby-pill ${unreadN > 0 ? 'has-unread' : ''}`}
-                      onClick={() => openSection('friends', { friendChatId: fc.id })}
-                    >
-                      💬 {otherName}
-                      {unreadN > 0 && (
-                        <span className="chat-unread-badge">{formatUnreadBadge(unreadN)}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="mobile-lobby-section">
-            <div className="mobile-lobby-label big-group-title">🎮 غرف الجيمنج ({GAMING_ROOMS.length} لعبة)</div>
-            <div className="mobile-lobby-pills">
-              {GAMING_ROOMS.map((g) => {
-                const gUnread = Number(unreadByGaming[g.id] || 0);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    className={`mobile-lobby-pill ${gUnread > 0 ? 'has-unread' : ''}`}
-                    onClick={() => openSection('gaming', { gamingRoom: g.id })}
-                  >
-                    {g.label}
-                    {gUnread > 0 && (
-                      <span className="chat-unread-badge">{formatUnreadBadge(gUnread)}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
 
         {/* Full-Screen App Body: Desktop Sidebar + Main Chat Stage */}
         <div className="community-app-body">
