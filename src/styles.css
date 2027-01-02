@@ -7561,3 +7561,57 @@ select {
     height: 36px;
   }
 }
+
+/* ===== Unified Full-Page Dark Cyber Theme & Zero Horizontal Drift on Mobile ===== */
+:root {
+  --bg: #060714;
+  --bg-sidebar: rgba(8, 9, 24, 0.94);
+  --bg-card: rgba(15, 16, 40, 0.88);
+  --bg-hover: rgba(34, 28, 72, 0.82);
+  --border: rgba(168, 85, 247, 0.28);
+  --border-accent: rgba(192, 132, 252, 0.58);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+  background: #060714 !important;
+}
+
+.app-shell,
+.main-area,
+.empty-stage,
+.cyber-home-stage,
+.cyber-dashboard {
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
+
+.bg-3d-wrap {
+  background: radial-gradient(circle at 80% 0%, rgba(139, 92, 246, 0.22), transparent 46%),
+    radial-gradient(circle at 15% 45%, rgba(6, 182, 212, 0.14), transparent 46%),
+    #060714 !important;
+}
+
+.topbar {
+  background: rgba(6, 7, 20, 0.92) !important;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.25) !important;
+  backdrop-filter: blur(14px);
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+.sidebar {
+  background: rgba(8, 9, 24, 0.96) !important;
+  border-left: 1px solid rgba(168, 85, 247, 0.25) !important;
+}
+
+.cyber-home-stage {
+  background: transparent !important;
+}
