@@ -7903,3 +7903,473 @@ body,
     border: 1px solid rgba(168, 85, 247, 0.45) !important;
   }
 }
+
+/* ===== Cyber Gaming Neon UI v2: Multi-Tone Blended Glows + Mobile & Laptop Mastery ===== */
+
+/* Hero Banner with Hooded Cyber Character */
+.cyber-hero-card {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1.5px solid rgba(168, 85, 247, 0.72) !important;
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.34), inset 0 0 28px rgba(139, 92, 246, 0.2) !important;
+  background: #08071a !important;
+  min-height: 162px !important;
+}
+
+.cyber-hero-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center !important;
+  opacity: 0.94 !important;
+}
+
+.cyber-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    270deg,
+    rgba(8, 7, 26, 0.94) 34%,
+    rgba(18, 10, 48, 0.65) 56%,
+    rgba(8, 7, 26, 0.08) 100%
+  ) !important;
+}
+
+.cyber-hero-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 66% !important;
+  max-width: 66% !important;
+  padding: 16px 16px !important;
+  gap: 5px !important;
+}
+
+.cyber-hero-kicker {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: rgba(241, 245, 249, 0.9);
+}
+
+.cyber-hero-brand {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  line-height: 1.1;
+}
+
+.cyber-hero-brand .brand-white {
+  color: #ffffff;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.35);
+}
+
+.cyber-hero-brand .brand-purple {
+  background: linear-gradient(135deg, #c084fc, #a855f7, #ec4899);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 12px rgba(192, 132, 252, 0.65));
+}
+
+.cyber-hero-brand .brand-crown {
+  color: #facc15;
+  filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.85));
+}
+
+.cyber-hero-tagline {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.86);
+}
+
+/* Multi-Tone Blended Neon Feature Cards */
+.cyber-neon-card {
+  position: relative;
+  overflow: hidden !important;
+  background: #090b1d !important;
+  border-radius: 18px !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.cyber-neon-card > *:not(.cyber-card-bloom) {
+  position: relative;
+  z-index: 2;
+}
+
+.cyber-card-bloom {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cyber-neon-card.card-cyan {
+  border: 1.5px solid rgba(56, 189, 248, 0.78) !important;
+  box-shadow: 0 0 22px rgba(14, 165, 233, 0.28), inset 0 0 24px rgba(56, 189, 248, 0.18) !important;
+}
+.bloom-cyan {
+  background: radial-gradient(circle at 82% 55%, rgba(6, 182, 212, 0.48) 0%, rgba(37, 99, 235, 0.22) 48%, transparent 78%);
+}
+.icon-cyan {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.32), rgba(37, 99, 235, 0.35)) !important;
+  color: #38bdf8;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+}
+
+.cyber-neon-card.card-magenta {
+  border: 1.5px solid rgba(232, 121, 249, 0.78) !important;
+  box-shadow: 0 0 22px rgba(217, 70, 239, 0.3), inset 0 0 24px rgba(236, 72, 153, 0.18) !important;
+}
+.bloom-magenta {
+  background: radial-gradient(circle at 82% 55%, rgba(236, 72, 153, 0.5) 0%, rgba(147, 51, 234, 0.25) 48%, transparent 78%);
+}
+.icon-magenta {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.32), rgba(147, 51, 234, 0.35)) !important;
+  color: #f472b6;
+  box-shadow: 0 0 18px rgba(236, 72, 153, 0.58);
+}
+
+.cyber-neon-card.card-emerald {
+  border: 1.5px solid rgba(52, 211, 153, 0.78) !important;
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.28), inset 0 0 24px rgba(16, 185, 129, 0.18) !important;
+}
+.bloom-emerald {
+  background: radial-gradient(circle at 82% 55%, rgba(16, 185, 129, 0.5) 0%, rgba(6, 182, 212, 0.2) 48%, transparent 78%);
+}
+.icon-emerald {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(20, 184, 166, 0.35)) !important;
+  color: #34d399;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.55);
+}
+
+.cyber-neon-card.card-gold {
+  border: 1.5px solid rgba(251, 191, 36, 0.82) !important;
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.3), inset 0 0 24px rgba(251, 191, 36, 0.18) !important;
+}
+.bloom-gold {
+  background: radial-gradient(circle at 82% 55%, rgba(245, 158, 11, 0.52) 0%, rgba(234, 88, 12, 0.22) 48%, transparent 78%);
+}
+.icon-gold {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.32), rgba(245, 158, 11, 0.35)) !important;
+  color: #fde047;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.58);
+}
+
+/* Keep badges visible outside card corners cleanly */
+.cyber-neon-card .dash-corner-badge {
+  top: 6px !important;
+  left: 6px !important;
+}
+
+/* Mid Row (Wide AI+Reels Banner & Profile Card) */
+.cyber-mid-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.cyber-wide-banner {
+  overflow: hidden;
+  background: #0a0c22 !important;
+  border: 1.5px solid rgba(56, 189, 248, 0.72) !important;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.22), inset 0 0 26px rgba(139, 92, 246, 0.22) !important;
+}
+
+.cyber-wide-banner > *:not(.cyber-wide-bloom) {
+  position: relative;
+  z-index: 2;
+}
+
+.cyber-wide-bloom {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(circle at 18% 50%, rgba(139, 92, 246, 0.48), transparent 55%),
+    radial-gradient(circle at 86% 50%, rgba(6, 182, 212, 0.42), transparent 55%);
+  pointer-events: none;
+}
+
+/* Profile Card */
+.cyber-online-dot {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid #0b0a1f;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+.cyber-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.65), rgba(168, 85, 247, 0.45));
+  border: 1px solid rgba(216, 180, 254, 0.65);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.4);
+}
+
+/* 4-Column Quick Action Row */
+.cyber-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+}
+
+.cyber-mini-tile {
+  background: linear-gradient(180deg, rgba(18, 17, 46, 0.92), rgba(9, 10, 28, 0.96)) !important;
+  border: 1px solid rgba(139, 92, 246, 0.45) !important;
+  box-shadow: inset 0 0 16px rgba(99, 102, 241, 0.14);
+}
+
+.mini-icon-glow {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mini-icon-glow.cyan { background: rgba(6, 182, 212, 0.2); color: #22d3ee; box-shadow: 0 0 14px rgba(34, 211, 238, 0.4); }
+.mini-icon-glow.sky { background: rgba(56, 189, 248, 0.2); color: #38bdf8; box-shadow: 0 0 14px rgba(56, 189, 248, 0.4); }
+.mini-icon-glow.violet { background: rgba(168, 85, 247, 0.22); color: #c084fc; box-shadow: 0 0 14px rgba(192, 132, 252, 0.45); }
+.mini-icon-glow.amber { background: rgba(245, 158, 11, 0.22); color: #fbbf24; box-shadow: 0 0 14px rgba(251, 191, 36, 0.4); }
+
+/* Gold VIP Banner with Crown & Upgrade Pill */
+.cyber-vip-banner {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.26) 0%, rgba(20, 14, 12, 0.95) 50%, rgba(234, 179, 8, 0.34) 100%) !important;
+  border: 1.5px solid rgba(250, 204, 21, 0.85) !important;
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.34), inset 0 0 20px rgba(250, 204, 21, 0.16) !important;
+}
+
+.cyber-vip-crown {
+  color: #fde047;
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.9));
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.cyber-vip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #facc15, #f59e0b);
+  color: #1c1002;
+  font-size: 0.76rem;
+  font-weight: 900;
+  flex-shrink: 0;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.7);
+}
+
+/* Recent Activity Strip */
+.cyber-activity-box {
+  border-radius: 18px;
+  padding: 10px 11px;
+  background: rgba(12, 12, 34, 0.88);
+  border: 1px solid rgba(139, 92, 246, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cyber-activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.cyber-activity-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  color: #c084fc;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cyber-activity-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cyber-activity-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 8px;
+  border-radius: 13px;
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  background: rgba(20, 19, 48, 0.88);
+  color: #fff;
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cyber-activity-chip strong {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cyber-activity-chip span {
+  display: block;
+  font-size: 0.62rem;
+  color: rgba(203, 213, 225, 0.75);
+}
+
+/* 5-Tab Bottom Navigation Bar */
+.cyber-bottom-nav.nav-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  border-top: 1.5px solid rgba(168, 85, 247, 0.55) !important;
+  box-shadow: 0 -6px 28px rgba(124, 58, 237, 0.28) !important;
+}
+
+/* Mobile Exact Proportions (<= 640px) */
+@media (max-width: 640px) {
+  .cyber-hero-card {
+    min-height: 152px !important;
+  }
+  .cyber-hero-content {
+    width: 68% !important;
+    max-width: 68% !important;
+    padding: 12px 12px !important;
+  }
+  .cyber-hero-brand {
+    font-size: 1.32rem !important;
+  }
+  .cyber-hero-kicker {
+    font-size: 0.75rem !important;
+  }
+  .cyber-hero-tagline {
+    font-size: 0.68rem !important;
+  }
+  .cyber-grid-4 .cyber-mini-tile {
+    padding: 9px 3px !important;
+  }
+  .cyber-grid-4 .cyber-mini-tile strong {
+    font-size: 0.66rem !important;
+  }
+  .cyber-grid-4 .cyber-mini-tile span {
+    font-size: 0.56rem !important;
+  }
+  .cyber-profile-pill {
+    padding: 5px 8px !important;
+    font-size: 0.66rem !important;
+  }
+  .cyber-vip-pill {
+    padding: 6px 10px !important;
+    font-size: 0.7rem !important;
+  }
+}
+
+/* Full Laptop / Desktop Power (>= 900px) */
+@media (min-width: 900px) {
+  .cyber-dashboard {
+    max-width: 1120px !important;
+    gap: 18px !important;
+  }
+
+  .cyber-hero-card {
+    min-height: 245px !important;
+    border-radius: 26px !important;
+  }
+
+  .cyber-hero-content {
+    width: 58% !important;
+    max-width: 58% !important;
+    padding: 28px 34px !important;
+    gap: 10px !important;
+  }
+
+  .cyber-hero-kicker {
+    font-size: 1.05rem !important;
+  }
+
+  .cyber-hero-brand {
+    font-size: 2.4rem !important;
+  }
+
+  .cyber-hero-tagline {
+    font-size: 1.02rem !important;
+  }
+
+  .cyber-hero-cta {
+    padding: 10px 20px !important;
+    font-size: 0.94rem !important;
+  }
+
+  /* All 4 Neon Feature Cards in ONE spacious widescreen row on laptop! */
+  .cyber-grid-2 {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+
+  .cyber-neon-card:hover {
+    transform: translateY(-3px);
+  }
+
+  .cyber-mid-row {
+    grid-template-columns: 1.35fr 1fr !important;
+    gap: 14px !important;
+  }
+
+  .cyber-grid-4 {
+    gap: 14px !important;
+  }
+
+  .cyber-mini-tile {
+    padding: 18px 12px !important;
+  }
+
+  .cyber-mini-tile:hover {
+    transform: translateY(-2px);
+    border-color: rgba(192, 132, 252, 0.78) !important;
+  }
+
+  .cyber-activity-chip {
+    padding: 12px 14px !important;
+  }
+
+  .cyber-activity-chip strong {
+    font-size: 0.86rem !important;
+  }
+
+  .cyber-activity-chip span {
+    font-size: 0.72rem !important;
+  }
+}

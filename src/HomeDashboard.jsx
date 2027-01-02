@@ -3,8 +3,8 @@ import {
   BookOpen,
   ChevronLeft,
   Clock,
+  Compass,
   Crown,
-  Diamond,
   Film,
   Gamepad2,
   Globe,
@@ -12,11 +12,9 @@ import {
   Home,
   MessageCircle,
   Mic,
-  Rocket,
-  Search,
-  Shuffle,
   Smartphone,
-  Sparkles,
+  Swords,
+  Trophy,
   User,
   Users
 } from 'lucide-react';
@@ -59,10 +57,10 @@ export default function HomeDashboard({
 
   return (
     <div className="cyber-dashboard" dir="rtl">
-      {/* 1. Hero Welcome Banner */}
+      {/* 1. Hooded Cyber Hero Welcome Banner */}
       <div className="cyber-hero-card">
         <img
-          src="/hero-ai-banner.jpg"
+          src="/hero-cyber-hood.jpg"
           alt=""
           className="cyber-hero-bg-img"
           loading="eager"
@@ -70,10 +68,13 @@ export default function HomeDashboard({
         />
         <div className="cyber-hero-overlay" />
         <div className="cyber-hero-content">
-          <h2 className="cyber-hero-title">👋 أهلاً بك في شات إيجي</h2>
-          <p className="cyber-hero-sub">
-            ذكاء اصطناعي متكامل — شرح محاضرات سلايد سلايد، غرف محادثة، ريلز بـ 13 فئة، 20 غرفة جيمنج، ولايف فويس
-          </p>
+          <div className="cyber-hero-kicker">أهلاً بك في</div>
+          <h2 className="cyber-hero-brand">
+            <span className="brand-white">Chat</span>
+            <span className="brand-purple">EGY</span>
+            <Crown size={22} className="brand-crown" />
+          </h2>
+          <p className="cyber-hero-tagline">تواصل . العب . تعلم . استمتع</p>
           <div className="cyber-hero-actions">
             <button
               type="button"
@@ -82,7 +83,7 @@ export default function HomeDashboard({
             >
               <span>اكتشف كل المميزات</span>
               <span className="cyber-cta-arrow">
-                <ChevronLeft size={15} />
+                <ChevronLeft size={14} />
               </span>
             </button>
             <button
@@ -90,33 +91,34 @@ export default function HomeDashboard({
               className="cyber-hero-cta secondary"
               onClick={onOpenLiveVoice}
             >
-              <Mic size={15} />
+              <Mic size={14} />
               <span>لايف فويس</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 2. Quick AI Composer (so you can ask ChatEGY AI right from Home!) */}
+      {/* 2. Quick AI Composer */}
       <div className="cyber-home-composer">{composerElement}</div>
 
-      {/* 3. 2x2 Neon Feature Cards with Red Corner Notification Badges */}
+      {/* 3. Main 4 Multi-Tone Neon Feature Cards (2x2 on mobile, 4-in-a-row on laptop!) */}
       <div className="cyber-grid-2">
         <button
           type="button"
-          className="cyber-neon-card card-teal"
+          className="cyber-neon-card card-cyan"
           onClick={() => onOpenCommunity('public')}
         >
           <CornerBadge count={publicUnread} />
-          <div className="cyber-card-icon">
-            <Globe size={28} />
+          <div className="cyber-card-bloom bloom-cyan" />
+          <div className="cyber-card-icon icon-cyan">
+            <Globe size={26} />
           </div>
           <div className="cyber-card-text">
             <strong>الشات العام</strong>
             <span>كل الناس أونلاين</span>
           </div>
           <span className="cyber-card-chevron">
-            <ChevronLeft size={15} />
+            <ChevronLeft size={14} />
           </span>
         </button>
 
@@ -126,130 +128,146 @@ export default function HomeDashboard({
           onClick={() => onOpenCommunity('voice')}
         >
           <CornerBadge count={voiceActive} />
-          <div className="cyber-card-icon">
-            <Mic size={28} />
+          <div className="cyber-card-bloom bloom-magenta" />
+          <div className="cyber-card-icon icon-magenta">
+            <Mic size={26} />
           </div>
           <div className="cyber-card-text">
-            <strong>شات صوتي بس</strong>
+            <strong>شات صوتي</strong>
             <span>كلام صوتي لايف</span>
           </div>
           <span className="cyber-card-chevron">
-            <ChevronLeft size={15} />
+            <ChevronLeft size={14} />
           </span>
         </button>
 
         <button
           type="button"
-          className="cyber-neon-card card-blue"
+          className="cyber-neon-card card-emerald"
           onClick={() => onOpenCommunity('friends')}
         >
           <CornerBadge count={friendsUnread} />
-          <div className="cyber-card-icon">
-            <Users size={28} />
+          <div className="cyber-card-bloom bloom-emerald" />
+          <div className="cyber-card-icon icon-emerald">
+            <Users size={26} />
           </div>
           <div className="cyber-card-text">
             <strong>الأصدقاء</strong>
             <span>شات خاص ومكالمات</span>
           </div>
           <span className="cyber-card-chevron">
-            <ChevronLeft size={15} />
+            <ChevronLeft size={14} />
           </span>
         </button>
 
         <button
           type="button"
-          className="cyber-neon-card card-amber"
+          className="cyber-neon-card card-gold"
           onClick={() => onOpenCommunity('match')}
         >
           <CornerBadge count={matchWaiting} />
-          <div className="cyber-card-icon">
-            <Shuffle size={28} />
+          <div className="cyber-card-bloom bloom-gold" />
+          <div className="cyber-card-icon icon-gold">
+            <Swords size={26} />
           </div>
           <div className="cyber-card-text">
             <strong>ماتشميكنج (2 بس)</strong>
             <span>تعرّف على حد عشوائي</span>
           </div>
           <span className="cyber-card-chevron">
-            <ChevronLeft size={15} />
+            <ChevronLeft size={14} />
           </span>
         </button>
       </div>
 
-      {/* 4. Wide Cyan Neon Banner: Study Rooms + Reels & Video */}
-      <button
-        type="button"
-        className="cyber-wide-banner"
-        onClick={() => onOpenCommunity('reels')}
-      >
-        <CornerBadge count={groupsUnread} />
-        <div className="cyber-wide-icon">
-          <Film size={28} />
-        </div>
-        <div className="cyber-wide-text">
-          <strong>ريلز شات إيجي + غرف AI وفيديو 🎬</strong>
-          <span>اتفرج على ريلز عربية لا نهائية أو ادخل غرف المذاكرة مع الذكاء الاصطناعي</span>
-        </div>
-        <span className="cyber-card-chevron">
-          <ChevronLeft size={16} />
-        </span>
-      </button>
-
-      {/* 5. User Profile Card */}
-      <button
-        type="button"
-        className="cyber-profile-card"
-        onClick={() => (user ? onOpenProfile() : onSignIn())}
-      >
-        <div className="cyber-profile-avatar-wrap">
-          {myAvatar ? (
-            <img src={myAvatar} alt="" className="cyber-profile-avatar" referrerPolicy="no-referrer" />
-          ) : (
-            <div className="cyber-profile-avatar fallback">
-              {String(displayName).slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          {friendsUnread > 0 && <span className="dash-corner-badge small">{formatUnreadBadge(friendsUnread)}</span>}
-        </div>
-        <div className="cyber-profile-info">
-          <strong>
-            {displayName} {isOwner && <Crown size={15} color="#facc15" style={{ verticalAlign: 'middle' }} />}
-          </strong>
-          <span>{email}</span>
-        </div>
-        <ChevronLeft size={20} color="#c084fc" />
-      </button>
-
-      {/* 6. 3x2 Dark Glass Quick-Action Grid */}
-      <div className="cyber-grid-3">
+      {/* 4. Wide AI+Reels Banner & Profile Card (stacked on mobile, 2-col on laptop!) */}
+      <div className="cyber-mid-row">
         <button
           type="button"
-          className="cyber-mini-tile"
+          className="cyber-wide-banner"
+          onClick={() => onOpenCommunity('reels')}
+        >
+          <CornerBadge count={groupsUnread} />
+          <div className="cyber-wide-bloom" />
+          <div className="cyber-wide-icon">
+            <Film size={26} />
+          </div>
+          <div className="cyber-wide-text">
+            <strong>غرف المحادثة مع AI + ريلز وفيديو 🎬</strong>
+            <span>دردش مع الذكاء الاصطناعي أو شاهد ريلز وفيديوهات مميزة</span>
+          </div>
+          <span className="cyber-card-chevron">
+            <ChevronLeft size={15} />
+          </span>
+        </button>
+
+        <div
+          role="button"
+          tabIndex={0}
+          className="cyber-profile-card"
+          onClick={() => (user ? onOpenProfile() : onSignIn())}
+          onKeyDown={(e) => e.key === 'Enter' && (user ? onOpenProfile() : onSignIn())}
+        >
+          <div className="cyber-profile-avatar-wrap">
+            {myAvatar ? (
+              <img src={myAvatar} alt="" className="cyber-profile-avatar" referrerPolicy="no-referrer" />
+            ) : (
+              <div className="cyber-profile-avatar fallback">
+                {String(displayName).slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <span className="cyber-online-dot" />
+          </div>
+          <div className="cyber-profile-info">
+            <strong>
+              {displayName} {isOwner && <Crown size={14} color="#facc15" style={{ verticalAlign: 'middle' }} />}
+            </strong>
+            <span>{email}</span>
+          </div>
+          <span className="cyber-profile-pill">
+            <User size={13} />
+            <span>ملفي الشخصي</span>
+          </span>
+        </div>
+      </div>
+
+      {/* 5. 4-Column Quick Action Neon Tiles */}
+      <div className="cyber-grid-4">
+        <button
+          type="button"
+          className="cyber-mini-tile tile-cyan"
           onClick={onOpenSupport}
         >
-          <Headphones size={22} className="tile-icon cyan" />
+          <div className="mini-icon-glow cyan">
+            <Headphones size={20} />
+          </div>
           <strong>الدعم الفني</strong>
-          <span>نحن معك لمساعدتك</span>
+          <span>نحن هنا لمساعدتك</span>
         </button>
 
         <button
           type="button"
-          className="cyber-mini-tile"
+          className="cyber-mini-tile tile-sky"
           onClick={() => onOpenCommunity('study')}
         >
           <CornerBadge count={groupsUnread} />
-          <BookOpen size={22} className="tile-icon sky" />
+          <div className="mini-icon-glow sky">
+            <BookOpen size={20} />
+          </div>
           <strong>غرف المذاكرة</strong>
-          <span>شرح ومذاكرة جماعية</span>
+          <span>شرح ومذاكرة</span>
         </button>
 
         <button
           type="button"
-          className="cyber-mini-tile"
+          className="cyber-mini-tile tile-violet"
           onClick={() => onOpenCommunity('gaming')}
         >
           <CornerBadge count={gamingUnread} />
-          <Gamepad2 size={22} className="tile-icon indigo" />
-          <strong>ألعاب وجيمنج</strong>
+          <div className="mini-icon-glow violet">
+            <Gamepad2 size={20} />
+          </div>
+          <strong>ألعاب وترفيه</strong>
           <span>20 غرفة ألعاب</span>
         </button>
 
@@ -257,57 +275,96 @@ export default function HomeDashboard({
           href="/download.html"
           target="_blank"
           rel="noopener noreferrer"
-          className="cyber-mini-tile"
+          className="cyber-mini-tile tile-amber"
         >
-          <Smartphone size={22} className="tile-icon teal" />
+          <div className="mini-icon-glow amber">
+            <Smartphone size={20} />
+          </div>
           <strong>تحميل التطبيق</strong>
-          <span>أندرويد وويب</span>
+          <span>أفضل تجربة</span>
         </a>
-
-        <button
-          type="button"
-          className="cyber-mini-tile"
-          onClick={onOpenSidebar}
-        >
-          <Clock size={22} className="tile-icon violet" />
-          <strong>سجل المحادثات</strong>
-          <span>لا تفقد محادثاتك</span>
-        </button>
-
-        <button
-          type="button"
-          className="cyber-mini-tile"
-          onClick={() => onOpenCommunity('groups')}
-        >
-          <Rocket size={22} className="tile-icon pink" />
-          <strong>الجروبات</strong>
-          <span>شات مع صحابك</span>
-        </button>
       </div>
 
-      {/* 7. Gold VIP Banner */}
-      <button type="button" className="cyber-vip-banner" onClick={onOpenPricing}>
-        <span className="cyber-vip-gem">
-          <Diamond size={22} />
+      {/* 6. Gold VIP Banner with 3D-glow Crown + Upgrade Pill */}
+      <div
+        role="button"
+        tabIndex={0}
+        className="cyber-vip-banner"
+        onClick={onOpenPricing}
+        onKeyDown={(e) => e.key === 'Enter' && onOpenPricing()}
+      >
+        <span className="cyber-vip-crown">
+          <Crown size={28} />
         </span>
         <div className="cyber-vip-text">
           <strong>احصل على النسخة المميزة الآن</strong>
           <span>مميزات أكثر .. تجربة أفضل</span>
         </div>
-        <span className="cyber-vip-arrow">
-          <ChevronLeft size={16} />
+        <span className="cyber-vip-pill">
+          <Crown size={14} />
+          <span>ترقية الآن</span>
         </span>
-      </button>
+      </div>
 
-      {/* 8. Floating Bottom Navigation Bar */}
-      <nav className="cyber-bottom-nav" aria-label="التنقل الرئيسي">
+      {/* 7. Recent Activity Strip ("🔥 نشاطك الأخير") */}
+      <div className="cyber-activity-box">
+        <div className="cyber-activity-head">
+          <span>🔥 نشاطك الأخير</span>
+          <button type="button" className="cyber-activity-all" onClick={onOpenSidebar}>
+            سجل المحادثات <ChevronLeft size={14} />
+          </button>
+        </div>
+        <div className="cyber-activity-row">
+          <button
+            type="button"
+            className="cyber-activity-chip"
+            onClick={() => onOpenCommunity('friends')}
+          >
+            <CornerBadge count={friendsUnread} />
+            <MessageCircle size={16} color="#c084fc" />
+            <div>
+              <strong>رسائل الأصدقاء</strong>
+              <span>شات خاص</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="cyber-activity-chip"
+            onClick={() => onOpenCommunity('groups')}
+          >
+            <CornerBadge count={groupsUnread} />
+            <Users size={16} color="#34d399" />
+            <div>
+              <strong>الجروبات</strong>
+              <span>مع صحابك</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="cyber-activity-chip"
+            onClick={() => onOpenCommunity('gaming')}
+          >
+            <CornerBadge count={gamingUnread} />
+            <Trophy size={16} color="#facc15" />
+            <div>
+              <strong>غرف الألعاب</strong>
+              <span>تحديات لايف</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* 8. Floating 5-Tab Neon Bottom Navigation Bar */}
+      <nav className="cyber-bottom-nav nav-5" aria-label="التنقل الرئيسي">
         <button
           type="button"
           className="cyber-nav-item active"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
           <CornerBadge count={totalUnread} />
-          <Home size={20} />
+          <Home size={19} />
           <span>الرئيسية</span>
         </button>
 
@@ -316,7 +373,7 @@ export default function HomeDashboard({
           className="cyber-nav-item"
           onClick={() => onOpenCommunity('reels')}
         >
-          <Search size={20} />
+          <Compass size={19} />
           <span>استكشاف</span>
         </button>
 
@@ -325,9 +382,19 @@ export default function HomeDashboard({
           className="cyber-nav-item"
           onClick={() => onOpenCommunity('lobby')}
         >
-          <CornerBadge count={totalUnread} />
-          <MessageCircle size={20} />
+          <CornerBadge count={publicUnread + friendsUnread} />
+          <Clock size={19} />
           <span>المحادثات</span>
+        </button>
+
+        <button
+          type="button"
+          className="cyber-nav-item"
+          onClick={() => onOpenCommunity('gaming')}
+        >
+          <CornerBadge count={gamingUnread} />
+          <Gamepad2 size={19} />
+          <span>الألعاب</span>
         </button>
 
         <button
@@ -335,7 +402,7 @@ export default function HomeDashboard({
           className="cyber-nav-item"
           onClick={() => (user ? onOpenProfile() : onSignIn())}
         >
-          <User size={20} />
+          <User size={19} />
           <span>حسابي</span>
         </button>
       </nav>
