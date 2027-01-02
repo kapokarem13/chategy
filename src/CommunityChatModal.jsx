@@ -68,7 +68,7 @@ const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
   { id: 'fortnite', label: '🪂 فورتنايت' },
   { id: 'pubg', label: '🔫 ببجي موبايل' },
-  { id: 'fifa', label: '⚽ فيفا / FC 25' },
+  { id: 'fifa', label: '⚽ فيفا / FC 27' },
   { id: 'efootball', label: '🏟️ إيفوتبول' },
   { id: 'rocket', label: '🚀 روكيت ليج' },
   { id: 'roblox', label: '🧱 روبلوكس' },
@@ -82,7 +82,6 @@ const GAMING_ROOMS = [
   { id: 'brawlstars', label: '⭐ براول ستارز' },
   { id: 'clashroyale', label: '👑 كلاش رويال' },
   { id: 'amongus', label: '🛸 أمونج أص' },
-  { id: 'pes', label: '⚽ بيس PES' },
   { id: 'needforspeed', label: '🏎️ نيد فور سبيد' },
   { id: 'wwe', label: '🤼 WWE مصارعة' }
 ];
