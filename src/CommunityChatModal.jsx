@@ -56,6 +56,7 @@ import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
 import GamingHubPanel from './GamingHubPanel.jsx';
+import FriendsHubPanel from './FriendsHubPanel.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
@@ -2064,7 +2065,7 @@ export default function CommunityChatModal({
         />
       )}
       <div
-        className={`community-chat-modal mobile-room-open ${section === 'reels' || (section === 'gaming' && gamingHubOpen) ? 'reels-immersive' : ''}`}
+        className={`community-chat-modal mobile-room-open ${section === 'reels' || (section === 'gaming' && gamingHubOpen) || (section === 'friends' && !activeFriendChat) ? 'reels-immersive' : ''}`}
       >
         {/* Top Full-Screen App Header */}
         <header className="community-app-header">
@@ -2362,123 +2363,45 @@ export default function CommunityChatModal({
                 onSelectRoom={setVoiceRoom}
               />
             ) : section === 'friends' ? (
-              <>
-                {/* Incoming Friend Requests Bar */}
-                {incomingRequests.length > 0 && (
-                  <div className="community-requests-box">
-                    <div className="community-requests-title">
-                      🔔 طلبات صداقة واردة ({incomingRequests.length})
-                    </div>
-                    {incomingRequests.map((req) => (
-                      <div key={req.id} className="community-request-row">
-                        <span>
-                          <strong>{req.fromName}</strong> عايز يضيفك كصديق
-                        </span>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            className="community-match-action accept"
-                            onClick={() => acceptFriendRequest(req)}
-                          >
-                            <Check size={13} /> قبول
-                          </button>
-                          <button
-                            type="button"
-                            className="community-match-action danger"
-                            onClick={() => rejectFriendRequest(req)}
-                          >
-                            <X size={13} /> رفض
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {!activeFriendChat ? (
-                  friendChats.length > 0 ? (
-                    <div className="friends-inbox-list">
-                      <div className="friends-inbox-header">
-                        <h3 className="big-group-title" style={{ margin: 0 }}>👥 قائمة أصدقائك ({friendChats.length})</h3>
-                        <span>اضغط على أي صديق عشان تدخل الشات والمكالمة 📞📹</span>
-                      </div>
-                      {friendChats
-                        .slice()
-                        .sort((a, b) => (friendLastMsgs[b.id]?.createdAt || b.createdAt || 0) - (friendLastMsgs[a.id]?.createdAt || a.createdAt || 0))
-                        .map((fc) => {
-                          const otherId = fc.participantIds?.find((id) => id !== user?.uid);
-                          const otherName = fc.participantNames?.[otherId] || 'صديق';
-                          const last = friendLastMsgs[fc.id];
-                          const unreadN = Number(unreadByFriend[fc.id] || 0);
-                          return (
-                            <div
-                              key={fc.id}
-                              className={`friend-inbox-row ${unreadN > 0 ? 'unread' : ''}`}
-                              onClick={() => setActiveFriendChatId(fc.id)}
-                              role="button"
-                              tabIndex={0}
-                            >
-                              <button
-                                type="button"
-                                className="community-avatar-btn"
-                                title={`عرض بروفايل ${otherName}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (otherId) {
-                                    setViewingProfile({ uid: otherId, name: otherName, photo: '' });
-                                  }
-                                }}
-                              >
-                                {avatarsByUid[otherId] ? (
-                                  <img
-                                    src={avatarsByUid[otherId]}
-                                    alt=""
-                                    className="community-avatar"
-                                    referrerPolicy="no-referrer"
-                                  />
-                                ) : (
-                                  <div className="community-avatar community-avatar-fallback">
-                                    {String(otherName).slice(0, 1)}
-                                  </div>
-                                )}
-                              </button>
-                              <div className="friend-inbox-body">
-                                <div className="friend-inbox-top">
-                                  <strong>{otherName}</strong>
-                                  <span className="friend-inbox-time">
-                                    {last?.createdAt ? formatTime(last.createdAt) : ''}
-                                  </span>
-                                </div>
-                                <div className="friend-inbox-preview-row">
-                                  <span className="friend-inbox-preview">
-                                    {last?.text
-                                      ? `${last.senderId === user?.uid ? 'أنت: ' : ''}${last.text.slice(0, 68)}`
-                                      : 'اضغط لبدء المحادثة أو المكالمة...'}
-                                  </span>
-                                  {unreadN > 0 && (
-                                    <span className="chat-unread-badge">{formatUnreadBadge(unreadN)}</span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                    </div>
-                  ) : (
-                    <div className="community-guest-gate">
-                      <UserPlus size={46} color="#34d399" />
-                      <h4>قائمة أصدقائك فاضية لسه 👥</h4>
-                      <p>
-                        ادخل <strong>الشات العام</strong> أو <strong>غرف الجيمنج</strong> أو <strong>الماتشميكنج</strong> واضغط زرار <strong>"+ إضافة صديق"</strong> جنب أي شخص — أول ما يقبل هتتكلموا هنا لوحدكم في أي وقت وتقدروا تعملوا مكالمات صوت وفيديو 📞📹!
-                      </p>
-                      <button type="button" className="btn-primary" onClick={() => setSection('public')}>
-                        <Globe size={15} style={{ verticalAlign: 'middle', marginLeft: 6 }} />
-                        روح الشات العام وتعرّف على ناس
-                      </button>
-                    </div>
-                  )
-                ) : (
-                  <>
+              !activeFriendChat ? (
+                <FriendsHubPanel
+                  user={user}
+                  friendChats={friendChats}
+                  incomingRequests={incomingRequests}
+                  friendLastMsgs={friendLastMsgs}
+                  unreadByFriend={unreadByFriend}
+                  avatarsByUid={avatarsByUid}
+                  suggestedUsers={Array.from(
+                    allPublicMessages
+                      .filter(
+                        (m) =>
+                          m &&
+                          !m.isAi &&
+                          m.senderId &&
+                          m.senderId !== user?.uid &&
+                          !friendUidSet.has(m.senderId)
+                      )
+                      .reduce((map, m) => {
+                        if (!map.has(m.senderId)) {
+                          map.set(m.senderId, {
+                            uid: m.senderId,
+                            name: m.senderName || 'مستخدم',
+                            photo: m.senderPhoto || ''
+                          });
+                        }
+                        return map;
+                      }, new Map())
+                      .values()
+                  ).slice(0, 15)}
+                  onOpenChat={(chatId) => setActiveFriendChatId(chatId)}
+                  onViewProfile={(p) => setViewingProfile(p)}
+                  onAcceptRequest={acceptFriendRequest}
+                  onRejectRequest={rejectFriendRequest}
+                  onSendFriendRequest={sendFriendRequest}
+                  onBack={onClose}
+                />
+              ) : (
+                <>
                     {/* Active Friend Header + Real-Time WebRTC Voice & Video Call Bar */}
                     <div className={`community-call-bar ${callState !== 'idle' ? 'active-call' : ''}`}>
                       <div className="community-call-info">
@@ -2645,9 +2568,8 @@ export default function CommunityChatModal({
                       onCloseLocal={() => setFriendWatchPartyOpen(false)}
                     />
                     {renderMessagesArea()}
-                  </>
-                )}
-              </>
+                </>
+              )
             ) : section === 'match' && matchStatus !== 'matched' ? (
               <div className="community-guest-gate">
                 <Shuffle size={48} color="#67e8f9" className={matchStatus === 'searching' ? 'spin-slow' : ''} />
