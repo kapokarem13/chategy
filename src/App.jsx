@@ -334,19 +334,19 @@ export default function App() {
   const [communityInitialSection, setCommunityInitialSection] = useState('public');
   const [orientationMode, setOrientationMode] = useState(() => {
     try {
-      return localStorage.getItem('chategy_orientation') === 'portrait' ? 'portrait' : 'landscape';
+      return localStorage.getItem('chategy_orientation_v2') === 'landscape' ? 'landscape' : 'portrait';
     } catch {
-      return 'landscape';
+      return 'portrait';
     }
   });
 
   useEffect(() => {
     try {
-      localStorage.setItem('chategy_orientation', orientationMode);
+      localStorage.setItem('chategy_orientation_v2', orientationMode);
     } catch {
       // ignore
     }
-    // Native Android APK orientation bridge (opens in Landscape by default, switches to Portrait on request!)
+    // Native Android APK orientation bridge: default Portrait (rotates only if user rotates phone or toggles!)
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.setOrientation === 'function') {
         window.AndroidBridge.setOrientation(orientationMode);
@@ -357,10 +357,12 @@ export default function App() {
     // Mobile browser / PWA Screen Orientation API
     try {
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-      if (isMobile && window.screen?.orientation?.lock) {
-        window.screen.orientation
-          .lock(orientationMode === 'portrait' ? 'portrait' : 'landscape')
-          .catch(() => {});
+      if (isMobile && window.screen?.orientation) {
+        if (orientationMode === 'landscape' && window.screen.orientation.lock) {
+          window.screen.orientation.lock('landscape').catch(() => {});
+        } else if (window.screen.orientation.unlock) {
+          window.screen.orientation.unlock();
+        }
       }
     } catch {
       // ignore
