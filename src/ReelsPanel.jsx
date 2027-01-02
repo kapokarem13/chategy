@@ -27,6 +27,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   User,
@@ -43,6 +44,39 @@ import ErrorBoundary from './ErrorBoundary.jsx';
 const MAX_VIDEO_BYTES = 4 * 1024 * 1024; // 4 MB
 const CHUNK_CHAR_SIZE = 500000;
 const SEEN_STORAGE_KEY = 'chategy_seen_reels_v1';
+const CAT_CACHE_STORAGE_KEY = 'chategy_reels_cat_cache_v1';
+
+function readCachedCategoryReels(catId) {
+  try {
+    const raw = localStorage.getItem(`${CAT_CACHE_STORAGE_KEY}_${catId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((r) => r?.videoId).slice(0, 18) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedCategoryReels(catId, list) {
+  if (!catId || catId === 'offline' || catId === 'search' || !Array.isArray(list) || list.length === 0) return;
+  try {
+    localStorage.setItem(`${CAT_CACHE_STORAGE_KEY}_${catId}`, JSON.stringify(list.slice(0, 18)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export const OFFLINE_DOWNLOAD_CATEGORIES = [
+  { id: 'all', label: '🔥 الكل' },
+  { id: 'comedy', label: '😂 كوميدي' },
+  { id: 'football', label: '⚽ كورة' },
+  { id: 'gaming', label: '🎮 جيمنج' },
+  { id: 'anime', label: '⛩️ أنمي' },
+  { id: 'movies', label: '🎬 أفلام' },
+  { id: 'action', label: '💥 أكشن' },
+  { id: 'cars', label: '🏎️ عربيات' },
+  { id: 'music', label: '🎵 أغاني' }
+];
 
 export const REEL_CATEGORIES = [
   { id: 'all', label: '🔥 الكل' },
@@ -312,10 +346,10 @@ function ReelItemCard({
     };
   }, [isUploadedReel, uploadedBlobUrl]);
 
-  const postPlayerCmd = (func) => {
+  const postPlayerCmd = (func, args = []) => {
     try {
       iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'command', func, args: [] }),
+        JSON.stringify({ event: 'command', func, args }),
         '*'
       );
     } catch {
@@ -323,8 +357,11 @@ function ReelItemCard({
     }
   };
 
+  const prebufferTimerRef = useRef(null);
+
   // Sync playback instantly when sliding onto a preloaded Reel (TikTok-style!)
   useEffect(() => {
+    clearTimeout(prebufferTimerRef.current);
     setPaused(false);
     setMuted(false);
 
@@ -344,20 +381,30 @@ function ReelItemCard({
       return undefined;
     }
 
-    // For preloaded YouTube Shorts iframes: play immediately on active, pause on inactive!
+    // For preloaded YouTube Shorts iframes: play immediately on active, pre-buffer silently on preload!
     if (isActive) {
+      postPlayerCmd('setPlaybackQuality', ['small']);
       postPlayerCmd('playVideo');
-      const t1 = setTimeout(() => postPlayerCmd('playVideo'), 350);
-      const t2 = setTimeout(() => postPlayerCmd('playVideo'), 900);
+      postPlayerCmd('unMute');
+      const t1 = setTimeout(() => {
+        postPlayerCmd('playVideo');
+        postPlayerCmd('unMute');
+      }, 300);
+      const t2 = setTimeout(() => postPlayerCmd('playVideo'), 850);
       return () => {
         clearTimeout(t1);
         clearTimeout(t2);
       };
     } else if (isPreload) {
+      postPlayerCmd('mute');
       postPlayerCmd('pauseVideo');
     }
     return undefined;
   }, [isActive, isPreload, isUploadedReel, isOfflineReel, uploadedBlobUrl]);
+
+  useEffect(() => {
+    return () => clearTimeout(prebufferTimerRef.current);
+  }, []);
 
   const togglePlayPause = () => {
     if ((isUploadedReel || isOfflineReel) && videoElRef.current) {
@@ -446,13 +493,8 @@ function ReelItemCard({
   };
 
   const canDelete = isUploadedReel && (isOwner || reel.authorUid === user?.uid);
-  const isMobileOrLowData =
-    typeof window !== 'undefined' &&
-    (window.innerWidth <= 768 ||
-      Boolean(navigator?.connection?.saveData) ||
-      ['slow-2g', '2g', '3g'].includes(navigator?.connection?.effectiveType));
-  // On mobile / low-data connections, only load the ACTIVE reel iframe so 100% of bandwidth goes to instant playback!
-  const shouldMountIframe = !isUploadedReel && !isOfflineReel && (isActive || (!isMobileOrLowData && isPreload));
+  // Always mount active + next preloaded reel (even on mobile!) so the next reel pre-buffers in memory before swiping!
+  const shouldMountIframe = !isUploadedReel && !isOfflineReel && (isActive || isPreload);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const endedFiredRef = useRef(false);
 
@@ -491,7 +533,7 @@ function ReelItemCard({
               ref={videoElRef}
               className="reel-native-video"
               src={uploadedBlobUrl}
-              preload={isActive ? 'auto' : 'metadata'}
+              preload="auto"
               autoPlay={isActive}
               playsInline
               muted={muted}
@@ -503,9 +545,7 @@ function ReelItemCard({
               }}
             />
           ) : (
-            <div className="community-empty">
-              {loadingVideo ? 'جاري تحميل الفيديو... 🎬' : 'اضغط للتشغيل 🎬'}
-            </div>
+            <div className="reel-silent-stage" aria-hidden="true" />
           )
         ) : shouldMountIframe ? (
           <>
@@ -522,7 +562,7 @@ function ReelItemCard({
             <iframe
               ref={iframeRef}
               className="reel-iframe"
-              src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=${isActive ? 1 : 0}&mute=${isMobileOrLowData ? 1 : 0}&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://chategy.vercel.app')}`}
+              src={`https://www.youtube.com/embed/${reel.videoId}?autoplay=1&mute=1&vq=small&controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://chategy.vercel.app')}`}
               title="ChatEGY Reel"
               allow="autoplay; encrypted-media; picture-in-picture"
               referrerPolicy="strict-origin-when-cross-origin"
@@ -533,11 +573,19 @@ function ReelItemCard({
                 } catch {
                   // ignore
                 }
+                postPlayerCmd('setPlaybackQuality', ['small']);
                 if (isActive) {
                   postPlayerCmd('playVideo');
                   if (!muted) postPlayerCmd('unMute');
                 } else {
-                  postPlayerCmd('pauseVideo');
+                  // Silently buffer the start of the NEXT reel in RAM so it plays immediately even if internet drops!
+                  postPlayerCmd('mute');
+                  postPlayerCmd('playVideo');
+                  clearTimeout(prebufferTimerRef.current);
+                  prebufferTimerRef.current = setTimeout(() => {
+                    postPlayerCmd('pauseVideo');
+                    postPlayerCmd('seekTo', [0, true]);
+                  }, 1600);
                 }
               }}
             />
@@ -889,6 +937,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   };
 
   const [offlineStatusMsg, setOfflineStatusMsg] = useState('');
+  const [offlineDownloadCategory, setOfflineDownloadCategory] = useState('all');
   const [clearScreen, setClearScreen] = useState(false);
 
   const stopOfflineSyncRef = useRef(false);
@@ -898,8 +947,13 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     setOfflineStatusMsg('⏹️ تم إيقاف التحميل — كل الفيديوهات اللي نزلت محفوظة وشغالة بدون نت!');
   };
 
-  // Auto-download fresh videos across ALL categories (supports 20-video quick packs & 500+ mega packs!)
-  const syncFreshOfflinePack = async (communityList = reels, manual = false, targetCount = 20) => {
+  // Download fresh videos for the user's chosen category (NO Islamic category in offline downloads!)
+  const syncFreshOfflinePack = async (
+    communityList = reels,
+    manual = false,
+    targetCount = 20,
+    chosenCategory = offlineDownloadCategory
+  ) => {
     if (syncingOffline) return;
     if (!navigator.onLine) {
       if (manual) {
@@ -908,13 +962,19 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       return;
     }
 
+    const safeCat =
+      chosenCategory && chosenCategory !== 'islamic' && OFFLINE_DOWNLOAD_CATEGORIES.some((c) => c.id === chosenCategory)
+        ? chosenCategory
+        : 'all';
+    const catLabel = OFFLINE_DOWNLOAD_CATEGORIES.find((c) => c.id === safeCat)?.label || 'الكل';
+
     stopOfflineSyncRef.current = false;
     setSyncingOffline(true);
     if (manual) {
       setOfflineStatusMsg(
         targetCount >= 100
-          ? `🚀 جاري تحميل مكتبة ضخمة (${targetCount} فيديو من كل الفئات بدون نت)...`
-          : `⏳ جاري تحميل ${targetCount} فيديو جديد من كل الفئات بدون نت...`
+          ? `🚀 جاري تحميل مكتبة ضخمة (${targetCount} فيديو — ${catLabel})...`
+          : `⏳ جاري تحميل ${targetCount} فيديو جديد (${catLabel}) بدون نت...`
       );
     }
     let downloadedCount = 0;
@@ -923,34 +983,36 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       const existing = await getAllOfflineReels();
       const existingIds = new Set(existing.map((e) => e.id));
 
-      // 1. Download any new user-uploaded community Reels from Firestore
-      const uploadedOnly = (Array.isArray(communityList) ? communityList : []).filter(
-        (r) => r?.mediaType === 'upload' && !existingIds.has(r.id)
-      );
-      for (const r of uploadedOnly.slice(0, 6)) {
-        if (stopOfflineSyncRef.current) break;
-        try {
-          if (manual) setOfflineStatusMsg(`⏳ جاري حفظ فيديو من المجتمع (${downloadedCount + 1})...`);
-          const snap = await getDocs(collection(db, 'reels', r.id, 'chunks'));
-          const ordered = snap.docs
-            .map((d) => d.data())
-            .sort((a, b) => (a.index || 0) - (b.index || 0));
-          if (ordered.length === 0) continue;
-          const fullB64 = ordered.map((c) => c.data || '').join('');
-          const bytes = base64ToUint8Array(fullB64);
-          const blob = new Blob([bytes], { type: r.mimeType || 'video/mp4' });
-          const ok = await saveOfflineReel(r, blob);
-          if (ok) {
-            existingIds.add(r.id);
-            downloadedCount += 1;
-            await refreshOfflineList();
+      // 1. Download user-uploaded community Reels only when downloading "all"
+      if (safeCat === 'all') {
+        const uploadedOnly = (Array.isArray(communityList) ? communityList : []).filter(
+          (r) => r?.mediaType === 'upload' && !existingIds.has(r.id)
+        );
+        for (const r of uploadedOnly.slice(0, 6)) {
+          if (stopOfflineSyncRef.current) break;
+          try {
+            if (manual) setOfflineStatusMsg(`⏳ جاري حفظ فيديو من المجتمع (${downloadedCount + 1})...`);
+            const snap = await getDocs(collection(db, 'reels', r.id, 'chunks'));
+            const ordered = snap.docs
+              .map((d) => d.data())
+              .sort((a, b) => (a.index || 0) - (b.index || 0));
+            if (ordered.length === 0) continue;
+            const fullB64 = ordered.map((c) => c.data || '').join('');
+            const bytes = base64ToUint8Array(fullB64);
+            const blob = new Blob([bytes], { type: r.mimeType || 'video/mp4' });
+            const ok = await saveOfflineReel(r, blob);
+            if (ok) {
+              existingIds.add(r.id);
+              downloadedCount += 1;
+              await refreshOfflineList();
+            }
+          } catch {
+            // continue next video
           }
-        } catch {
-          // continue next video
         }
       }
 
-      // 2. Continuously download fresh rotating batches across ALL categories up to targetCount!
+      // 2. Continuously download fresh batches strictly for safeCat up to targetCount
       const maxRounds = Math.min(45, Math.ceil(targetCount / 14) + 2);
       let emptyRounds = 0;
 
@@ -959,7 +1021,9 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         const excludeParam = Array.from(existingIds).slice(-60).join(',');
         const batchReqCount = Math.min(20, Math.max(8, targetCount - downloadedCount));
         const packResp = await fetch(
-          `/api/offline-pack?count=${batchReqCount}${excludeParam ? `&exclude=${encodeURIComponent(excludeParam)}` : ''}`
+          `/api/offline-pack?count=${batchReqCount}&category=${encodeURIComponent(safeCat)}${
+            excludeParam ? `&exclude=${encodeURIComponent(excludeParam)}` : ''
+          }`
         );
         const packData = await packResp.json().catch(() => ({}));
         const packVideos = (Array.isArray(packData?.videos) ? packData.videos : []).filter(
@@ -989,6 +1053,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                 const ok = await saveOfflineReel(
                   {
                     id: item.id,
+                    category: item.category || safeCat,
                     caption: item.caption,
                     authorName: item.authorName,
                     authorPhoto: '',
@@ -1001,7 +1066,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                   downloadedCount += 1;
                   if (manual) {
                     setOfflineStatusMsg(
-                      `⏳ تم تحميل ${downloadedCount} من ${targetCount} (إجمالي المحفوظ: ${existingIds.size} فيديو من كل الفئات)...`
+                      `⏳ تم تحميل ${downloadedCount} من ${targetCount} (${catLabel} • إجمالي المحفوظ: ${existingIds.size})...`
                     );
                   }
                 }
@@ -1018,7 +1083,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       if (manual && !stopOfflineSyncRef.current) {
         setOfflineStatusMsg(
           downloadedCount > 0
-            ? `✅ تم تحميل ${downloadedCount} فيديو جديد من كل الفئات! (إجمالي المحفوظ: ${existingIds.size} فيديو بدون نت)`
+            ? `✅ تم تحميل ${downloadedCount} فيديو جديد (${catLabel})! (إجمالي المحفوظ: ${existingIds.size} فيديو بدون نت)`
             : 'تعذر تحميل فيديوهات جديدة دلوقتي، جرب تاني بعد لحظة 🔄'
         );
       }
@@ -1033,7 +1098,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
   const [activeSearchQuery, setActiveSearchQuery] = useState('');
   const [searchBarOpen, setSearchBarOpen] = useState(false);
 
-  const loadCategoryReels = async (catId, reset = false, queryOverride = null) => {
+  const loadCategoryReels = async (catId, reset = false, queryOverride = null, forceServerRefresh = false) => {
     const qText = (queryOverride !== null ? queryOverride : activeSearchQuery).trim();
     if (catId === 'offline' && !qText) {
       setLoadingFeed(false);
@@ -1042,9 +1107,22 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     }
     if (loadingMoreRef.current && !reset) return;
     loadingMoreRef.current = true;
-    if (reset) setLoadingFeed(true);
+    if (reset) {
+      // Instant 0ms open from localStorage cache while fresh videos fetch silently!
+      if (!qText && !forceServerRefresh) {
+        const cached = readCachedCategoryReels(catId);
+        if (cached.length > 0) {
+          setCategoryReels(cached);
+          setLoadingFeed(false);
+        } else {
+          setLoadingFeed(true);
+        }
+      } else {
+        setLoadingFeed(true);
+      }
+    }
     try {
-      const targetPage = reset ? (qText ? 0 : Math.floor(Math.random() * 5)) : pageRef.current;
+      const targetPage = reset ? (qText ? 0 : forceServerRefresh ? Math.floor(Math.random() * 5) : 0) : pageRef.current;
       // Pass recently seen IDs + currently loaded IDs so NEVER repeats a watched video!
       const loadedIds = reset ? [] : categoryReels.slice(-80).map((r) => r.videoId).filter(Boolean);
       const recentSeen = seenListRef.current.slice(-120);
@@ -1055,7 +1133,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
             excludeMerged ? `&exclude=${encodeURIComponent(excludeMerged)}` : ''
           }`
         : `/api/egyptian-reels?category=${encodeURIComponent(catId)}&page=${targetPage}${
-            reset ? '&refresh=1' : ''
+            forceServerRefresh ? '&refresh=1' : ''
           }${excludeMerged ? `&exclude=${encodeURIComponent(excludeMerged)}` : ''}`;
 
       const resp = await fetch(url);
@@ -1073,6 +1151,10 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           ...r,
           id: `${qText ? 'srch' : catId}-${batchId}-${i}-${r.videoId}`
         }));
+
+        if (!qText) {
+          writeCachedCategoryReels(catId, stamped);
+        }
 
         if (reset) {
           setCategoryReels(stamped);
@@ -1116,7 +1198,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     pageRef.current = 0;
     setActiveIndex(0);
     if (feedRef.current) feedRef.current.scrollTo({ top: 0 });
-    loadCategoryReels(selectedCategory, true, '');
+    loadCategoryReels(selectedCategory, true, '', false);
   }, [selectedCategory, activeSearchQuery]);
 
   useEffect(() => {
@@ -1125,7 +1207,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     };
   }, [selectedPreviewUrl]);
 
-  // Subscribe to community uploaded reels & auto-keep offline pack updated!
+  // Subscribe to community uploaded reels (do NOT auto-download offline packs in background so 100% of bandwidth goes to instant Reels playback!)
   useEffect(() => {
     if (!user) return undefined;
     const q = query(collection(db, 'reels'), orderBy('createdAt', 'desc'), limit(40));
@@ -1134,9 +1216,6 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         setReels(list);
-        if (navigator.onLine && list.some((r) => r.mediaType === 'upload')) {
-          syncFreshOfflinePack(list);
-        }
       },
       (err) => console.warn('Reels snapshot error:', err)
     );
@@ -1184,6 +1263,19 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     });
     return out;
   }, [selectedCategory, reels, categoryReels, offlineReels]);
+
+  // Find the next 2 actual Reel slides (skipping ad slides) so we always pre-buffer ahead!
+  const preloadIndices = useMemo(() => {
+    const set = new Set();
+    let found = 0;
+    for (let i = activeIndex + 1; i < feedItems.length && found < 2; i += 1) {
+      if (feedItems[i]?.kind === 'reel') {
+        set.add(i);
+        found += 1;
+      }
+    }
+    return set;
+  }, [activeIndex, feedItems]);
 
   // Mark active video as seen after 1.2s so it NEVER repeats again!
   useEffect(() => {
@@ -1723,54 +1815,94 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
         <div
           style={{
             position: 'absolute',
-            top: 10,
+            top: 62,
             left: 10,
             right: 10,
             zIndex: 18,
             display: 'flex',
-            flexWrap: 'wrap',
+            flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center',
             gap: 6,
-            padding: '7px 10px',
+            padding: '8px 10px',
             borderRadius: 14,
-            background: 'rgba(9, 17, 32, 0.78)',
+            background: 'rgba(9, 17, 32, 0.84)',
             border: '1px solid rgba(52, 211, 153, 0.35)',
             backdropFilter: 'blur(12px)'
           }}
         >
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#6ee7b7' }}>
-            📴 محفوظ: {offlineReels.length} فيديو
-          </span>
-          {!syncingOffline ? (
-            <>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#6ee7b7' }}>
+              📴 محفوظ: {offlineReels.length} فيديو
+            </span>
+            {!syncingOffline ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '4px 10px', fontSize: 11.5 }}
+                  onClick={() => syncFreshOfflinePack(reels, true, 20, offlineDownloadCategory)}
+                >
+                  ⬇️ +20 فيديو جديد
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ padding: '4px 11px', fontSize: 11.5 }}
+                  onClick={() => syncFreshOfflinePack(reels, true, 520, offlineDownloadCategory)}
+                >
+                  🚀 تحميل 500+
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
                 className="btn-secondary"
-                style={{ padding: '4px 10px', fontSize: 11.5 }}
-                onClick={() => syncFreshOfflinePack(reels, true, 20)}
+                style={{ padding: '4px 10px', fontSize: 11.5, borderColor: '#f87171', color: '#fecaca' }}
+                onClick={stopOfflineDownload}
               >
-                ⬇️ +20 فيديو جديد
+                ⏹️ إيقاف التحميل
               </button>
+            )}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              gap: 5,
+              width: '100%',
+              overflowX: 'auto',
+              paddingBottom: 2,
+              justifyContent: 'flex-start',
+              scrollbarWidth: 'none'
+            }}
+          >
+            {OFFLINE_DOWNLOAD_CATEGORIES.map((cat) => (
               <button
+                key={cat.id}
                 type="button"
-                className="btn-primary"
-                style={{ padding: '4px 11px', fontSize: 11.5 }}
-                onClick={() => syncFreshOfflinePack(reels, true, 520)}
+                disabled={syncingOffline}
+                onClick={() => setOfflineDownloadCategory(cat.id)}
+                style={{
+                  flex: '0 0 auto',
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border:
+                    offlineDownloadCategory === cat.id
+                      ? '1px solid #34d399'
+                      : '1px solid rgba(148, 163, 184, 0.28)',
+                  background:
+                    offlineDownloadCategory === cat.id
+                      ? 'rgba(16, 185, 129, 0.28)'
+                      : 'rgba(15, 23, 42, 0.65)',
+                  color: offlineDownloadCategory === cat.id ? '#a7f3d0' : '#cbd5e1'
+                }}
               >
-                🚀 تحميل 500+ (كل الفئات)
+                {cat.label}
               </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ padding: '4px 10px', fontSize: 11.5, borderColor: '#f87171', color: '#fecaca' }}
-              onClick={stopOfflineDownload}
-            >
-              ⏹️ إيقاف التحميل
-            </button>
-          )}
+            ))}
+          </div>
           {offlineStatusMsg && (
             <div style={{ width: '100%', textAlign: 'center', fontSize: 11.5, color: '#a7f3d0' }}>
               {offlineStatusMsg}
@@ -1783,44 +1915,72 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       <div ref={feedRef} className="reels-feed" onScroll={handleFeedScroll}>
         {feedItems.length === 0 ? (
           <div className="reel-slide">
-            <div className="community-empty" style={{ flexDirection: 'column', gap: 12 }}>
-              {selectedCategory === 'offline' && !activeSearchQuery ? (
-                <>
-                  <WifiOff size={34} color="#34d399" />
-                  <div>
-                    مفيش فيديوهات محفوظة لـ بدون نت لسه!
-                    <br />
-                    اختر تحميل 20 فيديو أو مكتبة 500+ فيديو من كل الفئات 📴🔥
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {selectedCategory === 'offline' && !activeSearchQuery ? (
+              <div className="community-empty" style={{ flexDirection: 'column', gap: 12, padding: '0 16px' }}>
+                <WifiOff size={34} color="#34d399" />
+                <div>
+                  مفيش فيديوهات محفوظة لـ بدون نت لسه!
+                  <br />
+                  اختار التصنيف اللي عايز تحمله واضغط تحميل 📴🔥
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', maxWidth: 360 }}>
+                  {OFFLINE_DOWNLOAD_CATEGORIES.map((cat) => (
                     <button
+                      key={cat.id}
                       type="button"
-                      className="btn-secondary"
                       disabled={syncingOffline}
-                      onClick={() => syncFreshOfflinePack(reels, true, 20)}
+                      onClick={() => setOfflineDownloadCategory(cat.id)}
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: 999,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        border:
+                          offlineDownloadCategory === cat.id
+                            ? '1.5px solid #34d399'
+                            : '1px solid rgba(148, 163, 184, 0.3)',
+                        background:
+                          offlineDownloadCategory === cat.id
+                            ? 'rgba(16, 185, 129, 0.28)'
+                            : 'rgba(15, 23, 42, 0.7)',
+                        color: offlineDownloadCategory === cat.id ? '#a7f3d0' : '#cbd5e1'
+                      }}
                     >
-                      <RefreshCw size={14} />{' '}
-                      {syncingOffline ? 'جاري التحميل...' : 'تحميل 20 فيديو 🔄'}
+                      {cat.label}
                     </button>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={syncingOffline}
-                      onClick={() => syncFreshOfflinePack(reels, true, 520)}
-                    >
-                      🚀 تحميل 500+ فيديو (كل الفئات)
-                    </button>
-                  </div>
-                  {offlineStatusMsg && (
-                    <div style={{ fontSize: 13, color: '#6ee7b7', marginTop: 4 }}>{offlineStatusMsg}</div>
-                  )}
-                </>
-              ) : loadingFeed ? (
-                'جاري تحميل فيديوهات جديدة غير مكررة 🎬🔥...'
-              ) : (
-                'مفيش نتائج — جرب كلمة بحث تانية أو اضغط علامة البيت تحت!'
-              )}
-            </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={syncingOffline}
+                    onClick={() => syncFreshOfflinePack(reels, true, 20, offlineDownloadCategory)}
+                  >
+                    <RefreshCw size={14} />{' '}
+                    {syncingOffline ? 'جاري التحميل...' : 'تحميل 20 فيديو 🔄'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={syncingOffline}
+                    onClick={() => syncFreshOfflinePack(reels, true, 520, offlineDownloadCategory)}
+                  >
+                    🚀 تحميل 500+ فيديو
+                  </button>
+                </div>
+                {offlineStatusMsg && (
+                  <div style={{ fontSize: 13, color: '#6ee7b7', marginTop: 4 }}>{offlineStatusMsg}</div>
+                )}
+              </div>
+            ) : loadingFeed ? (
+              <div className="reel-silent-stage" aria-hidden="true" />
+            ) : (
+              <div className="community-empty" style={{ flexDirection: 'column', gap: 12 }}>
+                مفيش نتائج — جرب كلمة بحث تانية أو اضغط علامة البيت تحت!
+              </div>
+            )}
           </div>
         ) : (
           feedItems.map((item, idx) =>
@@ -1832,7 +1992,7 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
                 key={item.key}
                 reel={item.reel}
                 isActive={idx === activeIndex}
-                isPreload={idx === activeIndex + 1 || idx === activeIndex - 1}
+                isPreload={preloadIndices.has(idx)}
                 user={user}
                 isOwner={isOwner}
                 clearScreen={clearScreen}
@@ -1912,9 +2072,9 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
           className="reels-float-btn"
           onClick={() => {
             if (selectedCategory === 'offline' && !activeSearchQuery) {
-              syncFreshOfflinePack(reels, true);
+              syncFreshOfflinePack(reels, true, 20, offlineDownloadCategory);
             } else {
-              loadCategoryReels(selectedCategory, true);
+              loadCategoryReels(selectedCategory, true, null, true);
             }
             scrollToSlide(0);
           }}

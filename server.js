@@ -3033,7 +3033,7 @@ async function fetchYouTubeShortsForQuery(searchQuery, tag, category = 'all', so
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       'Accept-Language': 'ar-EG,ar;q=1.0'
     },
-    signal: AbortSignal.timeout(8000)
+    signal: AbortSignal.timeout(5000)
   });
   if (!r.ok) return [];
   const html = await r.text();
@@ -3106,12 +3106,11 @@ app.get('/api/egyptian-reels', async (req, res) => {
       const mod = PAGE_QUERY_MODIFIERS[pageNum % PAGE_QUERY_MODIFIERS.length] || '';
       const searchVariants = [
         `${searchQuery} shorts${mod}`,
-        `${searchQuery} ريلز${mod}`,
-        `${searchQuery} tiktok shorts`
+        `${searchQuery} ريلز${mod}`
       ];
       const results = await Promise.allSettled(
         searchVariants.map((qv, i) =>
-          fetchYouTubeShortsForQuery(qv, `🔍 ${searchQuery}`, 'search', pageNum % 2 === 1 || i === 2)
+          fetchYouTubeShortsForQuery(qv, `🔍 ${searchQuery}`, 'search', pageNum % 2 === 1 || i === 1)
         )
       );
       const byId = new Map();
@@ -3128,7 +3127,7 @@ app.get('/api/egyptian-reels', async (req, res) => {
       return res.json({ reels: searchList, category: 'search', query: searchQuery, nextPage: pageNum + 1 });
     }
 
-    const batchSize = 4;
+    const batchSize = 2;
     const cycleNum = Math.floor((pageNum * batchSize) / queriesPool.length);
     const modifier = PAGE_QUERY_MODIFIERS[cycleNum % PAGE_QUERY_MODIFIERS.length] || '';
     const sortNewest = cycleNum % 2 === 1;
@@ -3162,7 +3161,7 @@ app.get('/api/egyptian-reels', async (req, res) => {
 
     let pool = [];
     const cached = egyptianPageCache.get(cacheKey);
-    if (!forceRefresh && cached && cached.items.length >= 8 && now - cached.ts < 420000) {
+    if (!forceRefresh && cached && cached.items.length >= 6 && now - cached.ts < 600000) {
       pool = cached.items;
     } else {
       pool = await fetchBatch(0);
@@ -3201,6 +3200,7 @@ app.get('/api/egyptian-reels', async (req, res) => {
 const OFFLINE_VIDEO_CATALOG = [
   {
     id: 'off_sintel_action',
+    category: 'action',
     caption: '⚔️ مشهد أكشن سينمائي بدون نت — ChatEGY Offline',
     authorName: '💥 أكشن بدون نت',
     url: 'https://test-videos.co.uk/vids/sintel/mp4/h264/360/Sintel_360_10s_1MB.mp4',
@@ -3208,6 +3208,7 @@ const OFFLINE_VIDEO_CATALOG = [
   },
   {
     id: 'off_jellyfish',
+    category: 'movies',
     caption: '🌊 أعماق البحر والروقان — بدون نت',
     authorName: '✨ روقان ومزاج',
     url: 'https://test-videos.co.uk/vids/jellyfish/mp4/h264/360/Jellyfish_360_10s_1MB.mp4',
@@ -3215,48 +3216,39 @@ const OFFLINE_VIDEO_CATALOG = [
   },
   {
     id: 'off_bunny_comedy',
+    category: 'comedy',
     caption: '😂 لحظة أنيميشن كوميدية بدون نت — ChatEGY',
     authorName: '😂 كوميدي بدون نت',
     url: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4',
     cors: false
   },
   {
-    id: 'off_flower_nature',
-    caption: '🌸 تفتح الورد بالعرض البطيء — سبحان الله',
-    authorName: '🌿 طبيعة وتأمل',
-    url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-    cors: true
-  },
-  {
     id: 'off_friday_vibes',
+    category: 'music',
     caption: '🎉 أجواء الويك إند والانبساط بدون نت',
-    authorName: '🎬 ترفيه بدون نت',
+    authorName: '🎵 ترفيه وأغاني',
     url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/friday.mp4',
     cors: true
   },
   {
     id: 'off_city_street',
-    caption: '🏙️ شوارع وحياة المدينة — بدون نت',
-    authorName: '🚗 طرق وسفر',
+    category: 'cars',
+    caption: '🏙️ شوارع وطرق المدينة — بدون نت',
+    authorName: '🏎️ عربيات وطرق',
     url: 'https://samplelib.com/lib/preview/mp4/sample-5s.mp4',
     cors: true
   },
   {
-    id: 'off_wildlife_bear',
-    caption: '🐻 عالم الحيوان والبرية بدون نت — ChatEGY',
-    authorName: '🌍 وثائقيات',
-    url: 'https://www.w3schools.com/html/movie.mp4',
-    cors: false
-  },
-  {
     id: 'off_cartoon_fun',
-    caption: '🐰 كرتون خفيف وسريع بدون نت',
-    authorName: '🎨 أنيميشن بدون نت',
+    category: 'anime',
+    caption: '🐰 أنيميشن خفيف وسريع بدون نت',
+    authorName: '⛩️ أنمي وأنيميشن',
     url: 'https://www.w3schools.com/html/mov_bbb.mp4',
     cors: false
   },
   {
     id: 'off_outdoor_300',
+    category: 'movies',
     caption: '🎬 لقطة سينمائية ممتعة بدون نت',
     authorName: '🎬 أفلام بدون نت',
     url: 'https://media.w3.org/2010/05/video/movie_300.mp4',
@@ -3264,22 +3256,23 @@ const OFFLINE_VIDEO_CATALOG = [
   },
   {
     id: 'off_sintel_trailer',
+    category: 'action',
     caption: '🔥 تريلر فيلم أكشن وفانتازيا كامل بدون نت',
-    authorName: '⚔️ أفلام وأكشن',
+    authorName: '💥 أفلام وأكشن',
     url: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
     cors: false
   }
 ];
 
 const OFFLINE_ARCHIVE_CATEGORIES = [
-  { label: '🕌 إسلامي بدون نت', q: 'قران OR تلاوة OR دعاء OR الشعراوي OR المنشاوي OR quran arabic' },
-  { label: '⛩️ أنمي عربي', q: 'انمي عربي OR مترجم عربي OR ناروتو OR ون بيس' },
-  { label: '🏎️ سيارات عربي', q: 'سيارات عربي OR تفحيط OR عربيات مصر' },
-  { label: '⚽ كورة عربي', q: 'اهداف عربي OR محمد صلاح OR الاهلي OR الزمالك OR كورة' },
-  { label: '🎮 جيمنج عربي', q: 'ببجي عربي OR فورتنايت عربي OR ماينكرافت عربي OR جيمنج مصري' },
-  { label: '🎬 أفلام ومقاطع عربي', q: 'افلام مصرية OR مسلسلات مصرية OR عادل امام OR عربي' },
-  { label: '😂 كوميدي مصري', q: 'كوميديا مصرية OR ضحك مصري OR مقالب مصرية OR نكت' },
-  { label: '🎵 أغاني وأناشيد عربي', q: 'اغاني مصرية OR اناشيد عربية OR اغاني عربي' }
+  { id: 'anime', label: '⛩️ أنمي عربي', q: 'انمي عربي OR مترجم عربي OR ناروتو OR ون بيس' },
+  { id: 'cars', label: '🏎️ سيارات عربي', q: 'سيارات عربي OR تفحيط OR عربيات مصر' },
+  { id: 'football', label: '⚽ كورة عربي', q: 'اهداف عربي OR محمد صلاح OR الاهلي OR الزمالك OR كورة' },
+  { id: 'gaming', label: '🎮 جيمنج عربي', q: 'ببجي عربي OR فورتنايت عربي OR ماينكرافت عربي OR جيمنج مصري' },
+  { id: 'movies', label: '🎬 أفلام ومقاطع عربي', q: 'افلام مصرية OR مسلسلات مصرية OR عادل امام OR عربي' },
+  { id: 'action', label: '💥 أكشن عربي', q: 'اكشن عربي OR قتال OR مشاهد اكشن OR افلام اكشن' },
+  { id: 'comedy', label: '😂 كوميدي مصري', q: 'كوميديا مصرية OR ضحك مصري OR مقالب مصرية OR نكت' },
+  { id: 'music', label: '🎵 أغاني عربي', q: 'اغاني مصرية OR مهرجانات مصرية OR اغاني عربي' }
 ];
 
 const OFFLINE_SAFE_BLOCKLIST = /nsfw|porn|sex|xxx|gore|nude|hentai|poop|balls|fuck|shit|bitch|dick|pussy|18\+|2 girls|1 cup|n-word|nigg|kill|murder|blood/i;
@@ -3294,16 +3287,22 @@ function cacheDynamicOfflineUrl(id, url) {
   dynamicOfflineUrlMap.set(id, { url, addedAt: Date.now() });
 }
 
-async function fetchArchiveOfflineBatch(excludeSet, targetCount = 16) {
-  const pickedCats = OFFLINE_ARCHIVE_CATEGORIES.slice()
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 4);
+async function fetchArchiveOfflineBatch(excludeSet, targetCount = 16, categoryId = 'all') {
+  const matchedCat =
+    categoryId && categoryId !== 'all'
+      ? OFFLINE_ARCHIVE_CATEGORIES.find((c) => c.id === categoryId)
+      : null;
+  const pickedCats = matchedCat
+    ? [matchedCat]
+    : OFFLINE_ARCHIVE_CATEGORIES.slice()
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 4);
 
   const searchResults = await Promise.allSettled(
     pickedCats.map(async (cat) => {
       const randomPage = 1 + Math.floor(Math.random() * 8);
       const lucene = `mediatype:movies AND format:MPEG4 AND item_size:[150000 TO 3800000] AND (${cat.q}) AND NOT (nsfw OR porn OR sex OR xxx OR gore OR nude OR hentai)`;
-      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(lucene)}&fl[]=identifier,title&rows=10&page=${randomPage}&output=json`;
+      const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(lucene)}&fl[]=identifier,title&rows=${matchedCat ? 18 : 10}&page=${randomPage}&output=json`;
       const r = await fetch(url, { signal: AbortSignal.timeout(6500) });
       if (!r.ok) return [];
       const j = await r.json().catch(() => ({}));
@@ -3316,11 +3315,12 @@ async function fetchArchiveOfflineBatch(excludeSet, targetCount = 16) {
           if (OFFLINE_SAFE_BLOCKLIST.test(`${ident} ${title}`)) return false;
           return true;
         })
-        .slice(0, 5)
+        .slice(0, matchedCat ? 14 : 5)
         .map((d) => ({
           identifier: String(d.identifier).trim(),
           title: String(d.title || d.identifier).trim().slice(0, 80),
-          authorName: cat.label
+          authorName: cat.label,
+          category: cat.id
         }));
     })
   );
@@ -3355,6 +3355,7 @@ async function fetchArchiveOfflineBatch(excludeSet, targetCount = 16) {
       cacheDynamicOfflineUrl(id, directDownload);
       return {
         id,
+        category: cand.category,
         caption: `${cand.title} — ChatEGY Offline`,
         authorName: cand.authorName,
         downloadUrl: `/api/offline-video?id=${encodeURIComponent(id)}&arc=${encodeURIComponent(`${cand.identifier}/${mp4.name}`)}`,
@@ -3375,6 +3376,11 @@ async function fetchArchiveOfflineBatch(excludeSet, targetCount = 16) {
 app.get('/api/offline-pack', async (req, res) => {
   try {
     const excludeRaw = String(req.query?.exclude || '');
+    const rawCat = String(req.query?.category || 'all').trim().toLowerCase();
+    const categoryId =
+      rawCat !== 'islamic' && OFFLINE_ARCHIVE_CATEGORIES.some((c) => c.id === rawCat)
+        ? rawCat
+        : 'all';
     const count = Math.min(24, Math.max(4, Number(req.query?.count || 16) || 16));
     const excludeSet = new Set(
       excludeRaw
@@ -3383,12 +3389,18 @@ app.get('/api/offline-pack', async (req, res) => {
         .filter(Boolean)
     );
 
-    const dynamicList = await fetchArchiveOfflineBatch(excludeSet, count).catch(() => []);
-    const curatedFresh = OFFLINE_VIDEO_CATALOG.filter((v) => !excludeSet.has(v.id))
+    const dynamicList = await fetchArchiveOfflineBatch(excludeSet, count, categoryId).catch(() => []);
+    const catalogPool =
+      categoryId === 'all'
+        ? OFFLINE_VIDEO_CATALOG
+        : OFFLINE_VIDEO_CATALOG.filter((v) => v.category === categoryId);
+    const curatedFresh = (catalogPool.length > 0 ? catalogPool : OFFLINE_VIDEO_CATALOG)
+      .filter((v) => !excludeSet.has(v.id))
       .sort(() => Math.random() - 0.5)
       .slice(0, Math.max(2, count - dynamicList.length))
       .map((v) => ({
         id: v.id,
+        category: v.category,
         caption: v.caption,
         authorName: v.authorName,
         downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
@@ -3397,24 +3409,28 @@ app.get('/api/offline-pack', async (req, res) => {
 
     const combined = [...dynamicList, ...curatedFresh];
     if (combined.length === 0) {
-      const fallback = OFFLINE_VIDEO_CATALOG.slice()
+      const fallbackPool = catalogPool.length > 0 ? catalogPool : OFFLINE_VIDEO_CATALOG;
+      const fallback = fallbackPool
+        .slice()
         .sort(() => Math.random() - 0.5)
         .slice(0, 6)
         .map((v) => ({
           id: v.id,
+          category: v.category,
           caption: v.caption,
           authorName: v.authorName,
           downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
           directUrl: v.cors ? v.url : ''
         }));
-      return res.json({ videos: fallback });
+      return res.json({ videos: fallback, category: categoryId });
     }
-    return res.json({ videos: combined.slice(0, count) });
+    return res.json({ videos: combined.slice(0, count), category: categoryId });
   } catch (err) {
     console.error('Offline pack error:', err);
     return res.json({
       videos: OFFLINE_VIDEO_CATALOG.slice(0, 6).map((v) => ({
         id: v.id,
+        category: v.category,
         caption: v.caption,
         authorName: v.authorName,
         downloadUrl: `/api/offline-video?id=${encodeURIComponent(v.id)}`,
