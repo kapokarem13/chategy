@@ -1255,10 +1255,11 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
       }));
     }
     const merged = selectedCategory === 'all' ? [...reels, ...categoryReels] : [...categoryReels];
+    const hideAds = typeof window !== 'undefined' && Boolean(window.__chategyAdFree);
     const out = [];
     merged.forEach((r, idx) => {
       out.push({ kind: 'reel', key: `${r.id || r.videoId}-${idx}`, reel: r });
-      if (idx % 2 === 0) {
+      if (!hideAds && idx % 2 === 0) {
         out.push({ kind: 'ad', key: `ad-${selectedCategory}-${idx}` });
       }
     });

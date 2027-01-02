@@ -36,6 +36,23 @@ import { INSTAPAY_NUMBER } from './DonationsModal.jsx';
 
 export const CREDIT_PLANS = [
   {
+    id: 'no_ads_40',
+    name: 'إزالة الإعلانات (شهرياً) 🚫',
+    priceEgp: 40,
+    credits: 100,
+    isMonthly: true,
+    perks: 'إزالة كل الإعلانات من التطبيق والريلز والمتاجر لمدة شهر كامل + 100 كريدت هدية!'
+  },
+  {
+    id: 'vip_chat_100',
+    name: 'لقب واسم VIP في الشات (شهرياً) 👑',
+    priceEgp: 100,
+    credits: 200,
+    isMonthly: true,
+    popular: true,
+    perks: 'إزالة كل الإعلانات + تاج 👑 VIP دهبي + اسم ملون ومميز في الشات العام وكل الغرف والمتاجر لمدة شهر + 200 كريدت!'
+  },
+  {
     id: 'starter_100',
     name: 'باقة البداية',
     priceEgp: 100,

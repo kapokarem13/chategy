@@ -1,6 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 export default function AdBannerSlot({ slotKey = 'home', height = 115, style = {} }) {
+  const [adFree, setAdFree] = useState(() =>
+    typeof window !== 'undefined' ? Boolean(window.__chategyAdFree) : false
+  );
+
+  useEffect(() => {
+    const sync = () => setAdFree(Boolean(window.__chategyAdFree));
+    window.addEventListener('chategy-plan-updated', sync);
+    sync();
+    return () => window.removeEventListener('chategy-plan-updated', sync);
+  }, []);
+
+  if (adFree) return null;
+
   return (
     <div
       className="chategy-ad-banner-card"

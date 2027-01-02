@@ -121,13 +121,16 @@ service cloud.firestore {
     function isValidPlan(plan) {
       return plan is string && plan in [
         'free',
+        'no_ads_40', 'vip_chat_100',
         'starter_50', 'pro_100', 'creator_500', 'vip_1000',
         'starter_100', 'pro_500', 'creator_1000', 'vip_1500', 'lifetime_5000'
       ];
     }
 
     function isValidPaidPlan(planId, amountEgp, credits) {
-      return (planId == 'starter_100' && amountEgp == 100 && credits == 1500)
+      return (planId == 'no_ads_40' && amountEgp == 40 && credits == 100)
+        || (planId == 'vip_chat_100' && amountEgp == 100 && credits == 200)
+        || (planId == 'starter_100' && amountEgp == 100 && credits == 1500)
         || (planId == 'pro_500' && amountEgp == 500 && credits == 9000)
         || (planId == 'creator_1000' && amountEgp == 1000 && credits == 22000)
         || (planId == 'vip_1500' && amountEgp == 1500 && credits == 45000)

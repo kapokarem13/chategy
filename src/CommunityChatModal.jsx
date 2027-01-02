@@ -1697,7 +1697,11 @@ export default function CommunityChatModal({
     setSending(true);
     setErrorMsg('');
 
-    const safeName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 60) || 'مستخدم';
+    const rawDisplayName = String(user.displayName || 'مستخدم ChatEGY').trim().slice(0, 50) || 'مستخدم';
+    const isVipSenderSelf = !isOwner && typeof window !== 'undefined' && Boolean(window.__chategyVipChat);
+    const safeName = isVipSenderSelf
+      ? `👑 VIP • ${rawDisplayName}`.slice(0, 60)
+      : rawDisplayName;
     const safePhoto =
       typeof user.photoURL === 'string' && user.photoURL.startsWith('https://')
         ? user.photoURL.slice(0, 512)
@@ -1896,30 +1900,56 @@ export default function CommunityChatModal({
               )}
               <div className="community-bubble">
                 <div className="community-bubble-head">
-                  <span
-                    className={`community-sender-name ${!m.isAi && m.senderId ? 'clickable-profile-name' : ''}`}
-                    onClick={() =>
-                      !m.isAi &&
-                      m.senderId &&
-                      setViewingProfile({
-                        uid: m.senderId,
-                        name: m.senderName,
-                        photo: m.senderPhoto || ''
-                      })
-                    }
-                  >
-                    {m.senderName}
-                    {m.isOwner && !m.isAi && (
-                      <span className="community-dev-badge">
-                        <Crown size={11} /> المطوّر
+                  {(() => {
+                    const isVipSender =
+                      !m.isAi && !m.isOwner && String(m.senderName || '').startsWith('👑 VIP • ');
+                    const displaySenderName = isVipSender
+                      ? String(m.senderName).replace(/^👑 VIP • /, '')
+                      : m.senderName;
+                    return (
+                      <span
+                        className={`community-sender-name ${!m.isAi && m.senderId ? 'clickable-profile-name' : ''}`}
+                        style={
+                          isVipSender
+                            ? { color: '#fde047', textShadow: '0 0 12px rgba(250, 204, 21, 0.7)', fontWeight: 900 }
+                            : undefined
+                        }
+                        onClick={() =>
+                          !m.isAi &&
+                          m.senderId &&
+                          setViewingProfile({
+                            uid: m.senderId,
+                            name: displaySenderName,
+                            photo: m.senderPhoto || ''
+                          })
+                        }
+                      >
+                        {displaySenderName}
+                        {m.isOwner && !m.isAi && (
+                          <span className="community-dev-badge">
+                            <Crown size={11} /> المطوّر
+                          </span>
+                        )}
+                        {isVipSender && (
+                          <span
+                            className="community-dev-badge"
+                            style={{
+                              background: 'linear-gradient(90deg, #f59e0b, #eab308)',
+                              color: '#1c1917',
+                              boxShadow: '0 0 12px rgba(250, 204, 21, 0.55)'
+                            }}
+                          >
+                            <Crown size={11} /> VIP
+                          </span>
+                        )}
+                        {m.isAi && (
+                          <span className="community-ai-badge">
+                            <Sparkles size={10} /> ذكاء اصطناعي
+                          </span>
+                        )}
                       </span>
-                    )}
-                    {m.isAi && (
-                      <span className="community-ai-badge">
-                        <Sparkles size={10} /> ذكاء اصطناعي
-                      </span>
-                    )}
-                  </span>
+                    );
+                  })()}
                   {canAddFriend && (
                     <button
                       type="button"

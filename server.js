@@ -1170,6 +1170,8 @@ async function sendTelegramAlert({ caption, imageBase64 = '', mimeType = 'image/
 
 function resolveCreditsForOrder(planId, expectedAmountEgp) {
   const amt = Math.trunc(Number(expectedAmountEgp) || 0);
+  if (planId === 'no_ads_40' && amt === 40) return 100;
+  if (planId === 'vip_chat_100' && amt === 100) return 200;
   if (planId === 'starter_100' && amt === 100) return 1500;
   if (planId === 'pro_500' && amt === 500) return 9000;
   if (planId === 'creator_1000' && amt === 1000) return 22000;

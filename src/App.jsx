@@ -459,6 +459,19 @@ export default function App() {
   );
 
   useEffect(() => {
+    const plan = String(quota?.plan || 'free');
+    const adFree = Boolean(
+      isOwner || plan === 'no_ads_40' || plan === 'vip_chat_100' || plan === 'lifetime_5000'
+    );
+    const vipChat = Boolean(plan === 'vip_chat_100' || plan === 'lifetime_5000');
+    if (typeof window !== 'undefined') {
+      window.__chategyAdFree = adFree;
+      window.__chategyVipChat = vipChat;
+      window.dispatchEvent(new Event('chategy-plan-updated'));
+    }
+  }, [isOwner, quota?.plan]);
+
+  useEffect(() => {
     liveVoiceOpenRef.current = liveVoiceOpen;
   }, [liveVoiceOpen]);
 
