@@ -59,7 +59,7 @@ export default function WatchReelsTogether({
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [reels, setReels] = useState([]);
   const [egyptianReels, setEgyptianReels] = useState([]);
-  const [hiddenKey, setHiddenKey] = useState('');
+  const [joinedParty, setJoinedParty] = useState(false);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showChat, setShowChat] = useState(true);
@@ -203,9 +203,16 @@ export default function WatchReelsTogether({
     return unique.length > 0 ? unique : FALLBACK_REELS;
   }, [reels, egyptianReels, selectedCategory]);
 
+  useEffect(() => {
+    setJoinedParty(false);
+  }, [docId, collectionName]);
+
+  useEffect(() => {
+    if (forceOpen) setJoinedParty(true);
+  }, [forceOpen]);
+
   const partyKey = party ? `${party.videoId}_${party.updatedAt}` : '';
-  const isHidden = Boolean(partyKey && hiddenKey === partyKey);
-  const isVisible = Boolean((party && !isHidden) || forceOpen);
+  const isVisible = Boolean(forceOpen || (party && joinedParty));
   const interactionKey =
     party?.videoId && /^[A-Za-z0-9_-]{11}$/.test(party.videoId) ? `yt_${party.videoId}` : '';
 
@@ -282,7 +289,7 @@ export default function WatchReelsTogether({
         updatedByName: safeName,
         updatedAt: Date.now()
       });
-      setHiddenKey('');
+      setJoinedParty(true);
     } catch (err) {
       console.warn('Watch party update error:', err);
     }
@@ -322,14 +329,14 @@ export default function WatchReelsTogether({
   }, [isVisible, partyKey, party?.videoId, playlist]);
 
   if (!party && !forceOpen) return null;
-  if (party && isHidden && !forceOpen) {
+  if (party && !isVisible) {
     return (
       <div className="watch-party-mini-bar">
-        <span>🎬 صاحبك فاتح ريلز سوا دلوقتي</span>
+        <span>🎬 ريلز سوا شغالة دلوقتي</span>
         <button
           type="button"
           className="community-match-action accept"
-          onClick={() => setHiddenKey('')}
+          onClick={() => setJoinedParty(true)}
         >
           شوف معاه 🎬
         </button>
@@ -437,6 +444,7 @@ export default function WatchReelsTogether({
 
   const stopForEveryone = async (e) => {
     e?.stopPropagation();
+    setJoinedParty(false);
     try {
       await deleteDoc(doc(db, collectionName, docId, 'watchParty', 'active'));
     } catch {
@@ -447,7 +455,7 @@ export default function WatchReelsTogether({
 
   const handleBackToChat = (e) => {
     e?.stopPropagation();
-    setHiddenKey(partyKey);
+    setJoinedParty(false);
     onCloseLocal?.();
   };
 
