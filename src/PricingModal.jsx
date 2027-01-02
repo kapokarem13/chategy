@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   Coins,
   Copy,
   CreditCard,
   Crown,
+  Diamond,
+  Flame,
   Heart,
   Lock,
   Minus,
@@ -14,7 +17,9 @@ import {
   Sparkles,
   Tv,
   Upload,
-  X
+  Wallet,
+  X,
+  Zap
 } from 'lucide-react';
 import {
   addDoc,
@@ -368,107 +373,162 @@ export default function PricingModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal pricing-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="pricing-head">
-          <div className="pricing-title">
-            <Coins size={20} color="#67e8f9" />
-            <h3>شحن الكريدت والإعلانات — شات إيجي</h3>
-          </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="pricing-balance">
-          <span>
-            رصيدك الحالي:{' '}
-            <strong>{quota?.isUnlimited ? 'غير محدود ∞ (حساب المطوّر)' : `${quota?.credits || 0} كريدت`}</strong>
+    <div className="modal-backdrop cyber-pricing-backdrop" onClick={onClose}>
+      <div className="modal pricing-modal cyber-pricing-modal" dir="rtl" onClick={(e) => e.stopPropagation()}>
+        {/* Top Bar: Wallet | Title | Back */}
+        <div className="pr-topbar">
+          <span className="pr-circle-ico gold">
+            <Wallet size={18} />
           </span>
-          <small>الرسالة = 10 كريدت • صورة AI = 25 كريدت • فيديو AI = 50 كريدت</small>
-        </div>
-
-        {/* Rewarded Video Ad Banner */}
-        <div className="reward-ad-banner">
-          <div>
-            <strong>🎬 كريدت مجاني بمشاهدة فيديو إعلاني</strong>
-            <small>
-              شاهد فيديو قصير واحصل فوراً على <strong>+10 كريدت</strong> مجاناً
-              {typeof quota?.adsWatchedToday === 'number' && quota.adsWatchedToday > 0
-                ? ` (شاهدت ${quota.adsWatchedToday} إعلان اليوم — بلا حدود!)`
-                : ' (بلا حدود يومياً!)'}
-            </small>
+          <div className="pr-title-center">
+            <h3>شحن الكريدت والباقات</h3>
+            <span>شحن سريع • آمن • بأسعار مميزة</span>
           </div>
-          <button
-            type="button"
-            className="wb-next-btn"
-            onClick={() => {
-              onClose?.();
-              onOpenRewardAd?.();
-            }}
-          >
-            <Tv size={14} /> شاهد فيديو (+10)
+          <button type="button" className="pr-circle-ico" onClick={onClose} aria-label="رجوع">
+            <ArrowRight size={18} />
           </button>
         </div>
 
-        {isOwner && (
-          <div className="pricing-tabs">
+        <div className="pr-scroll-body">
+          {/* Neon Hero Card */}
+          <div className="pr-hero-card">
+            <div className="pr-hero-text">
+              <strong>زيد رصيدك الآن</strong>
+              <span>واستمتع بكل مميزات</span>
+              <em className="pr-hero-brand">ChatEGY</em>
+            </div>
+            <div className="pr-hero-visual" aria-hidden="true">
+              <Crown size={28} className="pr-v-crown" />
+              <div className="pr-v-wallet">
+                <Wallet size={36} />
+                <span>ChatEGY</span>
+              </div>
+              <Diamond size={18} className="pr-v-gem1" />
+              <Coins size={22} className="pr-v-coins" />
+            </div>
+          </div>
+
+          {/* Current Balance Neon Card */}
+          <div className="pr-balance-card">
+            <div className="pr-bal-info">
+              <span className="pr-bal-label">
+                <Zap size={13} color="#facc15" /> رصيدك الحالي
+              </span>
+              <strong className="pr-bal-val">
+                {quota?.isUnlimited ? '∞ غير محدود' : `${quota?.credits || 0} كريدت`}
+              </strong>
+              <small>الرسالة = 10 كريدت • صورة AI = 25 كريدت • فيديو AI = 50 كريدت</small>
+            </div>
+            <div className="pr-bal-emblem">
+              <Crown size={18} color="#fde047" />
+              <Diamond size={26} color="#c084fc" />
+            </div>
+          </div>
+
+          {/* Rewarded Video Ad Banner (kept intact!) */}
+          <div className="reward-ad-banner pr-neon-banner">
+            <div>
+              <strong>🎬 كريدت مجاني بمشاهدة فيديو إعلاني</strong>
+              <small>
+                شاهد فيديو قصير واحصل فوراً على <strong>+10 كريدت</strong> مجاناً
+                {typeof quota?.adsWatchedToday === 'number' && quota.adsWatchedToday > 0
+                  ? ` (شاهدت ${quota.adsWatchedToday} إعلان اليوم — بلا حدود!)`
+                  : ' (بلا حدود يومياً!)'}
+              </small>
+            </div>
             <button
               type="button"
-              className={`wb-btn ${tab === 'shop' ? 'active' : ''}`}
-              onClick={() => setTab('shop')}
+              className="wb-next-btn"
+              onClick={() => {
+                onClose?.();
+                onOpenRewardAd?.();
+              }}
             >
-              <Crown size={14} /> الكريدت والباقات
-            </button>
-            <button
-              type="button"
-              className={`wb-btn ${tab === 'admin' ? 'active' : ''}`}
-              onClick={() => setTab('admin')}
-            >
-              <ShieldCheck size={14} /> لوحة المطوّر ({requests.filter((r) => r.status === 'pending').length} طلب)
+              <Tv size={14} /> شاهد فيديو (+10)
             </button>
           </div>
-        )}
 
-        {tab === 'shop' ? (
-          <>
+          {isOwner && (
             <div className="pricing-tabs">
               <button
                 type="button"
-                className={`wb-btn ${purchaseType === 'extra' ? 'active' : ''}`}
-                onClick={() => setPurchaseType('extra')}
+                className={`wb-btn ${tab === 'shop' ? 'active' : ''}`}
+                onClick={() => setTab('shop')}
               >
-                <Coins size={14} /> كريدت زيادة (100 بـ 10 ج.م)
+                <Crown size={14} /> الكريدت والباقات
               </button>
               <button
                 type="button"
-                className={`wb-btn ${purchaseType === 'plans' ? 'active' : ''}`}
-                onClick={() => setPurchaseType('plans')}
+                className={`wb-btn ${tab === 'admin' ? 'active' : ''}`}
+                onClick={() => setTab('admin')}
               >
-                <Crown size={14} /> الباقات الكبيرة (100 – 5000 ج.م)
+                <ShieldCheck size={14} /> لوحة المطوّر ({requests.filter((r) => r.status === 'pending').length} طلب)
               </button>
             </div>
+          )}
 
-            {purchaseType === 'extra' ? (
-              <div className="extra-credits-box">
-                <div className="extra-credits-head">
-                  <strong>شراء كريدت زيادة مباشرة (بدون اشتراك أو باقة)</strong>
-                  <span>كل 100 كريدت = 10 جنيه مصري فقط • بيتضافوا فوق رصيدك فوراً!</span>
-                </div>
+          {tab === 'shop' ? (
+            <>
+              <div className="pr-section-divider">
+                <span className="pr-div-line" />
+                <strong>
+                  <Diamond size={15} color="#c084fc" /> باقات الشحن
+                </strong>
+                <span className="pr-div-line" />
+              </div>
 
-                <div className="extra-presets">
-                  {EXTRA_PRESETS.map((p) => (
-                    <button
-                      key={p.units}
-                      type="button"
-                      className={`extra-preset-btn ${extraUnits === p.units ? 'active' : ''}`}
-                      onClick={() => setExtraUnits(p.units)}
-                    >
-                      <strong>+{p.credits} كريدت</strong>
-                      <span>{p.priceEgp} ج.م</span>
-                    </button>
-                  ))}
-                </div>
+              <div className="pricing-tabs">
+                <button
+                  type="button"
+                  className={`wb-btn ${purchaseType === 'extra' ? 'active' : ''}`}
+                  onClick={() => setPurchaseType('extra')}
+                >
+                  <Coins size={14} /> كريدت زيادة (100 بـ 10 ج.م)
+                </button>
+                <button
+                  type="button"
+                  className={`wb-btn ${purchaseType === 'plans' ? 'active' : ''}`}
+                  onClick={() => setPurchaseType('plans')}
+                >
+                  <Crown size={14} /> الباقات الكبيرة (100 – 5000 ج.م)
+                </button>
+              </div>
+
+              {purchaseType === 'extra' ? (
+                <div className="extra-credits-box pr-extra-wrap">
+                  <div className="pr-presets-grid">
+                    {EXTRA_PRESETS.slice().reverse().map((p) => {
+                      const isPopular = p.credits === 500;
+                      const isSelected = extraUnits === p.units;
+                      return (
+                        <button
+                          key={p.units}
+                          type="button"
+                          className={`pr-pack-card ${isPopular ? 'popular' : ''} ${isSelected ? 'selected' : ''}`}
+                          onClick={() => setExtraUnits(p.units)}
+                        >
+                          {isPopular && (
+                            <span className="pr-popular-tag">
+                              <Flame size={11} /> الأكثر طلباً
+                            </span>
+                          )}
+                          <div className="pr-pack-row">
+                            <div className="pr-pack-meta">
+                              <strong>+{p.credits} كريدت</strong>
+                              <span>{p.priceEgp} ج.م</span>
+                            </div>
+                            <div className="pr-pack-ico">
+                              <Coins size={24} color="#facc15" />
+                              <Diamond size={18} color="#c084fc" />
+                            </div>
+                          </div>
+                          <span className={`pr-pack-cta ${isPopular ? 'gold' : ''}`}>
+                            <Zap size={12} /> {isSelected ? 'مختار ✓' : 'شحن الآن'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
                 <div className="extra-stepper">
                   <button
@@ -706,6 +766,13 @@ export default function PricingModal({
             )}
           </div>
         )}
+
+          <div className="pr-footer">
+            <Crown size={18} color="#facc15" style={{ filter: 'drop-shadow(0 0 10px rgba(250,204,21,0.9))' }} />
+            <strong>ChatEGY</strong>
+            <span>المجتمع الأول في عالم الترفيه والمحادثات</span>
+          </div>
+        </div>
       </div>
     </div>
   );
