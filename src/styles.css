@@ -10729,3 +10729,177 @@ body,
   font-size: 0.72rem;
   color: rgba(203, 213, 225, 0.78);
 }
+
+/* ===== Cyber Neon Public & Community Chat UI ===== */
+.community-chat-modal {
+  background: radial-gradient(circle at 20% 8%, rgba(168, 85, 247, 0.28), transparent 45%),
+    radial-gradient(circle at 85% 45%, rgba(99, 102, 241, 0.18), transparent 45%),
+    radial-gradient(circle at 50% 95%, rgba(139, 92, 246, 0.24), transparent 45%),
+    #060714 !important;
+}
+
+.community-app-header {
+  background: rgba(8, 7, 26, 0.92) !important;
+  border-bottom: 1.5px solid rgba(168, 85, 247, 0.42) !important;
+  box-shadow: 0 4px 24px rgba(124, 58, 237, 0.25);
+  backdrop-filter: blur(14px);
+}
+
+.community-header-title {
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 0 14px rgba(192, 132, 252, 0.45);
+}
+
+.community-header-sub {
+  display: block;
+  font-size: 0.7rem;
+  color: rgba(203, 213, 225, 0.78);
+  margin-top: 1px;
+}
+
+.community-mobile-menu-btn,
+.community-back-btn {
+  border-radius: 999px !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.68) !important;
+  background: rgba(24, 14, 58, 0.85) !important;
+  color: #f3e8ff !important;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.35);
+}
+
+.community-top-tool-btn {
+  border-radius: 999px !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.58) !important;
+  background: rgba(22, 14, 54, 0.86) !important;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.28);
+}
+
+/* Dismissible Neon Welcome Banner */
+.cyber-pub-welcome-banner {
+  margin: 8px 12px 2px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.42), rgba(20, 14, 52, 0.92), rgba(124, 58, 237, 0.38));
+  border: 1.5px solid rgba(192, 132, 252, 0.72);
+  box-shadow: 0 0 22px rgba(168, 85, 247, 0.28);
+  flex-shrink: 0;
+}
+
+.cyber-pub-welcome-ico {
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+
+.cyber-pub-welcome-text {
+  flex: 1;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cyber-pub-welcome-text strong {
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.cyber-pub-welcome-text span {
+  font-size: 0.72rem;
+  color: rgba(233, 213, 255, 0.88);
+}
+
+.cyber-pub-welcome-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  background: rgba(15, 10, 36, 0.7);
+  color: #e9d5ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Neon Chat Messages & Glowing Ringed Avatars */
+.community-messages {
+  background: transparent !important;
+  padding: 10px 12px !important;
+  gap: 12px !important;
+}
+
+.community-avatar {
+  border: 2px solid #c084fc !important;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.65) !important;
+}
+
+.community-bubble {
+  background: linear-gradient(155deg, rgba(24, 16, 58, 0.9), rgba(11, 10, 30, 0.94)) !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.58) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 4px 20px rgba(124, 58, 237, 0.18), inset 0 0 16px rgba(139, 92, 246, 0.12) !important;
+  padding: 10px 13px !important;
+}
+
+.community-msg.mine .community-bubble {
+  background: linear-gradient(155deg, rgba(88, 28, 135, 0.52), rgba(22, 14, 52, 0.95)) !important;
+  border-color: rgba(216, 180, 254, 0.78) !important;
+  box-shadow: 0 4px 22px rgba(168, 85, 247, 0.3) !important;
+}
+
+.community-msg.ai .community-bubble {
+  background: linear-gradient(155deg, rgba(14, 116, 144, 0.35), rgba(15, 16, 44, 0.95)) !important;
+  border-color: rgba(56, 189, 248, 0.72) !important;
+  box-shadow: 0 4px 22px rgba(56, 189, 248, 0.25) !important;
+}
+
+.community-sender {
+  font-weight: 800 !important;
+  color: #38bdf8 !important;
+}
+
+.community-msg.mine .community-sender {
+  color: #facc15 !important;
+}
+
+.community-owner-badge {
+  background: linear-gradient(135deg, #7c3aed, #a855f7) !important;
+  color: #fde047 !important;
+  border: 1px solid rgba(250, 204, 21, 0.65) !important;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.6) !important;
+}
+
+.community-bubble-text {
+  color: #f8fafc !important;
+  line-height: 1.55 !important;
+}
+
+/* Neon Bottom Chat Input Bar */
+.community-input-bar {
+  background: rgba(8, 7, 26, 0.94) !important;
+  border-top: 1.5px solid rgba(168, 85, 247, 0.45) !important;
+  box-shadow: 0 -6px 24px rgba(124, 58, 237, 0.22);
+  padding: 9px 12px calc(env(safe-area-inset-bottom, 0px) + 9px) !important;
+}
+
+.community-input-bar input,
+.community-input-bar textarea,
+.community-input {
+  background: rgba(16, 14, 42, 0.92) !important;
+  border: 1.5px solid rgba(168, 85, 247, 0.58) !important;
+  border-radius: 999px !important;
+  color: #fff !important;
+}
+
+.community-send-btn {
+  background: linear-gradient(135deg, #7c3aed, #a855f7, #ec4899) !important;
+  border: 1.5px solid rgba(232, 121, 249, 0.8) !important;
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.65) !important;
+  border-radius: 50% !important;
+}

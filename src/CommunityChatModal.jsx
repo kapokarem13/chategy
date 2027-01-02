@@ -138,6 +138,7 @@ export default function CommunityChatModal({
   const [gamingHubOpen, setGamingHubOpen] = useState(initialSection === 'gaming');
   const [voiceRoom, setVoiceRoom] = useState('lounge');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [welcomeBannerOpen, setWelcomeBannerOpen] = useState(true);
   const [friendWatchPartyOpen, setFriendWatchPartyOpen] = useState(false);
 
   const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }
@@ -2094,6 +2095,9 @@ export default function CommunityChatModal({
             </button>
             <div className="community-app-title-wrap">
               <h3 className="community-header-title">{activeRoomTitle}</h3>
+              {section === 'public' && (
+                <span className="community-header-sub">تحدث مع الجميع في كل المواضيع</span>
+              )}
             </div>
           </div>
 
