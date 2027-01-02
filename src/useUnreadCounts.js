@@ -1,15 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { loadLastSeenMap } from './unreadTracker';
+import { initDeviceNotificationPermission, sendDeviceNotification } from './deviceNotifications';
 
 /**
- * Live WhatsApp-style unread & activity counters for Home Dashboard & Bottom Navigation.
- * Uses the EXACT same localStorage keys as CommunityChatModal & GroupChatPanel:
- *   - Public Chat: 'public'
- *   - Gaming Room: 'gaming:<roomId>'
- *   - Friend Chat: 'friend:<chatId>'
- *   - Group / Study Room: 'group:<groupId>'
+ * Live WhatsApp-style unread & activity counters + real-time device notifications
+ * for Public Chat, Gaming Rooms, Friends DMs, Friend Requests, Groups, and Matchmaking.
  */
 export function useUnreadCounts(user) {
   const [seenTick, setSeenTick] = useState(0);
@@ -20,6 +17,26 @@ export function useUnreadCounts(user) {
   const [matchWaiting, setMatchWaiting] = useState(0);
   const [voiceActive, setVoiceActive] = useState(0);
   const [groupDocs, setGroupDocs] = useState([]);
+
+  const bootTimeRef = useRef(Date.now());
+  const notifiedIdsRef = useRef(new Set());
+
+  const notifyOnce = (key, payload) => {
+    if (!key || notifiedIdsRef.current.has(key)) return;
+    notifiedIdsRef.current.add(key);
+    if (notifiedIdsRef.current.size > 400) {
+      const first = notifiedIdsRef.current.values().next().value;
+      if (first) notifiedIdsRef.current.delete(first);
+    }
+    sendDeviceNotification(payload);
+  };
+
+  useEffect(() => {
+    if (user) {
+      bootTimeRef.current = Date.now();
+      initDeviceNotificationPermission();
+    }
+  }, [user?.uid]);
 
   useEffect(() => {
     const bump = () => setSeenTick((t) => t + 1);
@@ -40,7 +57,24 @@ export function useUnreadCounts(user) {
     const q = query(collection(db, 'communityMessages'), orderBy('createdAt', 'desc'), limit(80));
     const unsub = onSnapshot(
       q,
-      (snap) => setPublicMsgs(snap.docs.map((d) => d.data())),
+      (snap) => {
+        const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setPublicMsgs(docs);
+        for (const m of docs) {
+          if (!m || m.senderId === user.uid || m.isAi) continue;
+          const ts = Number(m.createdAt || 0);
+          if (ts <= bootTimeRef.current) continue;
+          const rawRoom = String(m.room || 'general');
+          const sender = String(m.senderName || 'مستخدم ChatEGY').trim();
+          const body = String(m.text || (m.imageData ? '📷 صورة جديدة' : m.audioData ? '🎤 رسالة صوتية' : 'رسالة جديدة')).trim();
+          const isGeneral = rawRoom === 'general' || rawRoom === 'public';
+          notifyOnce(`pub_${m.id}`, {
+            title: isGeneral ? `💬 الشات العام • ${sender}` : `🎮 غرفة ${rawRoom.replace(/^gaming:/, '')} • ${sender}`,
+            body,
+            tag: `chategy-${rawRoom}`
+          });
+        }
+      },
       () => {}
     );
     return () => unsub();
@@ -59,7 +93,20 @@ export function useUnreadCounts(user) {
     );
     const unsub = onSnapshot(
       q,
-      (snap) => setIncomingReqs(snap.size),
+      (snap) => {
+        setIncomingReqs(snap.size);
+        for (const d of snap.docs) {
+          const req = d.data();
+          const ts = Number(req?.createdAt || 0);
+          if (ts > bootTimeRef.current) {
+            notifyOnce(`freq_${d.id}`, {
+              title: '🤝 طلب صداقة جديد — ChatEGY',
+              body: `${req?.fromName || 'مستخدم'} بعتلك طلب صداقة!`,
+              tag: `chategy-req-${d.id}`
+            });
+          }
+        }
+      },
       () => setIncomingReqs(0)
     );
     return () => unsub();
@@ -97,8 +144,20 @@ export function useUnreadCounts(user) {
       return onSnapshot(
         q,
         (snap) => {
-          const list = snap.docs.map((d) => d.data());
+          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           setFriendLastMsgs((prev) => ({ ...prev, [chatId]: list }));
+          for (const m of list) {
+            if (!m || m.senderId === user.uid || m.isAi) continue;
+            const ts = Number(m.createdAt || 0);
+            if (ts <= bootTimeRef.current) continue;
+            const sender = String(m.senderName || 'صديقك').trim();
+            const body = String(m.text || (m.imageData ? '📷 صورة جديدة' : m.audioData ? '🎤 رسالة صوتية' : 'رسالة خاصة جديدة')).trim();
+            notifyOnce(`fr_${chatId}_${m.id}`, {
+              title: `💌 ${sender}`,
+              body,
+              tag: `chategy-friend-${chatId}`
+            });
+          }
         },
         () => {}
       );
@@ -123,6 +182,17 @@ export function useUnreadCounts(user) {
           return ts > 0 && now - ts < 3 * 60 * 1000;
         });
         setMatchWaiting(others.length);
+        for (const d of others) {
+          const data = d.data();
+          const ts = Number(data?.createdAt || 0);
+          if (ts > bootTimeRef.current) {
+            notifyOnce(`match_${d.id}_${ts}`, {
+              title: '⚡ ماتشميكنج — ChatEGY',
+              body: `${data?.displayName || 'مستخدم'} بيدور على شات عشوائي دلوقتي!`,
+              tag: 'chategy-matchmaking'
+            });
+          }
+        }
       },
       () => setMatchWaiting(0)
     );
@@ -154,7 +224,7 @@ export function useUnreadCounts(user) {
     return () => unsubs.forEach((u) => u());
   }, [user]);
 
-  // 6. User's groups / study rooms unread check
+  // 6. User's groups / study rooms unread check + live notification
   useEffect(() => {
     if (!user) {
       setGroupDocs([]);
@@ -167,7 +237,20 @@ export function useUnreadCounts(user) {
     );
     const unsub = onSnapshot(
       q,
-      (snap) => setGroupDocs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setGroupDocs(list);
+        for (const g of list) {
+          const updated = Number(g.lastMessageAt || g.updatedAt || 0);
+          if (updated > bootTimeRef.current && g.lastSenderId && g.lastSenderId !== user.uid) {
+            notifyOnce(`grp_${g.id}_${updated}`, {
+              title: `👥 ${g.name || 'مجموعة ChatEGY'}`,
+              body: String(g.lastMessageText || 'رسالة جديدة في المجموعة').trim(),
+              tag: `chategy-group-${g.id}`
+            });
+          }
+        }
+      },
       () => setGroupDocs([])
     );
     return () => unsub();
