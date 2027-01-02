@@ -55,6 +55,7 @@ export default function GamingHubPanel({
   onBack
 }) {
   const [cat, setCat] = useState('all');
+  const [tournamentsOpen, setTournamentsOpen] = useState(false);
 
   const visibleGames = useMemo(() => {
     if (cat === 'all') return GAME_CATALOG;
@@ -68,8 +69,8 @@ export default function GamingHubPanel({
         <button
           type="button"
           className="gh-circle-btn gold"
-          onClick={onOpenTournaments}
-          title="بطولات وتحديات"
+          onClick={() => setTournamentsOpen(true)}
+          title="بطولات ChatEGY"
         >
           <Trophy size={18} />
         </button>
@@ -171,8 +172,8 @@ export default function GamingHubPanel({
           role="button"
           tabIndex={0}
           className="gh-tournament-banner"
-          onClick={onOpenTournaments}
-          onKeyDown={(e) => e.key === 'Enter' && onOpenTournaments?.()}
+          onClick={() => setTournamentsOpen(true)}
+          onKeyDown={(e) => e.key === 'Enter' && setTournamentsOpen(true)}
         >
           <div className="gh-tourn-trophy">
             <Trophy size={36} />
@@ -181,10 +182,10 @@ export default function GamingHubPanel({
             <strong>
               بطولات ChatEGY <Crown size={15} color="#facc15" style={{ verticalAlign: 'middle' }} />
             </strong>
-            <span>شارك في تحديات X/O والـ 21 والفوازير مع أصحابك!</span>
+            <span>قريباً — استعد للمنافسات والجوائز المميزة!</span>
           </div>
           <span className="gh-tourn-btn">
-            <span>عرض البطولات</span>
+            <span>قريباً</span>
             <ChevronLeft size={14} />
           </span>
         </div>
@@ -231,6 +232,47 @@ export default function GamingHubPanel({
           </div>
         </div>
       </div>
+
+      {tournamentsOpen && (
+        <div
+          className="modal-backdrop"
+          style={{ zIndex: 10020 }}
+          onClick={() => setTournamentsOpen(false)}
+        >
+          <div
+            className="modal"
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              textAlign: 'center',
+              background: 'linear-gradient(160deg, #131032, #060714)',
+              border: '1.5px solid rgba(250, 204, 21, 0.7)',
+              boxShadow: '0 0 34px rgba(245, 158, 11, 0.28)',
+              borderRadius: 22,
+              padding: '28px 22px',
+              maxWidth: 340
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+              <Trophy size={48} color="#fde047" style={{ filter: 'drop-shadow(0 0 14px rgba(250,204,21,0.85))' }} />
+            </div>
+            <h3 style={{ margin: '0 0 8px', color: '#fef08a', fontSize: '1.2rem' }}>
+              بطولات ChatEGY 👑
+            </h3>
+            <p style={{ margin: '0 0 18px', color: '#e2e8f0', fontSize: '0.95rem', fontWeight: 700 }}>
+              قريباً... 🔥
+            </p>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setTournamentsOpen(false)}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              رجوع
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
