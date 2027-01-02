@@ -12,17 +12,34 @@ import {
   where
 } from 'firebase/firestore';
 import {
+  ArrowLeft,
+  BadgeCheck,
+  Bell,
   Camera,
   Check,
+  ChevronLeft,
+  Copy,
+  Crown,
+  Diamond,
   Edit3,
   Film,
+  Gift,
+  Headphones,
   Image as ImageIcon,
+  Info,
+  LogOut,
+  MessageCircle,
   Play,
   Plus,
+  Settings,
+  ShieldCheck,
   Sparkles,
+  Ticket,
   Trash2,
   UserCheck,
   UserPlus,
+  Users,
+  Wallet,
   X
 } from 'lucide-react';
 import { db } from './firebase';
@@ -124,10 +141,18 @@ export default function ProfileModal({
   fallbackName = '',
   fallbackPhoto = '',
   onClose,
-  onOpenReelsUpload
+  onOpenReelsUpload,
+  quota = null,
+  unreadCount = 0,
+  onOpenPricing,
+  onOpenSupport,
+  onOpenCommunity,
+  onSignOut
 }) {
   const profileUid = targetUid || user?.uid || '';
   const isMyProfile = Boolean(user && profileUid === user.uid);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [copiedHandle, setCopiedHandle] = useState(false);
 
   const [profile, setProfile] = useState(null);
   const [followers, setFollowers] = useState([]);
@@ -392,59 +417,55 @@ export default function ProfileModal({
 
   const activeStory = viewingStoryIdx >= 0 ? stories[viewingStoryIdx] : null;
 
+  const displayHandle = profile?.handle || (user?.email ? user.email.split('@')[0] : 'chategy');
+  const creditsLabel = quota?.isUnlimited ? '∞' : String(quota?.credits ?? 0);
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card profile-modal-card" onClick={(e) => e.stopPropagation()}>
-        {/* Calm 3D Animated Aurora & Depth Scene Background */}
-        <div className="profile-3d-scene" aria-hidden="true">
-          <div className="profile-3d-orb orb-1" />
-          <div className="profile-3d-orb orb-2" />
-          <div className="profile-3d-orb orb-3" />
-          <div className="profile-3d-ring ring-1" />
-          <div className="profile-3d-ring ring-2" />
-          <div className="profile-3d-grid" />
-        </div>
-
-        <button type="button" className="profile-close-fab" onClick={onClose} title="إغلاق">
-          <X size={18} />
-        </button>
-
-        {/* Large Cover Photo Banner */}
-        <div
-          className="profile-cover-banner"
-          style={
-            profile?.coverUrl
-              ? { backgroundImage: `url(${profile.coverUrl})` }
-              : undefined
-          }
-        >
-          {isMyProfile && (
-            <>
-              <input ref={coverInputRef} type="file" accept="image/*" hidden onChange={handlePickCover} />
-              <button
-                type="button"
-                className="profile-cover-edit-btn"
-                onClick={() => coverInputRef.current?.click()}
-              >
-                <Camera size={14} /> تغيير الغلاف
-              </button>
-            </>
+    <div className="modal-backdrop cyber-profile-backdrop" onClick={onClose}>
+      <div className="modal-card profile-modal-card cyber-profile-modal" dir="rtl" onClick={(e) => e.stopPropagation()}>
+        {/* Top Bar: Settings | حسابي | Back */}
+        <div className="cp-topbar">
+          {isMyProfile ? (
+            <button
+              type="button"
+              className="cp-circle-btn"
+              onClick={() => setEditing((v) => !v)}
+              title="إعدادات الحساب"
+            >
+              <Settings size={18} />
+            </button>
+          ) : (
+            <span style={{ width: 38 }} />
           )}
+          <div className="cp-title-wrap">
+            <h2>{isMyProfile ? 'حسابي' : (profile?.displayName || 'الملف الشخصي')}</h2>
+            <span className="cp-title-glow" />
+          </div>
+          <button type="button" className="cp-circle-btn" onClick={onClose} title="رجوع">
+            <ArrowLeft size={18} />
+          </button>
         </div>
 
-        {/* Profile Avatar + Story Ring */}
-        <div className="profile-header-body">
-          <div className="profile-avatar-row">
+        {/* Cyber Hooded Hero Cover + Avatar + Handle + Edit Pill */}
+        <div
+          className="cp-hero-banner"
+          style={{
+            backgroundImage: `url(${profile?.coverUrl || '/hero-cyber-hood.jpg'})`
+          }}
+        >
+          <div className="cp-hero-shade" />
+
+          <div className="cp-hero-right">
             <div
-              className={`profile-avatar-ring ${stories.length > 0 ? 'has-story' : ''}`}
+              className={`cp-avatar-ring ${stories.length > 0 ? 'has-story' : ''}`}
               onClick={() => stories.length > 0 && setViewingStoryIdx(0)}
               title={stories.length > 0 ? 'اضغط لمشاهدة الستوري ⭕' : ''}
             >
               {profile?.avatarUrl ? (
-                <img src={profile.avatarUrl} alt="" className="profile-avatar-img" referrerPolicy="no-referrer" />
+                <img src={profile.avatarUrl} alt="" className="cp-avatar-img" referrerPolicy="no-referrer" />
               ) : (
-                <div className="profile-avatar-fallback">
-                  {String(profile?.displayName || 'م').slice(0, 1)}
+                <div className="cp-avatar-fallback">
+                  {String(profile?.displayName || 'م').slice(0, 1).toLowerCase()}
                 </div>
               )}
               {isMyProfile && (
@@ -452,7 +473,7 @@ export default function ProfileModal({
                   <input ref={avatarInputRef} type="file" accept="image/*" hidden onChange={handlePickAvatar} />
                   <button
                     type="button"
-                    className="profile-avatar-cam-btn"
+                    className="cp-avatar-cam"
                     onClick={(e) => {
                       e.stopPropagation();
                       avatarInputRef.current?.click();
@@ -464,72 +485,248 @@ export default function ProfileModal({
                 </>
               )}
             </div>
+
+            <div className="cp-identity">
+              <div className="cp-name-row">
+                <h3>{profile?.displayName || 'مستخدم ChatEGY'}</h3>
+                <BadgeCheck size={17} className="cp-verified-badge" />
+              </div>
+              <button
+                type="button"
+                className="cp-handle-btn"
+                onClick={() => {
+                  navigator.clipboard?.writeText(`@${displayHandle}`).catch(() => {});
+                  setCopiedHandle(true);
+                  setTimeout(() => setCopiedHandle(false), 1800);
+                }}
+              >
+                <Copy size={12} />
+                <span>@{displayHandle}</span>
+                {copiedHandle && <em className="cp-copied-tag">تم النسخ</em>}
+              </button>
+              {profile?.bio && <p className="cp-bio">{profile.bio}</p>}
+            </div>
           </div>
 
-          <div className="profile-identity">
-            <h3>{profile?.displayName || 'مستخدم ChatEGY'}</h3>
-            <span className="profile-handle">@{profile?.handle || 'chategy'}</span>
-            {profile?.bio && <p className="profile-bio">{profile.bio}</p>}
+          <div className="cp-hero-left">
+            {isMyProfile ? (
+              <div className="cp-hero-left-btns">
+                <button type="button" className="cp-edit-pill" onClick={() => setEditing((v) => !v)}>
+                  <Edit3 size={13} />
+                  <span>{editing ? 'إغلاق' : 'تعديل الملف'}</span>
+                </button>
+                <input ref={coverInputRef} type="file" accept="image/*" hidden onChange={handlePickCover} />
+                <button
+                  type="button"
+                  className="cp-cover-mini-btn"
+                  onClick={() => coverInputRef.current?.click()}
+                  title="تغيير الغلاف"
+                >
+                  <Camera size={12} />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={isFollowing ? 'cp-edit-pill' : 'cp-follow-pill'}
+                disabled={followBusy}
+                onClick={handleToggleFollow}
+              >
+                {isFollowing ? <UserCheck size={14} /> : <UserPlus size={14} />}
+                <span>{isFollowing ? 'متابَع ✓' : 'متابعة +'}</span>
+              </button>
+            )}
           </div>
+        </div>
 
-          {/* Clean 3D Glass Stats Bar positioned cleanly BELOW identity (zero overlap!) */}
-          <div className="profile-stats-row">
-            <div className="profile-stat">
+        <div className="cp-body">
+          {/* 3 Neon Stat Cards Row */}
+          <div className="cp-stats-grid">
+            <div className="cp-stat-card">
+              <Users size={20} className="cp-stat-icon purple" />
               <strong>{followers.length}</strong>
               <span>متابعين</span>
             </div>
-            <div className="profile-stat">
+            <div className="cp-stat-card">
+              <MessageCircle size={20} className="cp-stat-icon sky" />
               <strong>{following.length}</strong>
-              <span>يتابع</span>
+              <span>متابع</span>
             </div>
-            <div className="profile-stat">
+            <div className="cp-stat-card">
+              <Gift size={20} className="cp-stat-icon violet" />
               <strong>{videos.length}</strong>
               <span>فيديوهات</span>
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="profile-actions-row">
-            {isMyProfile ? (
-              <>
-                <button type="button" className="btn-secondary" onClick={() => setEditing((v) => !v)}>
-                  <Edit3 size={14} /> {editing ? 'إلغاء' : 'تعديل الحساب'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => setStoryComposerOpen((v) => !v)}
-                >
-                  <Sparkles size={14} /> إضافة ستوري ⭕
-                </button>
-                {onOpenReelsUpload && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      onClose?.();
-                      onOpenReelsUpload?.();
-                    }}
-                  >
-                    <Film size={14} /> رفع فيديو 🎬
-                  </button>
-                )}
-              </>
-            ) : (
-              <button
-                type="button"
-                className={isFollowing ? 'btn-secondary' : 'btn-primary'}
-                disabled={followBusy}
-                onClick={handleToggleFollow}
-              >
-                {isFollowing ? <UserCheck size={15} /> : <UserPlus size={15} />}
-                {isFollowing ? 'متابَع ✓ (إلغاء المتابعة)' : 'متابعة +'}
-              </button>
-            )}
-          </div>
-
           {notice && <div className="community-notice">{notice}</div>}
           {errorMsg && <div className="community-error">{errorMsg}</div>}
+
+          {/* Gold Premium Banner (Own Profile) */}
+          {isMyProfile && (
+            <button
+              type="button"
+              className="cp-premium-banner"
+              onClick={() => {
+                onClose?.();
+                onOpenPricing?.();
+              }}
+            >
+              <div className="cp-premium-right">
+                <span className="cp-premium-arrow">
+                  <ChevronLeft size={16} />
+                </span>
+                <div>
+                  <strong>إشتراك Premium</strong>
+                  <span>احصل على مزايا حصرية وتجربة أفضل</span>
+                </div>
+              </div>
+              <span className="cp-premium-divider" />
+              <div className="cp-premium-left">
+                <Crown size={24} className="cp-premium-crown" />
+                <span>ChatEGY</span>
+              </div>
+            </button>
+          )}
+
+          {/* Neon Glass Settings Menu Rows (Own Profile) */}
+          {isMyProfile && (
+            <div className="cp-menu-list">
+              <button
+                type="button"
+                className="cp-menu-row"
+                onClick={() => {
+                  onClose?.();
+                  onOpenCommunity?.('lobby');
+                }}
+              >
+                <span className="cp-menu-right">
+                  <ChevronLeft size={15} className="cp-row-chev" />
+                  <span>إشعاراتي</span>
+                </span>
+                <span className="cp-menu-left">
+                  {unreadCount > 0 && <span className="cp-row-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+                  <Bell size={18} className="cp-row-icon" />
+                </span>
+              </button>
+
+              <a href="/privacy.html" target="_blank" rel="noopener noreferrer" className="cp-menu-row">
+                <span className="cp-menu-right">
+                  <ChevronLeft size={15} className="cp-row-chev" />
+                  <span>الأمان والخصوصية</span>
+                </span>
+                <span className="cp-menu-left">
+                  <ShieldCheck size={18} className="cp-row-icon" />
+                </span>
+              </a>
+
+              <button
+                type="button"
+                className="cp-menu-row"
+                onClick={() => {
+                  onClose?.();
+                  onOpenPricing?.();
+                }}
+              >
+                <span className="cp-menu-right">
+                  <ChevronLeft size={15} className="cp-row-chev" />
+                  <span>رصيد الحساب</span>
+                </span>
+                <span className="cp-menu-left">
+                  <span className="cp-credits-pill">
+                    <span>{creditsLabel}</span>
+                    <Diamond size={14} color="#c084fc" />
+                  </span>
+                  <Wallet size={18} className="cp-row-icon" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cp-menu-row"
+                onClick={() => setStoryComposerOpen((v) => !v)}
+              >
+                <span className="cp-menu-right">
+                  <ChevronLeft size={15} className="cp-row-chev" />
+                  <span>نشر ستوري جديدة ⭕</span>
+                </span>
+                <span className="cp-menu-left">
+                  <Sparkles size={18} className="cp-row-icon" />
+                </span>
+              </button>
+
+              {onOpenReelsUpload && (
+                <button
+                  type="button"
+                  className="cp-menu-row"
+                  onClick={() => {
+                    onClose?.();
+                    onOpenReelsUpload?.();
+                  }}
+                >
+                  <span className="cp-menu-right">
+                    <ChevronLeft size={15} className="cp-row-chev" />
+                    <span>رفع ريل جديد 🎬</span>
+                  </span>
+                  <span className="cp-menu-left">
+                    <Ticket size={18} className="cp-row-icon" />
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="cp-menu-row"
+                onClick={() => {
+                  onClose?.();
+                  onOpenSupport?.();
+                }}
+              >
+                <span className="cp-menu-right">
+                  <ChevronLeft size={15} className="cp-row-chev" />
+                  <span>الدعم الفني</span>
+                </span>
+                <span className="cp-menu-left">
+                  <Headphones size={18} className="cp-row-icon" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="cp-menu-row"
+                onClick={() => setAboutOpen((v) => !v)}
+              >
+                <span className="cp-menu-right">
+                  <ChevronLeft size={15} className="cp-row-chev" />
+                  <span>عن التطبيق</span>
+                </span>
+                <span className="cp-menu-left">
+                  <Info size={18} className="cp-row-icon" />
+                </span>
+              </button>
+
+              {aboutOpen && (
+                <div className="cp-about-box">
+                  <strong>ChatEGY — شات إيجي 🇪🇬</strong>
+                  <span>أول تطبيق مصري يجمع الذكاء الاصطناعي، الريلز العربية، الشات الأونلاين، غرف المذاكرة، والجيمنج في مكان واحد.</span>
+                </div>
+              )}
+
+              {onSignOut && (
+                <button
+                  type="button"
+                  className="cp-signout-btn"
+                  onClick={() => {
+                    onClose?.();
+                    onSignOut?.();
+                  }}
+                >
+                  <LogOut size={17} />
+                  <span>تسجيل الخروج</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Edit Profile Form */}
           {editing && isMyProfile && (

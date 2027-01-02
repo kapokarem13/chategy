@@ -3441,7 +3441,16 @@ export default function App() {
           targetUid={user.uid}
           fallbackName={user.displayName || 'حسابي'}
           fallbackPhoto={user.photoURL || ''}
+          quota={quota}
+          unreadCount={unreadCounts.totalUnread}
           onClose={() => setShowMyProfile(false)}
+          onOpenPricing={() => setShowPricing(true)}
+          onOpenSupport={() => setShowSupport(true)}
+          onOpenCommunity={(sec) => {
+            setCommunityInitialSection(sec || 'lobby');
+            setShowCommunityChat(true);
+          }}
+          onSignOut={handleSignOut}
           onOpenReelsUpload={() => {
             setCommunityInitialSection('reels');
             setShowCommunityChat(true);
