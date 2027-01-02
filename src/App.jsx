@@ -423,6 +423,108 @@ export default function App() {
     liveVoiceOpenRef.current = liveVoiceOpen;
   }, [liveVoiceOpen]);
 
+  // Unified mobile Back button handler:
+  // 1) Steps back ONE screen/modal inside the app instead of exiting.
+  // 2) On the home screen, requires pressing Back TWICE within 2.2s to exit.
+  const [exitToastVisible, setExitToastVisible] = useState(false);
+  const lastBackPressRef = useRef(0);
+  const exitToastTimerRef = useRef(null);
+  const backStateRef = useRef({});
+  backStateRef.current = {
+    showCommunityChat,
+    liveVoiceOpen,
+    showPricing,
+    showDonations,
+    showSupport,
+    sidebarOpen,
+    stopLiveVoice: () => {
+      setLiveVoiceOpen(false);
+      liveVoiceOpenRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    try {
+      window.history.pushState({ chategyGuard: true }, '');
+    } catch {
+      return undefined;
+    }
+
+    const onPopState = () => {
+      const st = backStateRef.current;
+
+      // 1. Inside Community Chat (Reels / Rooms / Games / Profile / Lobby): step back 1 level
+      if (st.showCommunityChat) {
+        const handledInside = typeof window.__chategyHandleCommunityBack === 'function'
+          ? window.__chategyHandleCommunityBack()
+          : false;
+        if (!handledInside) {
+          setShowCommunityChat(false);
+        }
+        try {
+          window.history.pushState({ chategyGuard: true }, '');
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      // 2. Close any open top-level overlay/modal one step at a time
+      if (st.liveVoiceOpen) {
+        st.stopLiveVoice();
+        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        return;
+      }
+      if (st.showPricing) {
+        setShowPricing(false);
+        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        return;
+      }
+      if (st.showDonations) {
+        setShowDonations(false);
+        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        return;
+      }
+      if (st.showSupport) {
+        setShowSupport(false);
+        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        return;
+      }
+      if (st.sidebarOpen && window.innerWidth <= 900) {
+        setSidebarOpen(false);
+        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        return;
+      }
+
+      // 3. On home screen: require double Back press within 2.2s to exit!
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2200) {
+        lastBackPressRef.current = 0;
+        setExitToastVisible(false);
+        window.removeEventListener('popstate', onPopState);
+        window.history.back();
+        return;
+      }
+
+      lastBackPressRef.current = now;
+      setExitToastVisible(true);
+      clearTimeout(exitToastTimerRef.current);
+      exitToastTimerRef.current = setTimeout(() => setExitToastVisible(false), 2200);
+      try {
+        window.history.pushState({ chategyGuard: true }, '');
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      clearTimeout(exitToastTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     liveMutedRef.current = liveMuted;
   }, [liveMuted]);
@@ -3338,6 +3440,30 @@ export default function App() {
           }}
           onClose={() => setShowRewardAd(false)}
         />
+      )}
+
+      {exitToastVisible && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 28px)',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 99999,
+            background: 'rgba(15, 23, 42, 0.94)',
+            color: '#fff',
+            border: '1px solid rgba(52, 211, 153, 0.5)',
+            borderRadius: 999,
+            padding: '10px 20px',
+            fontSize: 13.5,
+            fontWeight: 700,
+            boxShadow: '0 8px 28px rgba(0,0,0,0.45)',
+            whiteSpace: 'nowrap',
+            pointerEvents: 'none'
+          }}
+        >
+          اضغط رجوع مرة تانية للخروج من التطبيق ↩️
+        </div>
       )}
 
       {showKeyModal && !hasServerKey && (

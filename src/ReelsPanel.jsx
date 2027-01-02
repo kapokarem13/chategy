@@ -1369,21 +1369,6 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     }
   };
 
-  // Phone back button: step back out of Reels only (never exits the whole chat/app unexpectedly)
-  useEffect(() => {
-    try {
-      window.history.pushState({ chategyReels: true }, '');
-    } catch {
-      return undefined;
-    }
-    const onPop = () => {
-      onBack?.();
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   if (showCategoryHub) {
     return (
       <div className="reels-hub-page">
