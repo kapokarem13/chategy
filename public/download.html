@@ -935,6 +935,13 @@
         const href = a.getAttribute('href') || '';
         if (href.includes('ChatEGY.apk')) {
           trackDownload('android_apk');
+          // Inside Android APK WebView, same-host .apk downloads are ignored by WebView.
+          // Navigating to an external host (GitHub raw) triggers shouldOverrideUrlLoading -> Chrome download!
+          if (window.ChatEGYNative || window.AndroidBridge) {
+            e.preventDefault();
+            window.location.href =
+              'https://raw.githubusercontent.com/kapokarem13/chategy/main/public/ChatEGY.apk?v=7';
+          }
         } else if (href.includes('apps.microsoft.com')) {
           trackDownload('windows_store');
         }
