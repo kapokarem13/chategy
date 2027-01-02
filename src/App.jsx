@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowUp,
   BookOpen,
   Check,
@@ -8,6 +9,8 @@ import {
   Coins,
   Compass,
   Copy,
+  Crown,
+  Diamond,
   Download,
   FastForward,
   FileText,
@@ -16,6 +19,7 @@ import {
   Headphones,
   Heart,
   Image as ImageIcon,
+  Info,
   KeyRound,
   LogIn,
   LogOut,
@@ -35,10 +39,14 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  SwitchCamera,
   Trash2,
   Tv,
   UserRound,
   Users,
+  Video,
+  VideoOff,
+  Volume1,
   Volume2,
   VolumeX,
   X
@@ -959,6 +967,16 @@ export default function App() {
     liveHistoryRef.current = [];
     setLivePhase('idle');
     setIsListening(false);
+    setLiveInfoOpen(false);
+    if (liveCamStreamRef.current) {
+      try {
+        liveCamStreamRef.current.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      liveCamStreamRef.current = null;
+    }
+    setLiveCamOn(false);
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend = null;
@@ -981,6 +999,83 @@ export default function App() {
     }
   };
 
+  const [liveCamOn, setLiveCamOn] = useState(false);
+  const [liveCamFacing, setLiveCamFacing] = useState('user');
+  const [liveSpeakerOn, setLiveSpeakerOn] = useState(true);
+  const [liveInfoOpen, setLiveInfoOpen] = useState(false);
+  const liveSpeakerRef = useRef(true);
+  const liveCamStreamRef = useRef(null);
+  const liveCamVideoRef = useRef(null);
+
+  const stopLiveCamera = () => {
+    if (liveCamStreamRef.current) {
+      try {
+        liveCamStreamRef.current.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      liveCamStreamRef.current = null;
+    }
+    if (liveCamVideoRef.current) {
+      liveCamVideoRef.current.srcObject = null;
+    }
+    setLiveCamOn(false);
+  };
+
+  const toggleLiveCamera = async (overrideFacing = null) => {
+    if (liveCamOn && !overrideFacing) {
+      stopLiveCamera();
+      return;
+    }
+    const targetFacing = overrideFacing || liveCamFacing;
+    stopLiveCamera();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: targetFacing }, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      liveCamStreamRef.current = stream;
+      setLiveCamFacing(targetFacing);
+      setLiveCamOn(true);
+      setTimeout(() => {
+        if (liveCamVideoRef.current && liveCamStreamRef.current === stream) {
+          liveCamVideoRef.current.srcObject = stream;
+          liveCamVideoRef.current.play().catch(() => {});
+        }
+      }, 60);
+    } catch {
+      setLiveTranscript('اسمح للتطبيق باستخدام الكاميرا عشان شات إيجي يشوفك 📹');
+    }
+  };
+
+  const captureLiveCameraFrame = () => {
+    const vid = liveCamVideoRef.current;
+    if (!vid || !liveCamStreamRef.current || !vid.videoWidth || !vid.videoHeight) return null;
+    try {
+      const maxW = 512;
+      const scale = Math.min(1, maxW / vid.videoWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(vid.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(vid.videoHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      const base64 = dataUrl.split(',')[1] || '';
+      return base64 ? { mimeType: 'image/jpeg', data: base64 } : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const toggleLiveSpeaker = () => {
+    const next = !liveSpeakerRef.current;
+    liveSpeakerRef.current = next;
+    setLiveSpeakerOn(next);
+    if (liveAudioRef.current) {
+      liveAudioRef.current.volume = next ? 1.0 : 0.22;
+    }
+  };
+
   const handleLiveVoiceTurn = async (spokenText) => {
     if (!liveVoiceOpenRef.current || !spokenText) return;
     setLivePhase('thinking');
@@ -988,7 +1083,7 @@ export default function App() {
 
     try {
       const headers = await buildApiHeaders(true);
-      const frame = captureScreenFrame();
+      const frame = captureLiveCameraFrame() || captureScreenFrame();
       const screenPayload = frame
         ? { mimeType: frame.mimeType, data: frame.data }
         : null;
@@ -1040,6 +1135,7 @@ export default function App() {
         const audio = liveAudioRef.current || new Audio();
         liveAudioRef.current = audio;
         audio.pause();
+        audio.volume = liveSpeakerRef.current ? 1.0 : 0.22;
         audio.src = audioUrl;
         audio.onended = () => {
           if (!liveVoiceOpenRef.current) return;
@@ -3068,80 +3164,201 @@ export default function App() {
       </main>
 
       {liveVoiceOpen && (
-        <div className="live-voice-overlay" role="dialog" aria-label="لايف فويس شات إيجي">
-          <div className="live-top-bar">
-            <div className="live-badge">
-              <Radio size={15} />
-              لايف فويس {screenActive ? '• شايف شاشتك' : ''}
-            </div>
-
-            <select
-              className="sidebar-tone-select"
-              style={{ width: 'auto', minWidth: 170 }}
-              value={voiceName}
-              onChange={(e) => setVoiceName(e.target.value)}
-              aria-label="اختار صوت الشخصية"
-            >
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="live-center">
+        <div className="live-voice-overlay cyber-live-call" dir="rtl" role="dialog" aria-label="مكالمة مع الذكاء الاصطناعي">
+          {/* Top Bar: Info | Call Pill | Back */}
+          <div className="lv-topbar">
             <button
               type="button"
-              onClick={interruptLiveVoice}
-              title={liveStatus === 'speaking' ? 'اضغط لمقاطعة الكلام' : 'الميكروفون شغال تلقائياً'}
-              style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
+              className={`lv-circle-btn ${liveInfoOpen ? 'active' : ''}`}
+              onClick={() => setLiveInfoOpen((v) => !v)}
+              title="اختيار الصوت ومعلومات المكالمة"
             >
-              <div
-                className={`live-orb ${
-                  liveStatus === 'listening'
-                    ? 'listening'
-                    : liveStatus === 'speaking'
-                      ? 'speaking'
-                      : ''
-                }`}
-              >
-                <ChatEgyEmblem size={54} />
-              </div>
+              <Info size={18} />
             </button>
 
-            <div className="live-status-text">
-              {liveMuted
-                ? 'الميكروفون مكتوم — اضغط "فتح المايك"'
-                : liveStatus === 'thinking'
-                  ? 'شات إيجي بيرد عليك دلوقتي...'
-                  : liveStatus === 'speaking'
-                    ? 'شات إيجي بيتكلم معاك... (اضغط الدائرة للمقاطعة)'
-                    : 'اتكلم على طول تلقائياً — شات إيجي سامعك 🎙️'}
+            <div className="lv-top-pill">
+              <div className="lv-top-pill-row">
+                <strong>مكالمة مع الذكاء الاصطناعي</strong>
+                <span className="lv-eq-bars" aria-hidden="true">
+                  <i /><i /><i /><i />
+                </span>
+              </div>
+              <span className="lv-top-pill-sub">ChatEGY AI ✨</span>
             </div>
 
-            <div className="live-transcript">{liveTranscript}</div>
-          </div>
-
-          <div className="live-controls">
             <button
               type="button"
-              className={`live-ctrl-btn ${liveMuted ? '' : 'primary'}`}
+              className="lv-circle-btn"
+              onClick={stopLiveVoice}
+              title="رجوع"
+            >
+              <ArrowLeft size={18} />
+            </button>
+          </div>
+
+          {liveInfoOpen && (
+            <div className="lv-voice-picker-bar">
+              <span>اختار صوت المساعد:</span>
+              <select
+                className="sidebar-tone-select"
+                style={{ width: 'auto', minWidth: 165 }}
+                value={voiceName}
+                onChange={(e) => setVoiceName(e.target.value)}
+                aria-label="اختار صوت الشخصية"
+              >
+                {VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Middle Stage: Pyramid Hero OR Live Camera Preview + Glowing Robot Orb */}
+          <div className="lv-stage">
+            {liveCamOn ? (
+              <div className="lv-cam-preview-wrap">
+                <video
+                  ref={liveCamVideoRef}
+                  className="lv-cam-video"
+                  autoPlay
+                  playsInline
+                  muted
+                />
+                <span className="lv-cam-badge">📹 الكاميرا شغالة — شات إيجي شايفك</span>
+                <button
+                  type="button"
+                  className="lv-cam-flip-btn"
+                  onClick={() => toggleLiveCamera(liveCamFacing === 'user' ? 'environment' : 'user')}
+                  title="قلب الكاميرا"
+                >
+                  <SwitchCamera size={16} />
+                </button>
+              </div>
+            ) : (
+              <div className="lv-hero-wrap">
+                <img src="/live-voice-hero.jpg" alt="ChatEGY AI Assistant" className="lv-hero-img" />
+                <div className="lv-hero-fade" />
+              </div>
+            )}
+
+            {/* Glowing Robot Circle + Animated Waveform */}
+            <div className="lv-orb-band">
+              <div className={`lv-wave left ${liveStatus === 'speaking' || liveStatus === 'listening' ? 'active' : ''}`} aria-hidden="true">
+                {Array.from({ length: 12 }).map((_, i) => <span key={i} style={{ '--i': i }} />)}
+              </div>
+
+              <button
+                type="button"
+                className={`lv-bot-orb ${liveStatus}`}
+                onClick={interruptLiveVoice}
+                title={liveStatus === 'speaking' ? 'اضغط لمقاطعة الكلام' : 'اضغط للإرسال أو الكلام'}
+              >
+                <img src="/live-voice-bot.jpg" alt="ChatEGY AI" className="lv-bot-img" />
+              </button>
+
+              <div className={`lv-wave right ${liveStatus === 'speaking' || liveStatus === 'listening' ? 'active' : ''}`} aria-hidden="true">
+                {Array.from({ length: 12 }).map((_, i) => <span key={i} style={{ '--i': i }} />)}
+              </div>
+            </div>
+
+            {/* Live Status Pill */}
+            <div className="lv-connected-pill">
+              <span className={`lv-status-dot ${liveMuted ? 'muted' : ''}`} />
+              <span>
+                {liveMuted
+                  ? 'الميكروفون مكتوم'
+                  : liveStatus === 'thinking'
+                    ? 'بيفكّر ويرد...'
+                    : liveStatus === 'speaking'
+                      ? 'بيتكلم دلوقتي...'
+                      : 'متصل الآن'}
+              </span>
+            </div>
+
+            {/* Glowing Transcript / Welcome Box */}
+            <div className="lv-transcript-card">
+              <strong>
+                {liveCamOn
+                  ? 'شات إيجي شايفك بالكاميرا 📹💜'
+                  : screenActive
+                    ? 'شات إيجي شايف شاشتك 🖥️💜'
+                    : 'مرحباً بك في مكالمة الذكاء الاصطناعي 💜'}
+              </strong>
+              <p>
+                {liveTranscript || 'يمكنك التحدث معي في أي وقت، أنا هنا لمساعدتك'}
+              </p>
+            </div>
+          </div>
+
+          {/* 5-Button Call Controls Bar */}
+          <div className="lv-controls-row">
+            <button
+              type="button"
+              className={`lv-ctrl-item ${liveSpeakerOn ? 'active' : ''}`}
+              onClick={toggleLiveSpeaker}
+              title={liveSpeakerOn ? 'مكبر الصوت شغال (صوت عالي) — اضغط لوضع الودن' : 'وضع الودن (صوت هادي) — اضغط لمكبر الصوت'}
+            >
+              <span className="lv-ctrl-circle">
+                {liveSpeakerOn ? <Volume2 size={21} /> : <Volume1 size={21} />}
+              </span>
+              <span>{liveSpeakerOn ? 'مكبر الصوت' : 'على الودن'}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`lv-ctrl-item ${liveMuted ? 'muted' : ''}`}
               onClick={toggleLiveMute}
             >
-              {liveMuted ? <MicOff size={17} /> : <Mic size={17} />}
-              {liveMuted ? 'فتح المايك' : 'المايك شغال تلقائي'}
+              <span className="lv-ctrl-circle">
+                {liveMuted ? <MicOff size={21} /> : <Mic size={21} />}
+              </span>
+              <span>{liveMuted ? 'فتح المايك' : 'كتم الصوت'}</span>
             </button>
 
-            <button type="button" className="live-ctrl-btn" onClick={toggleScreenShare}>
-              {screenActive ? <MonitorOff size={17} /> : <Monitor size={17} />}
-              {screenActive ? 'إيقاف الشاشة' : 'مشاركة الشاشة'}
+            <button
+              type="button"
+              className="lv-ctrl-item hangup"
+              onClick={stopLiveVoice}
+            >
+              <span className="lv-ctrl-circle red">
+                <PhoneOff size={24} />
+              </span>
+              <span>إنهاء المكالمة</span>
             </button>
 
-            <button type="button" className="live-ctrl-btn danger" onClick={stopLiveVoice}>
-              <PhoneOff size={17} />
-              إنهاء المكالمة
+            <button
+              type="button"
+              className={`lv-ctrl-item ${liveCamOn ? 'active' : ''}`}
+              onClick={() => toggleLiveCamera()}
+            >
+              <span className="lv-ctrl-circle">
+                {liveCamOn ? <Video size={21} /> : <VideoOff size={21} />}
+              </span>
+              <span>{liveCamOn ? 'إيقاف الكاميرا' : 'فتح الكاميرا'}</span>
             </button>
+
+            <button
+              type="button"
+              className={`lv-ctrl-item ${screenActive ? 'active' : ''}`}
+              onClick={toggleScreenShare}
+            >
+              <span className="lv-ctrl-circle">
+                {screenActive ? <MonitorOff size={21} /> : <Monitor size={21} />}
+              </span>
+              <span>مشاركة الشاشة</span>
+            </button>
+          </div>
+
+          {/* Footer Pill + Egyptian Skyline */}
+          <div className="lv-footer-wrap">
+            <img src="/live-voice-botbar.jpg" alt="" className="lv-footer-bg" />
+            <div className="lv-footer-pill">
+              <Crown size={16} color="#facc15" />
+              <span>ChatEGY .. دائماً معك</span>
+              <Diamond size={16} color="#c084fc" />
+            </div>
           </div>
         </div>
       )}

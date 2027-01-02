@@ -582,20 +582,30 @@ function ReelItemCard({
         </div>
       </div>
 
-      {/* Clean Native ChatEGY Bottom Caption for user-published / offline reels */}
-      {!clearScreen && (isUploadedReel || isOfflineReel) && (
-        <div className="reel-overlay-bottom">
-          <div className="reel-author-row">
+      {/* Top-Left Creator Header Badge inside Video Frame (hidden in الشاشة الخيالية) */}
+      {!clearScreen && (
+        <div className="reel-neon-creator-bar">
+          <div className="reel-creator-ring">
             {reel.authorPhoto ? (
-              <img src={reel.authorPhoto} alt="" className="reel-author-avatar" referrerPolicy="no-referrer" />
+              <img src={reel.authorPhoto} alt="" referrerPolicy="no-referrer" />
             ) : (
-              <div className="reel-author-avatar fallback">{String(reel.authorName || 'م').slice(0, 1)}</div>
+              <span>{String(reel.authorName || 'C').slice(0, 1)}</span>
             )}
-            <strong>
-              {reel.authorName} {isOfflineReel ? '📴' : ''}
-            </strong>
           </div>
-          <p className="reel-caption">{reel.caption}</p>
+          <div className="reel-creator-meta">
+            <strong>
+              {reel.authorName || 'ChatEGY'} <span className="reel-gold-check">✓</span>
+            </strong>
+            <span>🎵 Original Audio • ChatEGY</span>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Native ChatEGY Bottom Caption + Neon Hashtags */}
+      {!clearScreen && (
+        <div className="reel-overlay-bottom cyber-reel-bottom">
+          {reel.caption && <p className="reel-caption">{reel.caption}</p>}
+          <div className="reel-neon-hashtags">#ChatEGY #مصر #ريلز #ترند</div>
         </div>
       )}
 
