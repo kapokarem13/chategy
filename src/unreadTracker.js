@@ -18,6 +18,9 @@ export function saveLastSeenTimestamp(roomKey, ts = Date.now()) {
     if (ts > prev) {
       map[roomKey] = ts;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('chategy-seen-updated'));
+      }
     }
   } catch {
     // ignore storage errors

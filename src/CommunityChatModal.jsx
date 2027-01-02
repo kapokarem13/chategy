@@ -128,11 +128,13 @@ export default function CommunityChatModal({
   buildApiHeaders,
   initialSection = 'public'
 }) {
-  // Top-level mode: 'public' | 'reels' | 'groups' | 'voice' | 'friends' | 'match' | 'gaming'
-  const [section, setSection] = useState(initialSection || 'public');
+  // Top-level mode: 'public' | 'reels' | 'groups' | 'voice' | 'friends' | 'match' | 'gaming' | 'study'
+  const [section, setSection] = useState(
+    initialSection && initialSection !== 'lobby' ? initialSection : 'public'
+  );
   const [gamingRoom, setGamingRoom] = useState('gta5');
   const [voiceRoom, setVoiceRoom] = useState('lounge');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(initialSection !== 'reels');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(initialSection === 'lobby');
   const [friendWatchPartyOpen, setFriendWatchPartyOpen] = useState(false);
 
   const [viewingProfile, setViewingProfile] = useState(null); // { uid, name, photo }

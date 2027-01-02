@@ -74,6 +74,8 @@ import DonationsModal from './DonationsModal.jsx';
 import CommunityChatModal from './CommunityChatModal.jsx';
 import SupportModal from './SupportModal.jsx';
 import ProfileModal from './ProfileModal.jsx';
+import HomeDashboard from './HomeDashboard.jsx';
+import { useUnreadCounts } from './useUnreadCounts.js';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
@@ -270,6 +272,7 @@ function CodeBlock({ lang, content }) {
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const unreadCounts = useUnreadCounts(user);
   const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [conversations, setConversations] = useState([]);
@@ -3013,29 +3016,23 @@ export default function App() {
         )}
 
         {messages.length === 0 ? (
-          <section className="empty-stage">
-            <div className="empty-hero">
-              <div className="hero-emblem">
-                <ChatEgyEmblem size={30} />
-              </div>
-              <h2>أهلاً بيك في شات إيجي</h2>
-              <p>ذكاء اصطناعي مصري متكامل — شرح محاضرات سلايد سلايد، غرف مذاكرة، ريلز بـ 13 فئة، 20 غرفة جيمنج، مكالمات صوت وفيديو، ولايف فويس</p>
-            </div>
-
-            <div className="centered-composer">{composerElement}</div>
-
-            <div className="suggestion-chips">
-              {QUICK_CHIPS.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  className="suggestion-chip"
-                  onClick={() => sendMessage(chip.prompt, chip.mode)}
-                >
-                  {chip.label}
-                </button>
-              ))}
-            </div>
+          <section className="empty-stage cyber-home-stage">
+            <HomeDashboard
+              user={user}
+              isOwner={isOwner}
+              counts={unreadCounts}
+              composerElement={composerElement}
+              onOpenCommunity={(sec) => {
+                setCommunityInitialSection(sec || 'lobby');
+                setShowCommunityChat(true);
+              }}
+              onOpenProfile={() => setShowMyProfile(true)}
+              onOpenSupport={() => setShowSupport(true)}
+              onOpenPricing={() => setShowPricing(true)}
+              onOpenSidebar={() => setSidebarOpen(true)}
+              onOpenLiveVoice={openLiveVoice}
+              onSignIn={handleGoogleSignIn}
+            />
           </section>
         ) : (
           <>
