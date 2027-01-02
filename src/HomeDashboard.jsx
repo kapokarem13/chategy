@@ -12,6 +12,7 @@ import {
   Home,
   MessageCircle,
   Mic,
+  ShoppingBag,
   Smartphone,
   Swords,
   Trophy,
@@ -48,6 +49,7 @@ export default function HomeDashboard({
   const {
     publicUnread = 0,
     gamingUnread = 0,
+    storesUnread = 0,
     friendsUnread = 0,
     matchWaiting = 0,
     voiceActive = 0,
@@ -419,11 +421,11 @@ export default function HomeDashboard({
         <button
           type="button"
           className="cyber-nav-item"
-          onClick={() => onOpenCommunity('lobby')}
+          onClick={() => onOpenCommunity('stores')}
         >
-          <CornerBadge count={publicUnread + friendsUnread} />
-          <Clock size={19} />
-          <span>المحادثات</span>
+          <CornerBadge count={storesUnread} />
+          <ShoppingBag size={19} />
+          <span>المتاجر</span>
         </button>
 
         <button

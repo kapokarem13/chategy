@@ -56,6 +56,7 @@ import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
 import GamingHubPanel from './GamingHubPanel.jsx';
+import StoresHubPanel, { STORE_ROOMS } from './StoresHubPanel.jsx';
 import FriendsHubPanel from './FriendsHubPanel.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
@@ -135,6 +136,8 @@ export default function CommunityChatModal({
   );
   const [gamingRoom, setGamingRoom] = useState('gta5');
   const [gamingHubOpen, setGamingHubOpen] = useState(initialSection === 'gaming');
+  const [storeRoom, setStoreRoom] = useState('store_pes_buy');
+  const [storesHubOpen, setStoresHubOpen] = useState(initialSection === 'stores');
   const [voiceRoom, setVoiceRoom] = useState('lounge');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [welcomeBannerOpen, setWelcomeBannerOpen] = useState(true);
@@ -161,6 +164,14 @@ export default function CommunityChatModal({
       setGamingHubOpen(true);
     } else {
       setGamingHubOpen(false);
+    }
+    if (opts.storeRoom) {
+      setStoreRoom(opts.storeRoom);
+      setStoresHubOpen(false);
+    } else if (nextSection === 'stores') {
+      setStoresHubOpen(true);
+    } else {
+      setStoresHubOpen(false);
     }
     if (opts.voiceRoom) setVoiceRoom(opts.voiceRoom);
     if (opts.friendChatId) setActiveFriendChatId(opts.friendChatId);
@@ -227,7 +238,8 @@ export default function CommunityChatModal({
   const friendStudyInputRef = useRef(null);
   const bottomRef = useRef(null);
 
-  const activePublicRoom = section === 'gaming' ? gamingRoom : 'general';
+  const activePublicRoom =
+    section === 'gaming' ? gamingRoom : section === 'stores' ? storeRoom : 'general';
 
   const activeFriendChat = useMemo(
     () => friendChats.find((c) => c.id === activeFriendChatId) || null,
@@ -312,14 +324,20 @@ export default function CommunityChatModal({
         return r === gamingRoom || r === `gaming:${gamingRoom}` ? Math.max(mx, Number(m.createdAt || 0)) : mx;
       }, 0);
       markRoomSeen(`gaming:${gamingRoom}`, Math.max(Date.now(), latestG + 1));
+    } else if (section === 'stores' && !storesHubOpen && storeRoom) {
+      const latestS = allPublicMessages.reduce((mx, m) => {
+        const r = String(m.room || '');
+        return r === storeRoom ? Math.max(mx, Number(m.createdAt || 0)) : mx;
+      }, 0);
+      markRoomSeen(`store:${storeRoom}`, Math.max(Date.now(), latestS + 1));
     } else if (section === 'friends' && activeFriendChatId) {
       const list = friendRecentMsgs[activeFriendChatId] || [];
       const latestF = list.reduce((mx, m) => Math.max(mx, Number(m.createdAt || 0)), 0);
       markRoomSeen(`friend:${activeFriendChatId}`, Math.max(Date.now(), latestF + 1));
     }
-  }, [user, mobileMenuOpen, section, gamingHubOpen, gamingRoom, activeFriendChatId, allPublicMessages, friendRecentMsgs]);
+  }, [user, mobileMenuOpen, section, gamingHubOpen, gamingRoom, storesHubOpen, storeRoom, activeFriendChatId, allPublicMessages, friendRecentMsgs]);
 
-  // Compute live unread counts across Public Chat, all 20 Gaming Rooms, and every Friend Chat
+  // Compute live unread counts across Public Chat, all 20 Gaming Rooms, Stores, and every Friend Chat
   const unreadPublic = useMemo(() => {
     if (!user || (section === 'public' && !mobileMenuOpen)) return 0;
     const since = Number(lastSeenMap.public || 0);
@@ -346,6 +364,24 @@ export default function CommunityChatModal({
     });
     return out;
   }, [user, section, gamingHubOpen, mobileMenuOpen, gamingRoom, allPublicMessages, lastSeenMap]);
+
+  const unreadByStore = useMemo(() => {
+    const out = {};
+    if (!user) return out;
+    STORE_ROOMS.forEach((st) => {
+      const key = `store:${st.id}`;
+      if (section === 'stores' && !storesHubOpen && !mobileMenuOpen && storeRoom === st.id) {
+        out[st.id] = 0;
+        return;
+      }
+      const since = Number(lastSeenMap[key] || 0);
+      out[st.id] = allPublicMessages.filter((m) => {
+        const r = String(m.room || '');
+        return r === st.id && m.senderId !== user.uid && !m.isAi && Number(m.createdAt || 0) > since;
+      }).length;
+    });
+    return out;
+  }, [user, section, storesHubOpen, mobileMenuOpen, storeRoom, allPublicMessages, lastSeenMap]);
 
   const unreadByFriend = useMemo(() => {
     const out = {};
@@ -391,6 +427,7 @@ export default function CommunityChatModal({
     gamesOpen,
     friendWatchPartyOpen,
     gamingHubOpen,
+    storesHubOpen,
     section,
     activeFriendChatId,
     user,
@@ -419,6 +456,10 @@ export default function CommunityChatModal({
       }
       if (s.section === 'gaming' && !s.gamingHubOpen) {
         setGamingHubOpen(true);
+        return true;
+      }
+      if (s.section === 'stores' && !s.storesHubOpen) {
+        setStoresHubOpen(true);
         return true;
       }
       if (s.section === 'match' && s.user) {
@@ -2061,7 +2102,9 @@ export default function CommunityChatModal({
                   ? matchStatus === 'matched'
                     ? `🎲 ${partnerName || 'شات ثنائي'}`
                     : '🎲 ماتشميكنج (2 بس)'
-                  : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
+                  : section === 'stores'
+                    ? `🛒 ${STORE_ROOMS.find((s) => s.id === storeRoom)?.title || 'المتاجر'}`
+                    : `${GAMING_ROOMS.find((g) => g.id === gamingRoom)?.label || '🎮 جيمنج'}`;
 
   const canShowChatTools =
     Boolean(user) &&
@@ -2071,6 +2114,7 @@ export default function CommunityChatModal({
     section !== 'reels' &&
     (section === 'public' ||
       section === 'gaming' ||
+      (section === 'stores' && !storesHubOpen) ||
       (section === 'match' && matchStatus === 'matched') ||
       (section === 'friends' && Boolean(activeFriendChat)));
 
@@ -2087,7 +2131,7 @@ export default function CommunityChatModal({
         />
       )}
       <div
-        className={`community-chat-modal mobile-room-open ${section === 'reels' || (section === 'gaming' && gamingHubOpen) || (section === 'friends' && !activeFriendChat) ? 'reels-immersive' : ''}`}
+        className={`community-chat-modal mobile-room-open ${section === 'reels' || (section === 'gaming' && gamingHubOpen) || (section === 'stores' && storesHubOpen) || (section === 'friends' && !activeFriendChat) ? 'reels-immersive' : ''}`}
       >
         {/* Top Full-Screen App Header */}
         <header className="community-app-header">
@@ -2095,7 +2139,11 @@ export default function CommunityChatModal({
             <button
               type="button"
               className="community-back-btn desktop-only-back"
-              onClick={onClose}
+              onClick={() => {
+                if (section === 'stores' && !storesHubOpen) setStoresHubOpen(true);
+                else if (section === 'gaming' && !gamingHubOpen) setGamingHubOpen(true);
+                else onClose();
+              }}
               aria-label="رجوع لشات إيجي"
             >
               <ArrowRight size={17} />
@@ -2106,6 +2154,7 @@ export default function CommunityChatModal({
               className="community-mobile-menu-btn"
               onClick={() => {
                 if (section === 'gaming' && !gamingHubOpen) setGamingHubOpen(true);
+                else if (section === 'stores' && !storesHubOpen) setStoresHubOpen(true);
                 else if (section === 'friends' && activeFriendChatId) setActiveFriendChatId('');
                 else onClose();
               }}
@@ -2360,6 +2409,12 @@ export default function CommunityChatModal({
                   setGamesOpen(true);
                 }}
                 onOpenFriends={() => openSection('friends')}
+                onBack={onClose}
+              />
+            ) : section === 'stores' && storesHubOpen ? (
+              <StoresHubPanel
+                unreadByRoom={unreadByStore}
+                onSelectStore={(roomId) => openSection('stores', { storeRoom: roomId })}
                 onBack={onClose}
               />
             ) : section === 'study' || section === 'groups' ? (

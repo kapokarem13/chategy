@@ -231,8 +231,8 @@ export function useUnreadCounts(user) {
       return undefined;
     }
     const q = query(
-      collection(db, 'communityGroups'),
-      where('memberIds', 'array-contains', user.uid),
+      collection(db, 'groups'),
+      where('memberUids', 'array-contains', user.uid),
       limit(20)
     );
     const unsub = onSnapshot(
@@ -261,6 +261,7 @@ export function useUnreadCounts(user) {
       return {
         publicUnread: 0,
         gamingUnread: 0,
+        storesUnread: 0,
         friendsUnread: 0,
         matchWaiting: 0,
         voiceActive: 0,
@@ -274,6 +275,7 @@ export function useUnreadCounts(user) {
     const pubSeen = Number(seen.public || 0);
     let publicUnread = 0;
     let gamingUnread = 0;
+    let storesUnread = 0;
 
     for (const m of publicMsgs) {
       if (!m || m.senderId === myUid || m.isAi) continue;
@@ -281,6 +283,9 @@ export function useUnreadCounts(user) {
       const rawRoom = String(m.room || 'general');
       if (rawRoom === 'general' || rawRoom === 'public') {
         if (ts > pubSeen) publicUnread += 1;
+      } else if (rawRoom.startsWith('store_')) {
+        const sSeen = Number(seen[`store:${rawRoom}`] || 0);
+        if (ts > sSeen) storesUnread += 1;
       } else {
         const cleanId = rawRoom.replace(/^gaming:/, '');
         const gSeen = Number(seen[`gaming:${cleanId}`] || 0);
@@ -305,11 +310,13 @@ export function useUnreadCounts(user) {
       if (updated > gSeen && g.lastSenderId !== myUid) groupsUnread += 1;
     }
 
-    const totalUnread = publicUnread + gamingUnread + friendsUnread + matchWaiting + groupsUnread;
+    const totalUnread =
+      publicUnread + gamingUnread + storesUnread + friendsUnread + matchWaiting + groupsUnread;
 
     return {
       publicUnread,
       gamingUnread,
+      storesUnread,
       friendsUnread,
       matchWaiting,
       voiceActive,

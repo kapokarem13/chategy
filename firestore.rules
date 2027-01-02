@@ -367,7 +367,12 @@ service cloud.firestore {
           'general', 'games', 'tech',
           'gta5', 'fortnite', 'pubg', 'fifa', 'efootball', 'rocket', 'roblox',
           'valorant', 'cod', 'freefire', 'minecraft', 'lol', 'cs2', 'apex',
-          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe'
+          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe',
+          'store_pes_rank', 'store_pes_buy', 'store_pubg_rank', 'store_pubg_buy',
+          'store_fortnite', 'store_freefire', 'store_fifa', 'store_gta5',
+          'store_minecraft', 'store_rocket', 'store_cod', 'store_valorant',
+          'store_roblox', 'store_needforspeed', 'store_amongus', 'store_lol',
+          'store_cs2', 'store_apex', 'store_brawlstars', 'store_clashroyale', 'store_wwe'
         ]
         && data.text is string
         && data.text.trim().size() >= 1
@@ -1026,6 +1031,7 @@ service cloud.firestore {
         && data.turn is string
         && data.turn in ['', 'X', 'O']
         && data.board is list
+        && ((data.type == 'xo' && data.board.size() == 9) || (data.type in ['nim21', 'trivia'] && data.board.size() == 0))
         && data.remaining is int
         && data.remaining >= 0
         && data.remaining <= 21
@@ -1181,7 +1187,12 @@ service cloud.firestore {
         && request.resource.data.room in [
           'general', 'gta5', 'fortnite', 'pubg', 'fifa', 'efootball', 'rocket', 'roblox',
           'valorant', 'cod', 'freefire', 'minecraft', 'lol', 'cs2', 'apex',
-          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe'
+          'brawlstars', 'clashroyale', 'amongus', 'pes', 'needforspeed', 'wwe',
+          'store_pes_rank', 'store_pes_buy', 'store_pubg_rank', 'store_pubg_buy',
+          'store_fortnite', 'store_freefire', 'store_fifa', 'store_gta5',
+          'store_minecraft', 'store_rocket', 'store_cod', 'store_valorant',
+          'store_roblox', 'store_needforspeed', 'store_amongus', 'store_lol',
+          'store_cs2', 'store_apex', 'store_brawlstars', 'store_clashroyale', 'store_wwe'
         ];
 
       allow update: if hasVerifiedEmail()
