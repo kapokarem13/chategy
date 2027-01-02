@@ -84,7 +84,9 @@ import SupportModal from './SupportModal.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import HomeDashboard from './HomeDashboard.jsx';
 import SplashLoader from './SplashLoader.jsx';
+import AppPromptsOverlay from './AppPromptsOverlay.jsx';
 import { useUnreadCounts } from './useUnreadCounts.js';
+import { syncAppIconBadge } from './deviceNotifications.js';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 
 const OWNER_EMAIL = 'kapokarem13@gmail.com';
@@ -285,6 +287,9 @@ function CodeBlock({ lang, content }) {
 export default function App() {
   const [user, setUser] = useState(null);
   const unreadCounts = useUnreadCounts(user);
+  useEffect(() => {
+    syncAppIconBadge(unreadCounts.totalUnread);
+  }, [unreadCounts.totalUnread]);
   const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
@@ -3513,6 +3518,7 @@ export default function App() {
           </form>
         </div>
       )}
+      <AppPromptsOverlay active={splashDone} />
     </div>
   );
 }
