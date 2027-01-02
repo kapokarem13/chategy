@@ -1,13 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 /**
  * Full-screen Egyptian Cyber Neon Splash Loader (Pyramids + Moon + ChatEGY + Eye of Horus).
- * Smoothly loads 0% -> 100% and enters the app right when 100% is reached (and auth is ready).
+ * Strictly monotonic 0% -> 100% (never resets or repeats!) and enters the app right at 100%.
  */
 export default function SplashLoader({ authReady, onComplete }) {
   const [percent, setPercent] = useState(0);
   const [fading, setFading] = useState(false);
   const [slowHint, setSlowHint] = useState(false);
+
+  const authReadyRef = useRef(authReady);
+  authReadyRef.current = authReady;
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
+  const progressRef = useRef(0);
+  const doneRef = useRef(false);
 
   useEffect(() => {
     const slowTimer = setTimeout(() => setSlowHint(true), 8500);
@@ -17,27 +25,29 @@ export default function SplashLoader({ authReady, onComplete }) {
   useEffect(() => {
     let raf = null;
     let last = performance.now();
-    let current = 0;
-    let done = false;
 
     const tick = (now) => {
+      if (doneRef.current) return;
       const dt = Math.min(60, now - last);
       last = now;
 
-      const targetCap = authReady ? 100 : 94;
-      if (current < targetCap) {
-        const speed = current < 65 ? 0.068 : current < 90 ? 0.045 : 0.032;
-        current = Math.min(targetCap, current + dt * speed);
-        setPercent(Math.round(current));
+      const isReady = Boolean(authReadyRef.current);
+      const targetCap = isReady ? 100 : 96;
+      if (progressRef.current < targetCap) {
+        const cur = progressRef.current;
+        const speed = cur < 60 ? 0.07 : cur < 88 ? 0.045 : 0.032;
+        progressRef.current = Math.min(targetCap, cur + dt * speed);
+        const nextInt = Math.floor(progressRef.current);
+        setPercent((prev) => (nextInt > prev ? nextInt : prev));
       }
 
-      if (current >= 100 && authReady && !done) {
-        done = true;
+      if (progressRef.current >= 100 && isReady) {
+        doneRef.current = true;
         setPercent(100);
         setTimeout(() => {
           setFading(true);
-          setTimeout(() => onComplete?.(), 280);
-        }, 180);
+          setTimeout(() => onCompleteRef.current?.(), 240);
+        }, 160);
         return;
       }
 
@@ -48,7 +58,7 @@ export default function SplashLoader({ authReady, onComplete }) {
     return () => {
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [authReady, onComplete]);
+  }, []);
 
   return (
     <div className={`cyber-splash-screen egypt-splash ${fading ? 'fading' : ''}`} dir="rtl">
@@ -65,7 +75,7 @@ export default function SplashLoader({ authReady, onComplete }) {
           <div className="egypt-splash-top-fade" />
         </div>
 
-        {/* Center Live Loading Text + 0% -> 100% Gold-Bordered Neon Bar */}
+        {/* Center Live Loading Text + Monotonic 0% -> 100% Gold-Bordered Neon Bar */}
         <div className="egypt-splash-mid">
           <h2>جاري التحميل...</h2>
           <p className="egypt-splash-sub">
