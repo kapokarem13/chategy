@@ -70,8 +70,10 @@ export default function HomeDashboard({
         <div className="cyber-hero-content">
           <div className="cyber-hero-kicker">أهلاً بك في</div>
           <h2 className="cyber-hero-brand">
-            <span className="brand-white">Chat</span>
-            <span className="brand-purple">EGY</span>
+            <span dir="ltr" style={{ display: 'inline-flex' }}>
+              <span className="brand-white">Chat</span>
+              <span className="brand-purple">EGY</span>
+            </span>
             <Crown size={22} className="brand-crown" />
           </h2>
           <p className="cyber-hero-tagline">تواصل . العب . تعلم . استمتع</p>
@@ -101,8 +103,26 @@ export default function HomeDashboard({
       {/* 2. Quick AI Composer */}
       <div className="cyber-home-composer">{composerElement}</div>
 
-      {/* 3. Main 4 Multi-Tone Neon Feature Cards (2x2 on mobile, 4-in-a-row on laptop!) */}
+      {/* 3. Main Neon Feature Cards (including dedicated Neon Reels card!) */}
       <div className="cyber-grid-2">
+        <button
+          type="button"
+          className="cyber-neon-card card-rose"
+          onClick={() => onOpenCommunity('reels')}
+        >
+          <div className="cyber-card-bloom bloom-rose" />
+          <div className="cyber-card-icon icon-rose">
+            <Film size={26} />
+          </div>
+          <div className="cyber-card-text">
+            <strong>ريلز</strong>
+            <span>فيديوهات عربية لا نهائية</span>
+          </div>
+          <span className="cyber-card-chevron">
+            <ChevronLeft size={14} />
+          </span>
+        </button>
+
         <button
           type="button"
           className="cyber-neon-card card-cyan"
@@ -173,6 +193,25 @@ export default function HomeDashboard({
           <div className="cyber-card-text">
             <strong>ماتشميكنج (2 بس)</strong>
             <span>تعرّف على حد عشوائي</span>
+          </div>
+          <span className="cyber-card-chevron">
+            <ChevronLeft size={14} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="cyber-neon-card card-violet"
+          onClick={() => onOpenCommunity('gaming')}
+        >
+          <CornerBadge count={gamingUnread} />
+          <div className="cyber-card-bloom bloom-violet" />
+          <div className="cyber-card-icon icon-violet">
+            <Gamepad2 size={26} />
+          </div>
+          <div className="cyber-card-text">
+            <strong>الألعاب</strong>
+            <span>20 غرفة ألعاب وتحديات</span>
           </div>
           <span className="cyber-card-chevron">
             <ChevronLeft size={14} />
