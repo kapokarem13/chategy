@@ -1781,6 +1781,23 @@ export default function CommunityChatModal({
 
   const renderMessagesArea = () => (
     <>
+      {section === 'public' && welcomeBannerOpen && (
+        <div className="cyber-pub-welcome-banner" dir="rtl">
+          <span className="cyber-pub-welcome-ico">📣</span>
+          <div className="cyber-pub-welcome-text">
+            <strong>مرحباً بك في الشات العام 👑</strong>
+            <span>احترم الجميع .. و استمتع بالمحادثة ❤️</span>
+          </div>
+          <button
+            type="button"
+            className="cyber-pub-welcome-close"
+            onClick={() => setWelcomeBannerOpen(false)}
+            aria-label="إغلاق"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
       <div className="community-messages-list">
         {visibleMessages.length === 0 && (
           <div className="community-empty">

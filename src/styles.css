@@ -10903,3 +10903,4 @@ body,
   box-shadow: 0 0 18px rgba(168, 85, 247, 0.65) !important;
   border-radius: 50% !important;
 }
+.community-messages-list { background: transparent !important; padding: 10px 12px !important; gap: 12px !important; }
