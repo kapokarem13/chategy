@@ -3,6 +3,7 @@ import {
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
+  onAuthStateChanged,
   signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
@@ -16,6 +17,66 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+const SAVED_ACCOUNTS_KEY = 'chategy_saved_accounts_v1';
+
+export function getSavedAccounts() {
+  try {
+    const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr)
+      ? arr.filter((a) => a && typeof a.email === 'string' && a.email.includes('@'))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberSignedInAccount(u) {
+  if (!u || !u.uid || !u.email) return;
+  try {
+    const existing = getSavedAccounts();
+    const emailLower = String(u.email).trim().toLowerCase();
+    const filtered = existing.filter(
+      (a) => a.uid !== u.uid && String(a.email || '').trim().toLowerCase() !== emailLower
+    );
+    const next = [
+      {
+        uid: u.uid,
+        email: String(u.email).trim(),
+        displayName: String(u.displayName || u.email.split('@')[0] || 'مستخدم ChatEGY').slice(0, 60),
+        photoURL: typeof u.photoURL === 'string' && u.photoURL.startsWith('https://') ? u.photoURL : '',
+        lastUsedAt: Date.now()
+      },
+      ...filtered
+    ].slice(0, 10);
+    localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function removeSavedAccount(uidOrEmail) {
+  try {
+    const key = String(uidOrEmail || '').trim().toLowerCase();
+    const next = getSavedAccounts().filter(
+      (a) => a.uid !== uidOrEmail && String(a.email || '').trim().toLowerCase() !== key
+    );
+    localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
+  }
+}
+
+if (typeof window !== 'undefined') {
+  onAuthStateChanged(auth, (u) => {
+    if (u?.uid && u?.email) {
+      rememberSignedInAccount(u);
+    }
+  });
+}
 
 // Complete any pending mobile redirect login cleanly on startup
 getRedirectResult(auth).catch(() => {});

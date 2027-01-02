@@ -31,6 +31,7 @@ import {
   MessageCircle,
   Play,
   Plus,
+  RefreshCw,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -42,7 +43,13 @@ import {
   Wallet,
   X
 } from 'lucide-react';
-import { db } from './firebase';
+import {
+  db,
+  getSavedAccounts,
+  rememberSignedInAccount,
+  removeSavedAccount,
+  signInWithGoogle
+} from './firebase';
 
 const STORY_COLORS = [
   'linear-gradient(135deg,#0f766e,#06b6d4)',
@@ -152,7 +159,45 @@ export default function ProfileModal({
   const profileUid = targetUid || user?.uid || '';
   const isMyProfile = Boolean(user && profileUid === user.uid);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [accountSwitcherOpen, setAccountSwitcherOpen] = useState(false);
+  const [savedAccounts, setSavedAccounts] = useState(() => getSavedAccounts());
+  const [switchingAccount, setSwitchingAccount] = useState('');
   const [copiedHandle, setCopiedHandle] = useState(false);
+
+  useEffect(() => {
+    if (user?.uid && user?.email) {
+      rememberSignedInAccount(user);
+    }
+    setSavedAccounts(getSavedAccounts());
+  }, [user]);
+
+  const handleSwitchAccount = async (targetEmail = '') => {
+    if (switchingAccount) return;
+    setSwitchingAccount(targetEmail || '__add__');
+    setErrorMsg('');
+    try {
+      const switched = await signInWithGoogle(targetEmail);
+      if (switched) {
+        rememberSignedInAccount(switched);
+        setSavedAccounts(getSavedAccounts());
+        setAccountSwitcherOpen(false);
+        setNotice(`✅ تم التبديل إلى ${switched.displayName || switched.email}`);
+        setTimeout(() => setNotice(''), 2500);
+      }
+    } catch (err) {
+      const code = err?.code || '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setErrorMsg('تعذر تبديل الحساب دلوقتي، جرب تاني.');
+      }
+    } finally {
+      setSwitchingAccount('');
+    }
+  };
+
+  const handleRemoveSavedAccount = (uidOrEmail) => {
+    const next = removeSavedAccount(uidOrEmail);
+    setSavedAccounts(next);
+  };
 
   const [profile, setProfile] = useState(null);
   const [followers, setFollowers] = useState([]);
@@ -709,6 +754,114 @@ export default function ProfileModal({
                 <div className="cp-about-box">
                   <strong>ChatEGY — شات إيجي 🇪🇬</strong>
                   <span>أول تطبيق مصري يجمع الذكاء الاصطناعي، الريلز العربية، الشات الأونلاين، غرف المذاكرة، والجيمنج في مكان واحد.</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="cp-menu-row cp-switch-row"
+                onClick={() => {
+                  setSavedAccounts(getSavedAccounts());
+                  setAccountSwitcherOpen((v) => !v);
+                }}
+              >
+                <span className="cp-menu-right">
+                  <ChevronLeft
+                    size={15}
+                    className="cp-row-chev"
+                    style={{
+                      transform: accountSwitcherOpen ? 'rotate(-90deg)' : 'none',
+                      transition: 'transform 0.2s ease'
+                    }}
+                  />
+                  <span>تبديل الحساب</span>
+                </span>
+                <span className="cp-menu-left">
+                  {savedAccounts.length > 0 && (
+                    <span className="cp-credits-pill" style={{ fontSize: 11.5 }}>
+                      {savedAccounts.length} {savedAccounts.length === 1 ? 'حساب' : 'حسابات'}
+                    </span>
+                  )}
+                  <RefreshCw size={18} className="cp-row-icon" />
+                </span>
+              </button>
+
+              {accountSwitcherOpen && (
+                <div className="cp-accounts-drawer">
+                  <div className="cp-accounts-head">
+                    <span>حساباتك المحفوظة للتبديل السريع</span>
+                    <small>اضغط على أي حساب للتبديل فوراً</small>
+                  </div>
+
+                  <div className="cp-accounts-list">
+                    {savedAccounts.map((acc) => {
+                      const isCurrent =
+                        Boolean(user) &&
+                        (acc.uid === user.uid ||
+                          String(acc.email || '').toLowerCase() === String(user.email || '').toLowerCase());
+                      const isBusy = switchingAccount === acc.email;
+                      return (
+                        <div
+                          key={acc.uid || acc.email}
+                          className={`cp-account-item ${isCurrent ? 'current' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className="cp-account-pick-btn"
+                            disabled={isCurrent || Boolean(switchingAccount)}
+                            onClick={() => handleSwitchAccount(acc.email)}
+                          >
+                            <div className="cp-account-avatar">
+                              {acc.photoURL ? (
+                                <img src={acc.photoURL} alt="" referrerPolicy="no-referrer" />
+                              ) : (
+                                <span>{String(acc.displayName || acc.email || 'C').slice(0, 1).toUpperCase()}</span>
+                              )}
+                            </div>
+                            <div className="cp-account-meta">
+                              <strong>{acc.displayName || acc.email}</strong>
+                              <span>{acc.email}</span>
+                            </div>
+                            {isCurrent ? (
+                              <span className="cp-account-active-tag">
+                                <Check size={12} /> الحالي
+                              </span>
+                            ) : (
+                              <span className="cp-account-switch-tag">
+                                {isBusy ? 'جاري...' : 'تبديل'}
+                              </span>
+                            )}
+                          </button>
+
+                          {!isCurrent && (
+                            <button
+                              type="button"
+                              className="cp-account-remove-btn"
+                              title="إزالة من القائمة"
+                              disabled={Boolean(switchingAccount)}
+                              onClick={() => handleRemoveSavedAccount(acc.uid || acc.email)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="cp-add-account-btn"
+                    disabled={Boolean(switchingAccount)}
+                    onClick={() => handleSwitchAccount('')}
+                  >
+                    <UserPlus size={16} />
+                    <span>
+                      {switchingAccount === '__add__'
+                        ? 'جاري فتح تسجيل الدخول...'
+                        : '+ إضافة حساب جديد'}
+                    </span>
+                  </button>
                 </div>
               )}
 
