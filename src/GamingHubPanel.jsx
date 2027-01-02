@@ -98,16 +98,9 @@ export default function GamingHubPanel({
               في <span>ChatEGY</span>
             </h3>
             <p className="gh-hero-sub">ألعاب متنوعة .. منافسات مثيرة واستمتع مع أصدقائك</p>
-            <button
-              type="button"
-              className="gh-hero-cta"
-              onClick={() => onSelectGame?.(visibleGames[0]?.id || 'pubg')}
-            >
+            <span className="gh-hero-cta" style={{ cursor: 'default', pointerEvents: 'none' }}>
               <span>ابدأ اللعب الآن</span>
-              <span className="gh-cta-circle">
-                <ChevronLeft size={14} />
-              </span>
-            </button>
+            </span>
           </div>
         </div>
 

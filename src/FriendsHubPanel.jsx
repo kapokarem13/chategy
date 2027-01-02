@@ -32,6 +32,7 @@ export default function FriendsHubPanel({
   friendLastMsgs = {},
   unreadByFriend = {},
   avatarsByUid = {},
+  onlineByUid = {},
   suggestedUsers = [],
   onOpenChat,
   onViewProfile,
@@ -207,8 +208,8 @@ export default function FriendsHubPanel({
                   const otherName = fc.participantNames?.[otherId] || 'صديق';
                   const last = friendLastMsgs[fc.id];
                   const unreadN = Number(unreadByFriend[fc.id] || 0);
-                  const relTime = formatRelativeTime(last?.createdAt);
-                  const isNow = relTime === 'متصل الآن';
+                  const isOnline = Boolean(otherId && onlineByUid[otherId]);
+                  const relTime = last?.createdAt ? formatRelativeTime(last.createdAt) : 'غير متصل';
                   const avatar = avatarsByUid[otherId] || '';
 
                   return (
@@ -235,7 +236,7 @@ export default function FriendsHubPanel({
                           ) : (
                             <div className="fh-avatar-fallback">{String(otherName).slice(0, 1)}</div>
                           )}
-                          <span className="fh-online-dot" />
+                          {isOnline && <span className="fh-online-dot" />}
                         </button>
 
                         <div className="fh-friend-info">
@@ -245,11 +246,13 @@ export default function FriendsHubPanel({
                               <span className="fh-unread-pill">{formatUnreadBadge(unreadN)}</span>
                             )}
                           </div>
-                          <span className={`fh-friend-status ${isNow ? 'online' : ''}`}>
-                            {!isNow && <Clock size={11} />}
+                          <span className={`fh-friend-status ${isOnline && !last?.text ? 'online' : ''}`}>
+                            {!isOnline && !last?.text && <Clock size={11} />}
                             {last?.text
                               ? `${last.senderId === user?.uid ? 'أنت: ' : ''}${last.text.slice(0, 36)}`
-                              : relTime}
+                              : isOnline
+                                ? 'متصل الآن'
+                                : relTime}
                           </span>
                         </div>
                       </div>

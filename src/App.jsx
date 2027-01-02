@@ -143,17 +143,20 @@ function getOrCreateGuestId() {
 
 function ChatEgyEmblem({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 2.2L21.6 19.5H2.4L12 2.2Z" fill="#facc15" />
-      <path d="M12 2.2L21.6 19.5H12V2.2Z" fill="#eab308" />
-      <path d="M12 2.2L15.4 8.3H8.6L12 2.2Z" fill="#fef08a" />
-      <path
-        d="M12 2.2L21.6 19.5H2.4L12 2.2Z"
-        stroke="#fef08a"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <img
+      src="/icon-192.png?v=4"
+      alt="ChatEGY"
+      width={size}
+      height={size}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.max(4, Math.round(size * 0.24)),
+        objectFit: 'cover',
+        display: 'block',
+        flexShrink: 0,
+      }}
+    />
   );
 }
 
@@ -285,6 +288,22 @@ export default function App() {
   const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
+
+  // Live online presence heartbeat (updates own userProfiles/{uid}.updatedAt every 90s while app is open)
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    const beat = () => {
+      if (document.visibilityState === 'hidden') return;
+      updateDoc(doc(db, 'userProfiles', user.uid), { updatedAt: Date.now() }).catch(() => {});
+    };
+    beat();
+    const timer = setInterval(beat, 90000);
+    window.addEventListener('focus', beat);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', beat);
+    };
+  }, [user?.uid]);
   const [conversations, setConversations] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
   const [activeConvCreatedAt, setActiveConvCreatedAt] = useState(null);

@@ -62,7 +62,7 @@ import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 import { formatUnreadBadge, loadLastSeenMap, saveLastSeenTimestamp } from './unreadTracker.js';
-import { useProfileAvatars } from './useProfileAvatars.js';
+import { useProfileAvatars, useProfilePresence } from './useProfileAvatars.js';
 
 const GAMING_ROOMS = [
   { id: 'gta5', label: '🚗 GTA 5' },
@@ -1401,6 +1401,11 @@ export default function CommunityChatModal({
     Boolean(user)
   );
 
+  const onlineByUid = useProfilePresence(
+    friendChats.map((fc) => (fc.participantIds || []).find((id) => id !== user?.uid)).filter(Boolean),
+    Boolean(user)
+  );
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [visibleMessages.length, section, gamingRoom, activeFriendChatId]);
@@ -2391,6 +2396,7 @@ export default function CommunityChatModal({
                   friendLastMsgs={friendLastMsgs}
                   unreadByFriend={unreadByFriend}
                   avatarsByUid={avatarsByUid}
+                  onlineByUid={onlineByUid}
                   suggestedUsers={Array.from(
                     allPublicMessages
                       .filter(
