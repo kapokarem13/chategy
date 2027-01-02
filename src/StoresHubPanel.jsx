@@ -9,6 +9,7 @@ import {
   Trophy
 } from 'lucide-react';
 import { formatUnreadBadge } from './unreadTracker';
+import AdBannerSlot from './AdBannerSlot.jsx';
 
 export const STORE_ROOMS = [
   // Featured Dual Stores for PES & PUBG (Rank Store + Buy/Sell Store!)
@@ -345,6 +346,8 @@ export default function StoresHubPanel({ unreadByRoom = {}, onSelectStore, onBac
             <div className="gh-games-grid">{featuredPubg.map(renderStoreCard)}</div>
           </div>
         )}
+
+        <AdBannerSlot slotKey="stores-hub" height={115} />
 
         {/* All Other Game Stores */}
         {otherStores.length > 0 && (

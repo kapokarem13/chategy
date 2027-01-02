@@ -13,6 +13,7 @@ import {
   Users
 } from 'lucide-react';
 import { formatUnreadBadge } from './unreadTracker';
+import AdBannerSlot from './AdBannerSlot.jsx';
 
 const GAME_CATALOG = [
   { id: 'pubg', title: 'PUBG', sub: 'MOBILE', ar: 'ببجي موبايل', cat: 'action', emoji: '🪖', bg: 'linear-gradient(155deg,#0ea5e9 0%,#1e3a5f 45%,#0f172a 100%)', accent: '#38bdf8' },
@@ -181,6 +182,8 @@ export default function GamingHubPanel({
             <ChevronLeft size={14} />
           </span>
         </div>
+
+        <AdBannerSlot slotKey="gaming-hub" height={115} />
 
         {/* Friends in Games Row */}
         <div className="gh-friends-box">

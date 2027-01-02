@@ -40,6 +40,7 @@ import { db } from './firebase';
 import { deleteOfflineReel, getAllOfflineReels, saveOfflineReel } from './offlineReelsDb';
 import ProfileModal from './ProfileModal.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
+import AdBannerSlot from './AdBannerSlot.jsx';
 
 const MAX_VIDEO_BYTES = 4 * 1024 * 1024; // 4 MB
 const CHUNK_CHAR_SIZE = 500000;
@@ -1703,6 +1704,8 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               );
             })}
           </div>
+
+          <AdBannerSlot slotKey="reels-hub" height={115} />
 
           {/* Full-Width Glowing OFFLINE Banner */}
           <button

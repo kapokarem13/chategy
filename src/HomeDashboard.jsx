@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatUnreadBadge } from './unreadTracker';
 import { useProfileAvatars } from './useProfileAvatars';
+import AdBannerSlot from './AdBannerSlot.jsx';
 
 function CornerBadge({ count }) {
   const label = formatUnreadBadge(count);
@@ -396,6 +397,8 @@ export default function HomeDashboard({
           </button>
         </div>
       </div>
+
+      <AdBannerSlot slotKey="home-dash" height={110} style={{ margin: '10px 14px 12px', width: 'auto' }} />
 
       {/* 8. Floating 5-Tab Neon Bottom Navigation Bar */}
       <nav className="cyber-bottom-nav nav-5" aria-label="التنقل الرئيسي">
