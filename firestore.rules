@@ -480,11 +480,29 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    function isStoreRoom(room) {
+      return room is string && room in [
+        'store_pes_rank', 'store_pes_buy', 'store_pubg_rank', 'store_pubg_buy',
+        'store_fortnite', 'store_freefire', 'store_fifa', 'store_gta5',
+        'store_minecraft', 'store_rocket', 'store_cod', 'store_valorant',
+        'store_roblox', 'store_needforspeed', 'store_amongus', 'store_lol',
+        'store_cs2', 'store_apex', 'store_brawlstars', 'store_clashroyale', 'store_wwe'
+      ];
+    }
+
+    function isStoreSeller() {
+      return isAdmin()
+        || (hasVerifiedEmail() && request.auth.token.email.lower() in [
+          'kapokarem13@gmail.com'
+        ]);
+    }
+
     match /communityMessages/{messageId} {
       allow get, list: if isAuthenticated();
 
       allow create: if hasVerifiedEmail()
         && isValidCommunityMessage(request.resource.data)
+        && (!isStoreRoom(request.resource.data.room) || isStoreSeller())
         && request.resource.data.senderId == request.auth.uid
         && (request.resource.data.isOwner == false || isAdmin())
         && (request.resource.data.isAi == false || (request.resource.data.isOwner == false && request.resource.data.senderPhoto == ''))
@@ -1187,6 +1205,7 @@ service cloud.firestore {
 
       allow create: if hasVerifiedEmail()
         && isValidChatGameCreate(request.resource.data)
+        && (!isStoreRoom(request.resource.data.room) || isStoreSeller())
         && request.resource.data.room in [
           'general', 'gta5', 'fortnite', 'pubg', 'fifa', 'efootball', 'rocket', 'roblox',
           'valorant', 'cod', 'freefire', 'minecraft', 'lol', 'cs2', 'apex',

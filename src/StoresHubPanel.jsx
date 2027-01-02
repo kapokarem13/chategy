@@ -11,6 +11,14 @@ import {
 import { formatUnreadBadge } from './unreadTracker';
 import AdBannerSlot from './AdBannerSlot.jsx';
 
+export const STORE_ALLOWED_EMAILS = ['kapokarem13@gmail.com'];
+
+export function canPostInStores(user, isOwner = false) {
+  if (isOwner) return true;
+  if (!user || !user.emailVerified) return false;
+  return STORE_ALLOWED_EMAILS.includes(String(user.email || '').trim().toLowerCase());
+}
+
 export const STORE_ROOMS = [
   // Featured Dual Stores for PES & PUBG (Rank Store + Buy/Sell Store!)
   {

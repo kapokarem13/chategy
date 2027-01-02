@@ -56,7 +56,7 @@ import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
 import GamingHubPanel from './GamingHubPanel.jsx';
-import StoresHubPanel, { STORE_ROOMS } from './StoresHubPanel.jsx';
+import StoresHubPanel, { canPostInStores, STORE_ROOMS } from './StoresHubPanel.jsx';
 import FriendsHubPanel from './FriendsHubPanel.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
@@ -2071,45 +2071,67 @@ export default function CommunityChatModal({
         </div>
       )}
 
-      <form className="community-composer" onSubmit={handleSend}>
-        {section === 'friends' && (
-          <>
-            <input
-              ref={friendStudyInputRef}
-              type="file"
-              accept=".pdf,image/*,.txt,.md"
-              multiple
-              hidden
-              onChange={handleFriendStudyFilePick}
-            />
-            <button
-              type="button"
-              className="community-attach-btn"
-              onClick={() => friendStudyInputRef.current?.click()}
-              title="ارفع محاضرة PDF أو صور سلايدات للمذاكرة مع صاحبك وشات إيجي"
-            >
-              <Paperclip size={16} />
-            </button>
-          </>
-        )}
-        <input
-          type="text"
-          className="community-input"
-          placeholder="اكتب رسالة أو شغل اغنية..."
-          value={draft}
-          maxLength={500}
-          onChange={(e) => setDraft(e.target.value)}
-          disabled={sending}
-        />
-        <button
-          type="submit"
-          className="btn-primary community-send-btn"
-          disabled={sending || !draft.trim()}
+      {section === 'stores' && !canPostInStores(user, isOwner) ? (
+        <div
+          className="community-composer"
+          style={{
+            justifyContent: 'center',
+            textAlign: 'center',
+            padding: '12px 14px',
+            color: '#e9d5ff',
+            fontSize: '0.84rem',
+            fontWeight: 800,
+            background: 'rgba(15, 12, 40, 0.92)',
+            borderTop: '1px solid rgba(168, 85, 247, 0.35)'
+          }}
         >
-          <Send size={15} />
-          إرسال
-        </button>
-      </form>
+          🔒 النشر في المتاجر والتصنيف متاح للإدارة والتجار المعتمدين فقط
+        </div>
+      ) : (
+        <form className="community-composer" onSubmit={handleSend}>
+          {section === 'friends' && (
+            <>
+              <input
+                ref={friendStudyInputRef}
+                type="file"
+                accept=".pdf,image/*,.txt,.md"
+                multiple
+                hidden
+                onChange={handleFriendStudyFilePick}
+              />
+              <button
+                type="button"
+                className="community-attach-btn"
+                onClick={() => friendStudyInputRef.current?.click()}
+                title="ارفع محاضرة PDF أو صور سلايدات للمذاكرة مع صاحبك وشات إيجي"
+              >
+                <Paperclip size={16} />
+              </button>
+            </>
+          )}
+          <input
+            type="text"
+            className="community-input"
+            placeholder={
+              section === 'stores'
+                ? 'اكتب عرض الحساب أو التصنيف للنشر في الاستور...'
+                : 'اكتب رسالة أو شغل اغنية...'
+            }
+            value={draft}
+            maxLength={500}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={sending}
+          />
+          <button
+            type="submit"
+            className="btn-primary community-send-btn"
+            disabled={sending || !draft.trim()}
+          >
+            <Send size={15} />
+            إرسال
+          </button>
+        </form>
+      )}
     </>
   );
 
@@ -2144,7 +2166,7 @@ export default function CommunityChatModal({
     section !== 'reels' &&
     (section === 'public' ||
       section === 'gaming' ||
-      (section === 'stores' && !storesHubOpen) ||
+      (section === 'stores' && !storesHubOpen && canPostInStores(user, isOwner)) ||
       (section === 'match' && matchStatus === 'matched') ||
       (section === 'friends' && Boolean(activeFriendChat)));
 
