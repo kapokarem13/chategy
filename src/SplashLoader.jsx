@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Film, Gamepad2, MessageSquare, Users } from 'lucide-react';
 
 /**
- * Full-screen Cyber Neon Splash Loader matching ChatEGY branding.
+ * Full-screen Egyptian Cyber Neon Splash Loader (Pyramids + Moon + ChatEGY + Eye of Horus).
  * Smoothly loads 0% -> 100% and enters the app right when 100% is reached (and auth is ready).
  */
 export default function SplashLoader({ authReady, onComplete }) {
@@ -25,7 +24,6 @@ export default function SplashLoader({ authReady, onComplete }) {
       const dt = Math.min(60, now - last);
       last = now;
 
-      // Smoothly progress toward 100%; if auth isn't ready yet, pause gently around 94%
       const targetCap = authReady ? 100 : 94;
       if (current < targetCap) {
         const speed = current < 65 ? 0.068 : current < 90 ? 0.045 : 0.032;
@@ -53,66 +51,63 @@ export default function SplashLoader({ authReady, onComplete }) {
   }, [authReady, onComplete]);
 
   return (
-    <div className={`cyber-splash-screen ${fading ? 'fading' : ''}`} dir="rtl">
-      <div className="cyber-splash-inner">
-        {/* Exact Pyramids + Cairo Tower + Gold Crown + ChatEGY 3D Pedestal Art */}
-        <div className="cyber-splash-art-wrap">
+    <div className={`cyber-splash-screen egypt-splash ${fading ? 'fading' : ''}`} dir="rtl">
+      <div className="cyber-splash-inner egypt-splash-inner">
+        {/* Top Exact Artwork: Full Moon + Giza Pyramids + Neon Ring + Crown + ChatEGY */}
+        <div className="egypt-splash-top-wrap">
           <img
             src="/splash-logo-art.jpg"
             alt="ChatEGY"
-            className="cyber-splash-art"
+            className="egypt-splash-top-img"
             loading="eager"
             decoding="sync"
           />
-          <div className="cyber-splash-art-fade" />
+          <div className="egypt-splash-top-fade" />
         </div>
 
-        {/* Loading Heading + Tagline */}
-        <div className="cyber-splash-status">
+        {/* Center Live Loading Text + 0% -> 100% Gold-Bordered Neon Bar */}
+        <div className="egypt-splash-mid">
           <h2>جاري التحميل...</h2>
-          <div className="cyber-splash-en">
-            <span className="cs-line" />
-            <span>CHATEGY • MORE THAN A CHAT</span>
-            <span className="cs-line" />
-          </div>
-        </div>
+          <p className="egypt-splash-sub">
+            مع <strong>ChatEGY</strong> .. عالم أوسع من مجرد دردشة
+          </p>
 
-        {/* Glowing Purple-Gold Progress Bar (0% -> 100%) */}
-        <div className="cyber-splash-bar-wrap" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className="cyber-splash-bar-track">
-            <div className="cyber-splash-bar-fill" style={{ width: `${percent}%` }}>
-              <span className="cyber-splash-bar-spark" />
-            </div>
-            <span className="cyber-splash-bar-pct">{percent}%</span>
-          </div>
-        </div>
-
-        {slowHint && !authReady && (
-          <button
-            type="button"
-            className="cyber-splash-retry"
-            onClick={() => window.location.reload()}
+          <div
+            className="cyber-splash-bar-wrap egypt-bar-wrap"
+            role="progressbar"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
           >
-            النت ضعيف؟ اضغط لإعادة المحاولة 🔄
-          </button>
-        )}
+            <div className="cyber-splash-bar-track">
+              <div className="cyber-splash-bar-fill egypt-striped-fill" style={{ width: `${percent}%` }}>
+                <span className="cyber-splash-bar-spark" />
+              </div>
+              <span className="cyber-splash-bar-pct">{percent}%</span>
+            </div>
+          </div>
 
-        {/* 5 Neon Feature Icons Strip */}
-        <div className="cyber-splash-icons" aria-hidden="true">
-          <MessageSquare size={20} />
-          <span className="cs-sep" />
-          <Gamepad2 size={21} />
-          <span className="cs-sep" />
-          <Film size={20} />
-          <span className="cs-sep" />
-          <Users size={20} />
-          <span className="cs-sep" />
-          <Crown size={20} />
+          {slowHint && !authReady && (
+            <button
+              type="button"
+              className="cyber-splash-retry"
+              onClick={() => window.location.reload()}
+            >
+              النت ضعيف؟ اضغط لإعادة المحاولة 🔄
+            </button>
+          )}
         </div>
 
-        {/* Footer Tagline */}
-        <div className="cyber-splash-footer">
-          مع <strong>ChatEGY</strong> .. عالم أوسع من مجرد دردشة
+        {/* Bottom Exact Artwork: Golden Winged Eye of Horus + Karnak Columns on the Nile */}
+        <div className="egypt-splash-bot-wrap">
+          <div className="egypt-splash-bot-fade" />
+          <img
+            src="/splash-bottom-art.jpg"
+            alt=""
+            className="egypt-splash-bot-img"
+            loading="eager"
+            decoding="sync"
+          />
         </div>
       </div>
     </div>

@@ -11558,3 +11558,113 @@ body,
   color: #e879f9;
   text-shadow: 0 0 12px rgba(232, 121, 249, 0.75);
 }
+
+/* ===== Egyptian Cyber Neon Splash Screen v2 ===== */
+.egypt-splash {
+  background: #04030c !important;
+}
+
+.egypt-splash-inner {
+  max-width: 460px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  justify-content: space-between !important;
+}
+
+.egypt-splash-top-wrap {
+  position: relative;
+  width: 100%;
+  flex: 1 1 56%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.egypt-splash-top-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.egypt-splash-top-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 74%, #04030c 100%);
+  pointer-events: none;
+}
+
+.egypt-splash-mid {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  padding: 4px 24px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.egypt-splash-mid h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 0 18px rgba(192, 132, 252, 0.55);
+}
+
+.egypt-splash-sub {
+  margin: 0 0 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: rgba(241, 245, 249, 0.9);
+}
+
+.egypt-splash-sub strong {
+  color: #c084fc;
+  text-shadow: 0 0 12px rgba(192, 132, 252, 0.8);
+}
+
+.egypt-bar-wrap {
+  background: linear-gradient(90deg, #f59e0b, #fef08a, #d97706, #fef08a) !important;
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.45), 0 0 18px rgba(168, 85, 247, 0.45) !important;
+}
+
+.egypt-striped-fill {
+  background: repeating-linear-gradient(
+    -45deg,
+    #7c3aed 0px,
+    #7c3aed 12px,
+    #9333ea 12px,
+    #9333ea 24px
+  ) !important;
+  box-shadow: 0 0 22px rgba(168, 85, 247, 0.85) !important;
+}
+
+.egypt-splash-bot-wrap {
+  position: relative;
+  width: 100%;
+  flex: 0 1 22%;
+  min-height: 95px;
+  overflow: hidden;
+}
+
+.egypt-splash-bot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  display: block;
+}
+
+.egypt-splash-bot-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #04030c 0%, transparent 32%);
+  pointer-events: none;
+}
