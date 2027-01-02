@@ -435,11 +435,15 @@ export default function App() {
   const backStateRef = useRef({});
   backStateRef.current = {
     showCommunityChat,
+    showMyProfile,
     liveVoiceOpen,
     showPricing,
+    showRewardAd,
     showDonations,
     showSupport,
+    showKeyModal,
     sidebarOpen,
+    hasOpenChat: messages.length > 0,
     stopLiveVoice: () => {
       setLiveVoiceOpen(false);
       liveVoiceOpenRef.current = false;
@@ -454,6 +458,16 @@ export default function App() {
       return undefined;
     }
 
+    const pushGuard = () => {
+      lastBackPressRef.current = 0;
+      setExitToastVisible(false);
+      try {
+        window.history.pushState({ chategyGuard: true }, '');
+      } catch {
+        // ignore
+      }
+    };
+
     const onPopState = () => {
       const st = backStateRef.current;
 
@@ -465,42 +479,60 @@ export default function App() {
         if (!handledInside) {
           setShowCommunityChat(false);
         }
-        try {
-          window.history.pushState({ chategyGuard: true }, '');
-        } catch {
-          // ignore
-        }
+        pushGuard();
         return;
       }
 
-      // 2. Close any open top-level overlay/modal one step at a time
+      // 2. Close any open modal/overlay one step at a time (never exit while anything is open)
+      if (st.showMyProfile) {
+        setShowMyProfile(false);
+        pushGuard();
+        return;
+      }
       if (st.liveVoiceOpen) {
         st.stopLiveVoice();
-        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        pushGuard();
         return;
       }
       if (st.showPricing) {
         setShowPricing(false);
-        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        pushGuard();
+        return;
+      }
+      if (st.showRewardAd) {
+        setShowRewardAd(false);
+        pushGuard();
         return;
       }
       if (st.showDonations) {
         setShowDonations(false);
-        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        pushGuard();
         return;
       }
       if (st.showSupport) {
         setShowSupport(false);
-        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        pushGuard();
+        return;
+      }
+      if (st.showKeyModal) {
+        setShowKeyModal(false);
+        pushGuard();
         return;
       }
       if (st.sidebarOpen && window.innerWidth <= 900) {
         setSidebarOpen(false);
-        try { window.history.pushState({ chategyGuard: true }, ''); } catch { /* ignore */ }
+        pushGuard();
         return;
       }
 
-      // 3. On home screen: require double Back press within 2.2s to exit!
+      // 3. Inside an AI chat conversation -> step back to the Home Screen first!
+      if (st.hasOpenChat) {
+        setMessages([]);
+        pushGuard();
+        return;
+      }
+
+      // 4. Already on the Home Screen: require pressing Back TWICE within 2.2s to exit!
       const now = Date.now();
       if (now - lastBackPressRef.current < 2200) {
         lastBackPressRef.current = 0;
