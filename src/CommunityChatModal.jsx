@@ -157,54 +157,6 @@ export default function CommunityChatModal({
     setMobileMenuOpen(false);
   };
 
-  // Step back ONE level inside Community Chat when mobile Back is pressed
-  const communityBackRef = useRef({});
-  communityBackRef.current = {
-    viewingProfile,
-    gamesOpen,
-    friendWatchPartyOpen,
-    mobileMenuOpen,
-    section,
-    activeFriendChatId,
-    user,
-    matchStatus
-  };
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    window.__chategyHandleCommunityBack = () => {
-      const s = communityBackRef.current;
-      if (s.viewingProfile) {
-        setViewingProfile(null);
-        return true;
-      }
-      if (s.gamesOpen) {
-        setGamesOpen(false);
-        return true;
-      }
-      if (s.friendWatchPartyOpen) {
-        setFriendWatchPartyOpen(false);
-        return true;
-      }
-      if (s.section === 'friends' && s.activeFriendChatId) {
-        setActiveFriendChatId('');
-        return true;
-      }
-      if (!s.mobileMenuOpen) {
-        if (s.section === 'match' && s.user) {
-          deleteDoc(doc(db, 'matchQueue', s.user.uid)).catch(() => {});
-          if (s.matchStatus === 'searching') setMatchStatus('idle');
-        }
-        setMobileMenuOpen(true);
-        return true;
-      }
-      return false; // Already at lobby → let App.jsx close CommunityChatModal
-    };
-    return () => {
-      delete window.__chategyHandleCommunityBack;
-    };
-  }, []);
-
   // Public & gaming messages (single query, client-filtered -> zero composite index!)
   const [allPublicMessages, setAllPublicMessages] = useState([]);
 
@@ -407,6 +359,54 @@ export default function CommunityChatModal({
   const callScopeKey = activeCallScope ? `${activeCallScope.col}:${activeCallScope.id}` : '';
 
   const [gamesOpen, setGamesOpen] = useState(false);
+
+  // Step back ONE level inside Community Chat when mobile Back is pressed
+  const communityBackRef = useRef({});
+  communityBackRef.current = {
+    viewingProfile,
+    gamesOpen,
+    friendWatchPartyOpen,
+    mobileMenuOpen,
+    section,
+    activeFriendChatId,
+    user,
+    matchStatus
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    window.__chategyHandleCommunityBack = () => {
+      const s = communityBackRef.current;
+      if (s.viewingProfile) {
+        setViewingProfile(null);
+        return true;
+      }
+      if (s.gamesOpen) {
+        setGamesOpen(false);
+        return true;
+      }
+      if (s.friendWatchPartyOpen) {
+        setFriendWatchPartyOpen(false);
+        return true;
+      }
+      if (s.section === 'friends' && s.activeFriendChatId) {
+        setActiveFriendChatId('');
+        return true;
+      }
+      if (!s.mobileMenuOpen) {
+        if (s.section === 'match' && s.user) {
+          deleteDoc(doc(db, 'matchQueue', s.user.uid)).catch(() => {});
+          if (s.matchStatus === 'searching') setMatchStatus('idle');
+        }
+        setMobileMenuOpen(true);
+        return true;
+      }
+      return false; // Already at lobby → let App.jsx close CommunityChatModal
+    };
+    return () => {
+      delete window.__chategyHandleCommunityBack;
+    };
+  }, []);
 
   const activeGameScope = useMemo(() => {
     if (section === 'friends' && activeFriendChatId) {
