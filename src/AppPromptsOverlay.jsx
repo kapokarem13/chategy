@@ -18,12 +18,34 @@ export default function AppPromptsOverlay({ active = true }) {
   // 1. Every time the user opens the app, remind them to enable notifications if not granted yet!
   useEffect(() => {
     if (!active) return undefined;
+    const onNativeResult = (granted) => {
+      if (granted) {
+        setNotifPromptOpen(false);
+        setNotifDeniedHint(false);
+        sendDeviceNotification({
+          title: '✅ تم تفعيل إشعارات ChatEGY!',
+          body: 'هيوصلك إشعار فوري بكل رسالة جديدة وكل تحديث للتطبيق 🔔',
+          tag: 'chategy-welcome-notif'
+        });
+      } else {
+        setNotifDeniedHint(true);
+      }
+    };
+    window.__onNativeNotifPermission = onNativeResult;
+
     const timer = setTimeout(() => {
       if (!isDeviceNotificationGranted()) {
         setNotifPromptOpen(true);
+      } else {
+        setNotifPromptOpen(false);
       }
-    }, 1100);
-    return () => clearTimeout(timer);
+    }, 900);
+    return () => {
+      clearTimeout(timer);
+      if (window.__onNativeNotifPermission === onNativeResult) {
+        delete window.__onNativeNotifPermission;
+      }
+    };
   }, [active]);
 
   // 2. Check /version.json on every app open (and on resume) for new updates!
@@ -57,6 +79,9 @@ export default function AppPromptsOverlay({ active = true }) {
               body: `الإصدار ${data.versionName || ''} متاح الآن — اضغط حدّث الآن لتنزيل التحديث!`,
               tag: `chategy-update-${remoteCode}`
             });
+          } else {
+            // User is already on the latest version -> hide update banner completely!
+            setUpdateInfo(null);
           }
         } else {
           const seenCode = Number(localStorage.getItem(WEB_SEEN_VER_KEY) || '0');
@@ -67,8 +92,11 @@ export default function AppPromptsOverlay({ active = true }) {
               body: data.notes || 'اضغط حدّث الآن للحصول على أحدث المميزات!',
               tag: `chategy-update-${remoteCode}`
             });
-          } else if (seenCode === 0) {
-            localStorage.setItem(WEB_SEEN_VER_KEY, String(remoteCode));
+          } else {
+            if (seenCode === 0) {
+              localStorage.setItem(WEB_SEEN_VER_KEY, String(remoteCode));
+            }
+            setUpdateInfo(null);
           }
         }
       } catch {
@@ -94,33 +122,28 @@ export default function AppPromptsOverlay({ active = true }) {
 
   const handleEnableNotifs = async () => {
     const granted = await requestDeviceNotificationNow();
-    if (granted && isDeviceNotificationGranted()) {
-      setNotifPromptOpen(false);
-      setNotifDeniedHint(false);
-    } else if (isAndroidApk()) {
-      // Wait briefly for native Android dialog; if still not granted, offer direct settings button
-      setTimeout(() => {
-        if (isDeviceNotificationGranted()) {
-          setNotifPromptOpen(false);
-        } else {
-          setNotifDeniedHint(true);
-        }
-      }, 900);
-    } else {
-      setNotifDeniedHint(true);
+    if (!isAndroidApk()) {
+      if (granted && isDeviceNotificationGranted()) {
+        setNotifPromptOpen(false);
+        setNotifDeniedHint(false);
+      } else {
+        setNotifDeniedHint(true);
+      }
     }
   };
 
   const handleInstallUpdate = () => {
     if (!updateInfo) return;
-    if (updateInfo.isApk) {
+    const info = updateInfo;
+    setUpdateInfo(null);
+    if (info.isApk) {
       const target =
-        updateInfo.apkUrl ||
-        `https://raw.githubusercontent.com/kapokarem13/chategy/main/public/ChatEGY.apk?v=${updateInfo.versionCode || 10}`;
+        info.apkUrl ||
+        `https://raw.githubusercontent.com/kapokarem13/chategy/main/public/ChatEGY.apk?v=${info.versionCode || 11}`;
       window.location.href = target;
     } else {
       try {
-        localStorage.setItem(WEB_SEEN_VER_KEY, String(updateInfo.versionCode || 12));
+        localStorage.setItem(WEB_SEEN_VER_KEY, String(info.versionCode || 13));
       } catch {
         // ignore
       }

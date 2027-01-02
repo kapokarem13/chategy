@@ -105,34 +105,8 @@ export function openAndroidNotificationSettings() {
 }
 
 export function initDeviceNotificationPermission() {
-  if (typeof window === 'undefined') return;
-
-  try {
-    if (window.ChatEGYNative && typeof window.ChatEGYNative.requestNotificationPermission === 'function') {
-      window.ChatEGYNative.requestNotificationPermission();
-    }
-  } catch {
-    // ignore
-  }
-
-  if (!('Notification' in window) || Notification.permission !== 'default' || permissionListenerBound) {
-    return;
-  }
-  permissionListenerBound = true;
-
-  const askOnce = () => {
-    window.removeEventListener('pointerdown', askOnce);
-    window.removeEventListener('click', askOnce);
-    try {
-      if (Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
-      }
-    } catch {
-      // ignore
-    }
-  };
-  window.addEventListener('pointerdown', askOnce, { once: true, passive: true });
-  window.addEventListener('click', askOnce, { once: true, passive: true });
+  // Permission is requested directly when the user taps "تفعيل الإشعارات الآن"
+  // so Android and Mobile Chrome always display the native OS permission dialog immediately.
 }
 
 // Sync unread badge number on the App Icon OUTSIDE the app (PWA Badging API + Native Android APK Launcher Badge!)
