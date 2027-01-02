@@ -11372,3 +11372,189 @@ body,
   flex: 1;
   min-height: 0;
 }
+
+/* ===== Cyber Neon Splash Loading Screen (0% -> 100%) ===== */
+.cyber-splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: radial-gradient(circle at 50% 35%, rgba(124, 58, 237, 0.28), transparent 55%),
+    #04040e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: opacity 0.28s ease;
+}
+
+.cyber-splash-screen.fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cyber-splash-inner {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 22px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  gap: 14px;
+}
+
+.cyber-splash-art-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  border-radius: 26px;
+  overflow: hidden;
+}
+
+.cyber-splash-art {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: cover;
+}
+
+.cyber-splash-art-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4, 4, 14, 0.35) 0%, transparent 18%, transparent 78%, #04040e 100%),
+    linear-gradient(90deg, #04040e 0%, transparent 12%, transparent 88%, #04040e 100%);
+  pointer-events: none;
+}
+
+.cyber-splash-status {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.cyber-splash-status h2 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 0 18px rgba(192, 132, 252, 0.55);
+}
+
+.cyber-splash-en {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.cyber-splash-en .cs-line {
+  flex: 1;
+  max-width: 54px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(192, 132, 252, 0.65), transparent);
+}
+
+/* Glowing Purple-Gold Progress Bar */
+.cyber-splash-bar-wrap {
+  width: 100%;
+  padding: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.85), rgba(232, 121, 249, 0.85), rgba(250, 204, 21, 0.9));
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.55), 0 0 14px rgba(250, 204, 21, 0.25);
+}
+
+.cyber-splash-bar-track {
+  position: relative;
+  width: 100%;
+  height: 30px;
+  border-radius: 999px;
+  background: #080716;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cyber-splash-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  border-radius: 999px;
+  background: linear-gradient(270deg, #6d28d9 0%, #9333ea 52%, #d946ef 92%, #fde047 100%);
+  box-shadow: 0 0 20px rgba(217, 70, 239, 0.8);
+  transition: width 0.08s linear;
+}
+
+.cyber-splash-bar-spark {
+  position: absolute;
+  left: -3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fef08a;
+  box-shadow: 0 0 14px 4px rgba(250, 204, 21, 0.95);
+}
+
+.cyber-splash-bar-pct {
+  position: relative;
+  z-index: 2;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+
+.cyber-splash-retry {
+  border: 1px solid rgba(192, 132, 252, 0.65);
+  background: rgba(88, 28, 135, 0.45);
+  color: #fff;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* 5 Neon Feature Icons Strip */
+.cyber-splash-icons {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #c084fc;
+  filter: drop-shadow(0 0 10px rgba(192, 132, 252, 0.75));
+}
+
+.cyber-splash-icons .cs-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(168, 85, 247, 0.35);
+}
+
+.cyber-splash-footer {
+  margin-top: 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: rgba(241, 245, 249, 0.9);
+  text-align: center;
+}
+
+.cyber-splash-footer strong {
+  color: #e879f9;
+  text-shadow: 0 0 12px rgba(232, 121, 249, 0.75);
+}

@@ -75,6 +75,7 @@ import CommunityChatModal from './CommunityChatModal.jsx';
 import SupportModal from './SupportModal.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import HomeDashboard from './HomeDashboard.jsx';
+import SplashLoader from './SplashLoader.jsx';
 import { useUnreadCounts } from './useUnreadCounts.js';
 import { InteractiveMcqCard, parseMessageSegments } from './InteractiveMcq.jsx';
 
@@ -275,6 +276,7 @@ export default function App() {
   const unreadCounts = useUnreadCounts(user);
   const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [activeConvId, setActiveConvId] = useState(null);
   const [activeConvCreatedAt, setActiveConvCreatedAt] = useState(null);
@@ -2535,21 +2537,8 @@ export default function App() {
     );
   }
 
-  if (!authReady) {
-    return (
-      <div className="app-shell">
-        <Background3D />
-        <div className="auth-gate-screen">
-          <div className="auth-gate-card">
-            <div className="hero-emblem">
-              <ChatEgyEmblem size={30} />
-            </div>
-            <h2>ChatEGY</h2>
-            <p>جاري التحميل...</p>
-          </div>
-        </div>
-      </div>
-    );
+  if (!splashDone) {
+    return <SplashLoader authReady={authReady} onComplete={() => setSplashDone(true)} />;
   }
 
   if (!user && !guestMode) {
