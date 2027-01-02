@@ -3450,7 +3450,7 @@ export default function App() {
             setCommunityInitialSection(sec || 'lobby');
             setShowCommunityChat(true);
           }}
-          onSignOut={handleSignOut}
+          onSignOut={() => signOutUser()}
           onOpenReelsUpload={() => {
             setCommunityInitialSection('reels');
             setShowCommunityChat(true);

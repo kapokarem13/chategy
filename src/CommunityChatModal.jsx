@@ -55,6 +55,7 @@ import ChatGamesPanel from './ChatGamesPanel.jsx';
 import VoiceRoomsPanel, { VOICE_ROOMS } from './VoiceRoomsPanel.jsx';
 import GroupChatPanel from './GroupChatPanel.jsx';
 import ReelsPanel from './ReelsPanel.jsx';
+import GamingHubPanel from './GamingHubPanel.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
 import WatchReelsTogether from './WatchReelsTogether.jsx';
 import ProfileModal from './ProfileModal.jsx';
@@ -133,6 +134,7 @@ export default function CommunityChatModal({
     initialSection && initialSection !== 'lobby' ? initialSection : 'public'
   );
   const [gamingRoom, setGamingRoom] = useState('gta5');
+  const [gamingHubOpen, setGamingHubOpen] = useState(initialSection === 'gaming');
   const [voiceRoom, setVoiceRoom] = useState('lounge');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(initialSection === 'lobby');
   const [friendWatchPartyOpen, setFriendWatchPartyOpen] = useState(false);
@@ -151,7 +153,14 @@ export default function CommunityChatModal({
     setFriendWatchPartyOpen(false);
     setGamesOpen(false);
     setViewingProfile(null);
-    if (opts.gamingRoom) setGamingRoom(opts.gamingRoom);
+    if (opts.gamingRoom) {
+      setGamingRoom(opts.gamingRoom);
+      setGamingHubOpen(false);
+    } else if (nextSection === 'gaming') {
+      setGamingHubOpen(true);
+    } else {
+      setGamingHubOpen(false);
+    }
     if (opts.voiceRoom) setVoiceRoom(opts.voiceRoom);
     if (opts.friendChatId) setActiveFriendChatId(opts.friendChatId);
     else setActiveFriendChatId('');
@@ -287,43 +296,55 @@ export default function CommunityChatModal({
     return () => unsubs.forEach((u) => u());
   }, [user, friendChats]);
 
-  // Automatically clear unread count the instant the user is viewing a room or friend chat!
+  // Automatically clear unread count the instant the user is viewing a room or friend chat (WhatsApp style)!
   useEffect(() => {
-    if (!user) return;
+    if (!user || mobileMenuOpen) return;
     if (section === 'public') {
-      markRoomSeen('public', Date.now());
-    } else if (section === 'gaming' && gamingRoom) {
-      markRoomSeen(`gaming:${gamingRoom}`, Date.now());
+      const latestPub = allPublicMessages.reduce((mx, m) => {
+        const r = String(m.room || 'general');
+        return r === 'general' || r === 'public' ? Math.max(mx, Number(m.createdAt || 0)) : mx;
+      }, 0);
+      markRoomSeen('public', Math.max(Date.now(), latestPub + 1));
+    } else if (section === 'gaming' && !gamingHubOpen && gamingRoom) {
+      const latestG = allPublicMessages.reduce((mx, m) => {
+        const r = String(m.room || '');
+        return r === gamingRoom || r === `gaming:${gamingRoom}` ? Math.max(mx, Number(m.createdAt || 0)) : mx;
+      }, 0);
+      markRoomSeen(`gaming:${gamingRoom}`, Math.max(Date.now(), latestG + 1));
     } else if (section === 'friends' && activeFriendChatId) {
-      markRoomSeen(`friend:${activeFriendChatId}`, Date.now());
+      const list = friendRecentMsgs[activeFriendChatId] || [];
+      const latestF = list.reduce((mx, m) => Math.max(mx, Number(m.createdAt || 0)), 0);
+      markRoomSeen(`friend:${activeFriendChatId}`, Math.max(Date.now(), latestF + 1));
     }
-  }, [user, section, gamingRoom, activeFriendChatId, allPublicMessages.length, friendRecentMsgs]);
+  }, [user, mobileMenuOpen, section, gamingHubOpen, gamingRoom, activeFriendChatId, allPublicMessages, friendRecentMsgs]);
 
   // Compute live unread counts across Public Chat, all 20 Gaming Rooms, and every Friend Chat
   const unreadPublic = useMemo(() => {
-    if (!user || section === 'public') return 0;
-    const since = Number(lastSeenMap.public || sessionStartRef.current);
-    return allPublicMessages.filter(
-      (m) => (m.room || 'public') === 'public' && m.senderId !== user.uid && Number(m.createdAt || 0) > since
-    ).length;
-  }, [user, section, allPublicMessages, lastSeenMap]);
+    if (!user || (section === 'public' && !mobileMenuOpen)) return 0;
+    const since = Number(lastSeenMap.public || 0);
+    return allPublicMessages.filter((m) => {
+      const r = String(m.room || 'general');
+      return (r === 'general' || r === 'public') && m.senderId !== user.uid && !m.isAi && Number(m.createdAt || 0) > since;
+    }).length;
+  }, [user, section, mobileMenuOpen, allPublicMessages, lastSeenMap]);
 
   const unreadByGaming = useMemo(() => {
     const out = {};
     if (!user) return out;
     GAMING_ROOMS.forEach((g) => {
       const key = `gaming:${g.id}`;
-      if (section === 'gaming' && gamingRoom === g.id) {
+      if (section === 'gaming' && !gamingHubOpen && !mobileMenuOpen && gamingRoom === g.id) {
         out[g.id] = 0;
         return;
       }
-      const since = Number(lastSeenMap[key] || sessionStartRef.current);
-      out[g.id] = allPublicMessages.filter(
-        (m) => m.room === key && m.senderId !== user.uid && Number(m.createdAt || 0) > since
-      ).length;
+      const since = Number(lastSeenMap[key] || 0);
+      out[g.id] = allPublicMessages.filter((m) => {
+        const r = String(m.room || '');
+        return (r === g.id || r === key) && m.senderId !== user.uid && !m.isAi && Number(m.createdAt || 0) > since;
+      }).length;
     });
     return out;
-  }, [user, section, gamingRoom, allPublicMessages, lastSeenMap]);
+  }, [user, section, gamingHubOpen, mobileMenuOpen, gamingRoom, allPublicMessages, lastSeenMap]);
 
   const unreadByFriend = useMemo(() => {
     const out = {};
@@ -2439,6 +2460,29 @@ export default function CommunityChatModal({
                 onBack={onClose}
               />
               </ErrorBoundary>
+            ) : section === 'gaming' && gamingHubOpen ? (
+              <GamingHubPanel
+                unreadByRoom={unreadByGaming}
+                avatarsByUid={avatarsByUid}
+                friends={friendChats
+                  .map((fc) => {
+                    const otherId = fc.participantIds?.find((id) => id !== user?.uid);
+                    if (!otherId) return null;
+                    return {
+                      uid: otherId,
+                      name: fc.participantNames?.[otherId] || 'صديق',
+                      photo: fc.participantPhotos?.[otherId] || ''
+                    };
+                  })
+                  .filter(Boolean)}
+                onSelectGame={(roomId) => openSection('gaming', { gamingRoom: roomId })}
+                onOpenTournaments={() => {
+                  openSection('public');
+                  setGamesOpen(true);
+                }}
+                onOpenFriends={() => openSection('friends')}
+                onBack={onClose}
+              />
             ) : section === 'study' || section === 'groups' ? (
               <GroupChatPanel
                 key={`${section}-${sectionResetKey}`}

@@ -4,8 +4,12 @@ import { db } from './firebase';
 import { loadLastSeenMap } from './unreadTracker';
 
 /**
- * Live unread & activity counters for the Home Dashboard & Bottom Navigation badges.
- * Uses lightweight Firestore listeners (same collections already allowed by firestore.rules).
+ * Live WhatsApp-style unread & activity counters for Home Dashboard & Bottom Navigation.
+ * Uses the EXACT same localStorage keys as CommunityChatModal & GroupChatPanel:
+ *   - Public Chat: 'public'
+ *   - Gaming Room: 'gaming:<roomId>'
+ *   - Friend Chat: 'friend:<chatId>'
+ *   - Group / Study Room: 'group:<groupId>'
  */
 export function useUnreadCounts(user) {
   const [seenTick, setSeenTick] = useState(0);
@@ -36,9 +40,7 @@ export function useUnreadCounts(user) {
     const q = query(collection(db, 'communityMessages'), orderBy('createdAt', 'desc'), limit(80));
     const unsub = onSnapshot(
       q,
-      (snap) => {
-        setPublicMsgs(snap.docs.map((d) => d.data()));
-      },
+      (snap) => setPublicMsgs(snap.docs.map((d) => d.data())),
       () => {}
     );
     return () => unsub();
@@ -63,7 +65,7 @@ export function useUnreadCounts(user) {
     return () => unsub();
   }, [user]);
 
-  // 3. Friend chats list + latest message per friend chat (up to 12)
+  // 3. Friend chats list + recent messages per friend chat (up to 15)
   useEffect(() => {
     if (!user) {
       setFriendChats([]);
@@ -86,17 +88,17 @@ export function useUnreadCounts(user) {
       setFriendLastMsgs({});
       return undefined;
     }
-    const unsubs = friendChats.slice(0, 12).map((chatId) => {
+    const unsubs = friendChats.slice(0, 15).map((chatId) => {
       const q = query(
         collection(db, 'friendChats', chatId, 'messages'),
         orderBy('createdAt', 'desc'),
-        limit(1)
+        limit(20)
       );
       return onSnapshot(
         q,
         (snap) => {
-          const d = snap.docs[0]?.data() || null;
-          setFriendLastMsgs((prev) => ({ ...prev, [chatId]: d }));
+          const list = snap.docs.map((d) => d.data());
+          setFriendLastMsgs((prev) => ({ ...prev, [chatId]: list }));
         },
         () => {}
       );
@@ -186,27 +188,30 @@ export function useUnreadCounts(user) {
     const seen = loadLastSeenMap();
     const myUid = user.uid;
 
-    const pubSeen = Number(seen['pub:general'] || 0);
+    const pubSeen = Number(seen.public || 0);
     let publicUnread = 0;
     let gamingUnread = 0;
 
     for (const m of publicMsgs) {
       if (!m || m.senderId === myUid || m.isAi) continue;
       const ts = Number(m.createdAt || 0);
-      const room = m.room || 'general';
-      if (room === 'general') {
+      const rawRoom = String(m.room || 'general');
+      if (rawRoom === 'general' || rawRoom === 'public') {
         if (ts > pubSeen) publicUnread += 1;
       } else {
-        const gSeen = Number(seen[`pub:${room}`] || 0);
+        const cleanId = rawRoom.replace(/^gaming:/, '');
+        const gSeen = Number(seen[`gaming:${cleanId}`] || 0);
         if (ts > gSeen) gamingUnread += 1;
       }
     }
 
     let friendsMsgUnread = 0;
-    for (const [chatId, last] of Object.entries(friendLastMsgs)) {
-      if (!last || last.senderId === myUid || last.isAi) continue;
+    for (const [chatId, list] of Object.entries(friendLastMsgs)) {
       const fSeen = Number(seen[`friend:${chatId}`] || 0);
-      if (Number(last.createdAt || 0) > fSeen) friendsMsgUnread += 1;
+      for (const m of list || []) {
+        if (!m || m.senderId === myUid || m.isAi) continue;
+        if (Number(m.createdAt || 0) > fSeen) friendsMsgUnread += 1;
+      }
     }
     const friendsUnread = incomingReqs + friendsMsgUnread;
 

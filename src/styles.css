@@ -8863,3 +8863,478 @@ body,
   font-weight: 800;
   cursor: pointer;
 }
+
+/* ===== Cyber Neon Gaming Hub ("الألعاب") UI ===== */
+.gaming-hub-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 20% 0%, rgba(168, 85, 247, 0.24), transparent 45%),
+    radial-gradient(circle at 85% 35%, rgba(6, 182, 212, 0.16), transparent 45%),
+    #060714;
+  color: #fff;
+  overflow: hidden;
+}
+
+.gh-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.28);
+  background: rgba(6, 7, 20, 0.9);
+  backdrop-filter: blur(12px);
+  flex-shrink: 0;
+}
+
+.gh-circle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(168, 85, 247, 0.65);
+  background: rgba(20, 16, 52, 0.85);
+  color: #e9d5ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.35);
+}
+
+.gh-circle-btn.gold {
+  border-color: rgba(250, 204, 21, 0.78);
+  color: #fde047;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.38);
+}
+
+.gh-title-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.gh-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.gh-title-row h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.gh-pad-glow {
+  color: #c084fc;
+  filter: drop-shadow(0 0 10px rgba(192, 132, 252, 0.85));
+}
+
+.gh-title-center span {
+  font-size: 0.72rem;
+  color: rgba(203, 213, 225, 0.8);
+}
+
+.gh-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Gaming Hero Banner */
+.gh-hero-card {
+  position: relative;
+  border-radius: 22px;
+  min-height: 162px;
+  overflow: hidden;
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  box-shadow: 0 0 28px rgba(124, 58, 237, 0.35), inset 0 0 22px rgba(56, 189, 248, 0.2);
+  background: #090b1d;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.gh-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
+}
+
+.gh-hero-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(270deg, rgba(7, 8, 24, 0.94) 36%, rgba(18, 12, 52, 0.62) 60%, rgba(7, 8, 24, 0.08) 100%);
+}
+
+.gh-hero-content {
+  position: relative;
+  z-index: 2;
+  width: 62%;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.gh-hero-kicker {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.gh-hero-brand {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.gh-hero-brand span {
+  background: linear-gradient(135deg, #c084fc, #ec4899, #38bdf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gh-hero-sub {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.gh-hero-cta {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(192, 132, 252, 0.78);
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.55);
+}
+
+.gh-cta-circle {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 5 Category Filter Pills */
+.gh-cats-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.gh-cat-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 4px;
+  border-radius: 14px;
+  border: 1px solid rgba(139, 92, 246, 0.38);
+  background: rgba(15, 16, 42, 0.88);
+  color: rgba(226, 232, 240, 0.86);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gh-cat-pill.active {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.72), rgba(168, 85, 247, 0.48));
+  border-color: rgba(216, 180, 254, 0.85);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.5);
+}
+
+.gh-section-head {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Game Poster Grid (3 columns on mobile, 5 on laptop!) */
+.gh-games-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+@media (min-width: 769px) {
+  .gh-games-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 13px;
+  }
+  .gh-hero-card {
+    min-height: 220px;
+  }
+  .gh-hero-brand {
+    font-size: 2rem;
+  }
+}
+
+.gh-game-card {
+  position: relative;
+  aspect-ratio: 0.92;
+  border-radius: 17px;
+  border: 1.5px solid rgba(168, 85, 247, 0.5);
+  padding: 10px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gh-game-card:active {
+  transform: scale(0.96);
+}
+
+.gh-card-online-dot {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+.gh-card-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff2d55, #ef4444);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+}
+
+.gh-card-emoji {
+  font-size: 2rem;
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.gh-card-titles {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1px;
+}
+
+.gh-card-titles strong {
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+.gh-card-titles span {
+  font-size: 0.62rem;
+  color: rgba(241, 245, 249, 0.86);
+}
+
+.gh-play-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 90%;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.9), rgba(168, 85, 247, 0.8));
+  border: 1px solid rgba(216, 180, 254, 0.65);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.48);
+}
+
+/* Gold Tournaments Banner */
+.gh-tournament-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.32), rgba(15, 16, 44, 0.94), rgba(245, 158, 11, 0.28));
+  border: 1.5px solid rgba(192, 132, 252, 0.7);
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.28);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gh-tourn-trophy {
+  color: #fde047;
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.85));
+  flex-shrink: 0;
+}
+
+.gh-tourn-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gh-tourn-text strong {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+.gh-tourn-text span {
+  font-size: 0.7rem;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.gh-tourn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(250, 204, 21, 0.8);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fef08a;
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* Friends in Games Strip */
+.gh-friends-box {
+  border-radius: 18px;
+  padding: 11px 12px;
+  background: rgba(12, 12, 34, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.gh-friends-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.gh-friends-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  background: rgba(88, 28, 135, 0.4);
+  color: #e9d5ff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gh-friends-avatars {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.gh-friend-avatar-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid #a855f7;
+  padding: 0;
+  background: #1e1b4b;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.gh-friend-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.gh-friend-dot {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid #090b1d;
+}
+
+.gh-friends-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(168, 85, 247, 0.45);
+  background: transparent;
+  color: rgba(203, 213, 225, 0.85);
+  font-family: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
