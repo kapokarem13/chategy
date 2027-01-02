@@ -10904,3 +10904,471 @@ body,
   border-radius: 50% !important;
 }
 .community-messages-list { background: transparent !important; padding: 10px 12px !important; gap: 12px !important; }
+
+/* ===== Cyber Neon Support ("الدعم الفني ChatEGY") ===== */
+.cyber-support-backdrop {
+  background: rgba(4, 5, 16, 0.9) !important;
+  backdrop-filter: blur(12px);
+  padding: 0 !important;
+}
+
+.cyber-support-modal {
+  width: 100% !important;
+  max-width: 520px !important;
+  max-height: 100dvh !important;
+  height: 100dvh;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 20% 8%, rgba(168, 85, 247, 0.32), transparent 45%),
+    radial-gradient(circle at 80% 45%, rgba(124, 58, 237, 0.18), transparent 45%),
+    #060714 !important;
+  border: none !important;
+}
+
+@media (min-width: 640px) {
+  .cyber-support-backdrop {
+    padding: 18px !important;
+  }
+  .cyber-support-modal {
+    height: auto;
+    max-height: 92dvh !important;
+    border-radius: 26px !important;
+    border: 1.5px solid rgba(168, 85, 247, 0.65) !important;
+    box-shadow: 0 0 42px rgba(139, 92, 246, 0.36) !important;
+  }
+}
+
+.sp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 10px;
+  background: rgba(6, 7, 20, 0.92);
+  border-bottom: 1px solid rgba(168, 85, 247, 0.3);
+  flex-shrink: 0;
+}
+
+.sp-circle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(168, 85, 247, 0.7);
+  background: rgba(20, 14, 52, 0.88);
+  color: #e9d5ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.4);
+}
+
+.sp-title-center {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.sp-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-title-row h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.sp-title-ico {
+  color: #c084fc;
+  filter: drop-shadow(0 0 10px rgba(192, 132, 252, 0.85));
+}
+
+.sp-title-brand {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #e879f9;
+}
+
+.sp-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 13px calc(env(safe-area-inset-bottom, 0px) + 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+/* Hero Banner */
+.sp-hero-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 15px 12px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.34), rgba(14, 11, 38, 0.96) 55%, rgba(168, 85, 247, 0.28));
+  border: 1.5px solid rgba(192, 132, 252, 0.65);
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.28);
+  flex-shrink: 0;
+}
+
+.sp-hero-headphones {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sp-hp-ico {
+  color: #c084fc;
+  filter: drop-shadow(0 0 14px rgba(192, 132, 252, 0.85));
+}
+
+.sp-247-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 121, 249, 0.8);
+  background: rgba(88, 28, 135, 0.65);
+  color: #f5d0fe;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.sp-hero-text {
+  flex: 1;
+  text-align: center;
+}
+
+.sp-hero-text strong {
+  display: block;
+  font-size: 1.08rem;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1.3;
+}
+
+.sp-hero-text strong span {
+  color: #fde047;
+}
+
+.sp-hero-text p {
+  margin: 4px 0 0;
+  font-size: 0.72rem;
+  color: rgba(226, 232, 240, 0.88);
+}
+
+.sp-hero-text p span {
+  color: #facc15;
+  font-weight: 800;
+}
+
+.sp-hero-shield {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.sp-shield-box {
+  padding: 8px 10px;
+  border-radius: 12px 12px 18px 18px;
+  background: linear-gradient(160deg, #2e1065, #0c0a22);
+  border: 1.5px solid rgba(250, 204, 21, 0.78);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 900;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.35);
+}
+
+/* 2x2 Quick Help Cards */
+.sp-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.sp-action-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 17px;
+  background: linear-gradient(155deg, rgba(22, 16, 54, 0.94), rgba(10, 10, 28, 0.97));
+  border: 1.5px solid rgba(168, 85, 247, 0.62);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.22);
+  color: #fff;
+  font-family: inherit;
+  text-align: right;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.sp-card-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sp-card-ico.red { background: rgba(239, 68, 68, 0.22); color: #f87171; box-shadow: 0 0 14px rgba(239, 68, 68, 0.45); }
+.sp-card-ico.purple { background: rgba(168, 85, 247, 0.24); color: #c084fc; box-shadow: 0 0 14px rgba(168, 85, 247, 0.45); }
+.sp-card-ico.violet { background: rgba(139, 92, 246, 0.24); color: #a78bfa; box-shadow: 0 0 14px rgba(139, 92, 246, 0.45); }
+.sp-card-ico.sky { background: rgba(56, 189, 248, 0.22); color: #38bdf8; box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
+
+.sp-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-card-text strong {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.sp-card-text span {
+  display: block;
+  font-size: 0.64rem;
+  color: rgba(203, 213, 225, 0.78);
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.sp-card-chev {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  color: #e9d5ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* FAQ Accordion */
+.sp-faq-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(16, 14, 42, 0.94);
+  border: 1px solid rgba(168, 85, 247, 0.5);
+}
+
+.sp-faq-item strong {
+  display: block;
+  font-size: 0.82rem;
+  color: #fde047;
+  margin-bottom: 3px;
+}
+
+.sp-faq-item p {
+  margin: 0;
+  font-size: 0.74rem;
+  color: rgba(226, 232, 240, 0.88);
+  line-height: 1.45;
+}
+
+/* Direct Contact Form Box */
+.sp-contact-box {
+  padding: 14px 13px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(24, 16, 62, 0.94), rgba(10, 10, 30, 0.97));
+  border: 1.5px solid rgba(192, 132, 252, 0.75);
+  box-shadow: 0 0 26px rgba(168, 85, 247, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sp-contact-head {
+  text-align: center;
+}
+
+.sp-contact-head h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+}
+
+.sp-contact-head span {
+  display: block;
+  font-size: 0.72rem;
+  color: rgba(203, 213, 225, 0.8);
+  margin-top: 2px;
+}
+
+.sp-textarea {
+  width: 100%;
+  border-radius: 14px;
+  border: 1.5px solid rgba(139, 92, 246, 0.55);
+  background: rgba(11, 12, 32, 0.92);
+  color: #fff;
+  padding: 11px 13px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  resize: none;
+  outline: none;
+}
+
+.sp-textarea::placeholder {
+  color: rgba(203, 213, 225, 0.55);
+}
+
+.sp-topics-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sp-topic-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  background: rgba(15, 16, 40, 0.88);
+  color: rgba(226, 232, 240, 0.9);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sp-topic-pill.active {
+  background: rgba(124, 58, 237, 0.55);
+  border-color: #e879f9;
+  color: #fff;
+  box-shadow: 0 0 12px rgba(232, 121, 249, 0.45);
+}
+
+.sp-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(250, 204, 21, 0.85);
+  background: linear-gradient(90deg, #7c3aed 0%, #a855f7 48%, #f59e0b 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(168, 85, 247, 0.48);
+}
+
+/* Tickets Section */
+.sp-tickets-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-tickets-head strong {
+  font-size: 0.88rem;
+  color: #e9d5ff;
+}
+
+.sp-ticket-item {
+  border-radius: 15px !important;
+  border: 1px solid rgba(139, 92, 246, 0.5) !important;
+  background: rgba(16, 15, 42, 0.92) !important;
+}
+
+/* Important Info 3-Column Card */
+.sp-info-box {
+  padding: 13px 11px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(20, 15, 50, 0.94), rgba(10, 10, 28, 0.96));
+  border: 1.5px solid rgba(168, 85, 247, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sp-info-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.sp-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.sp-info-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+  padding: 10px 5px;
+  border-radius: 14px;
+  background: rgba(12, 12, 34, 0.9);
+  border: 1px solid rgba(139, 92, 246, 0.42);
+}
+
+.sp-info-tile strong {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.sp-info-tile span {
+  font-size: 0.65rem;
+  color: rgba(203, 213, 225, 0.8);
+}
+
+.sp-footer-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(20, 14, 52, 0.9);
+  border: 1.5px solid rgba(168, 85, 247, 0.65);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.3);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.sp-thread-box {
+  flex: 1;
+  min-height: 0;
+}
