@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#3b1d78"/>
+      <stop offset="60%" stop-color="#140c2e"/>
+      <stop offset="100%" stop-color="#070718"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2e2b54"/>
+      <stop offset="50%" stop-color="#181633"/>
+      <stop offset="100%" stop-color="#0c0b1e"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="300" height="300" fill="url(#bg)"/>
+  <circle cx="150" cy="155" r="92" fill="none" stroke="#a855f7" stroke-opacity="0.25" stroke-width="22" filter="url(#glow)"/>
+  <g filter="url(#glow)">
+    <path d="M88 106 C65 106 46 130 38 172 C32 204 42 228 62 228 C78 228 92 208 104 192 L196 192 C208 208 222 228 238 228 C258 228 268 204 262 172 C254 130 235 106 212 106 L186 106 C174 114 126 114 114 106 Z" fill="url(#body)" stroke="url(#rim)" stroke-width="4"/>
+  </g>
+  <rect x="78" y="138" width="12" height="34" rx="4" fill="#38bdf8" filter="url(#glow)"/>
+  <rect x="67" y="149" width="34" height="12" rx="4" fill="#38bdf8" filter="url(#glow)"/>
+  <circle cx="122" cy="176" r="14" fill="#0d0b22" stroke="#a855f7" stroke-width="3"/>
+  <circle cx="178" cy="176" r="14" fill="#0d0b22" stroke="#a855f7" stroke-width="3"/>
+  <circle cx="216" cy="138" r="7" fill="#4ade80" filter="url(#glow)"/>
+  <circle cx="232" cy="154" r="7" fill="#fb7185" filter="url(#glow)"/>
+  <circle cx="216" cy="170" r="7" fill="#38bdf8" filter="url(#glow)"/>
+  <circle cx="200" cy="154" r="7" fill="#facc15" filter="url(#glow)"/>
+  <rect x="134" y="128" width="32" height="16" rx="6" fill="#1e1b4b" stroke="#c084fc" stroke-width="2"/>
+</svg>

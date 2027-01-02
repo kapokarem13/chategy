@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+  <defs>
+    <radialGradient id="cbg" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#6d28d9"/>
+      <stop offset="55%" stop-color="#1d1042"/>
+      <stop offset="100%" stop-color="#070718"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <filter id="cglow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="300" height="300" fill="url(#cbg)"/>
+  <circle cx="150" cy="150" r="88" fill="url(#gold)" stroke="#fef08a" stroke-width="4" filter="url(#cglow)"/>
+  <path d="M104 134 Q118 112 132 134" fill="none" stroke="#1e1038" stroke-width="10" stroke-linecap="round"/>
+  <path d="M168 134 Q182 112 196 134" fill="none" stroke="#1e1038" stroke-width="10" stroke-linecap="round"/>
+  <path d="M98 162 Q150 226 202 162 Z" fill="#1e1038"/>
+  <path d="M116 172 Q150 198 184 172" fill="#fb7185"/>
+  <path d="M74 156 Q60 180 78 190 Q94 180 74 156 Z" fill="#38bdf8" filter="url(#cglow)"/>
+  <path d="M226 156 Q240 180 222 190 Q206 180 226 156 Z" fill="#38bdf8" filter="url(#cglow)"/>
+</svg>

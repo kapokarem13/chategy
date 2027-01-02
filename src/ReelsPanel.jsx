@@ -12,8 +12,10 @@ import {
   setDoc
 } from 'firebase/firestore';
 import {
+  ArrowLeft,
   ArrowRight,
   Bot,
+  Crown,
   Download,
   Heart,
   Home,
@@ -1369,18 +1371,104 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
     }
   };
 
+  const HUB_CAT_META = {
+    islamic: {
+      title: 'الدين الإسلامي',
+      badge: '🕌',
+      sub: 'قرآن كريم · الشعراوي · أدعية ومواعظ',
+      art: '/reels-art/islamic.jpg',
+      tone: 'tone-gold'
+    },
+    anime: {
+      title: 'أنمي',
+      badge: '⛩️',
+      sub: 'فيديوهات مخصصة غير مكررة',
+      art: '/reels-art/anime.jpg',
+      tone: 'tone-pink'
+    },
+    ai: {
+      title: 'ذكاء اصطناعي',
+      badge: '',
+      sub: 'فيديوهات مدهشة بأحدث تقنيات AI',
+      art: '/reels-art/ai.jpg',
+      tone: 'tone-cyan'
+    },
+    music: {
+      title: 'أغاني',
+      badge: '🎵',
+      sub: 'فيديوهات موسيقية متنوعة',
+      art: '/reels-art/music.jpg',
+      tone: 'tone-magenta'
+    },
+    action: {
+      title: 'أكشن',
+      badge: '',
+      sub: 'مشاهد أكشن وقتال ومغامرات',
+      art: '/reels-art/action.jpg',
+      tone: 'tone-fire'
+    },
+    tiktok: {
+      title: 'تيك توك',
+      badge: '',
+      sub: 'أجمل مقاطع تيك توك والترندات',
+      art: '/reels-art/tiktok.jpg',
+      tone: 'tone-violet'
+    },
+    movies: {
+      title: 'أفلام',
+      badge: '',
+      sub: 'مشاهد وأفلام ومقاطع سينمائية',
+      art: '/reels-art/movies.jpg',
+      tone: 'tone-blue'
+    },
+    cars: {
+      title: 'عربيات',
+      badge: '',
+      sub: 'فيديوهات سيارات وأحدث الموديلات',
+      art: '/reels-art/cars.jpg',
+      tone: 'tone-red'
+    },
+    football: {
+      title: 'كورة',
+      badge: '',
+      sub: 'أخبار ومقاطع كرة القدم',
+      art: '/reels-art/football.jpg',
+      tone: 'tone-sky'
+    },
+    gaming: {
+      title: 'جيمنج',
+      badge: '',
+      sub: 'ألعاب وفيديوهات الألعاب',
+      art: '/reels-art/gaming.svg',
+      tone: 'tone-indigo'
+    },
+    comedy: {
+      title: 'كوميدي',
+      badge: '😂',
+      sub: 'ضحك وميمز ومقالب مصرية',
+      art: '/reels-art/comedy.svg',
+      tone: 'tone-amber'
+    }
+  };
+
   if (showCategoryHub) {
+    const gridCats = REEL_CATEGORIES.filter((c) => c.id !== 'all' && c.id !== 'offline');
     return (
-      <div className="reels-hub-page">
-        <div className="reels-hub-top">
-          <button type="button" className="reels-float-btn" onClick={() => onBack?.()} title="رجوع">
-            <ArrowRight size={19} />
+      <div className="reels-hub-page cyber-reels-hub" dir="rtl">
+        {/* Top Bar: Back Circle | Title | My Account Box with Crown */}
+        <div className="rh-topbar">
+          <button type="button" className="rh-back-circle" onClick={() => onBack?.()} title="رجوع">
+            <ArrowRight size={20} />
           </button>
-          <h3>🎬 ريلز شات إيجي — اختار الفئة</h3>
+
+          <h3 className="rh-title">
+            <span className="rh-pink">ريلز</span> شات إيجي – اختار{' '}
+            <span className="rh-pink">الفئة</span>
+          </h3>
+
           <button
             type="button"
-            className="btn-secondary"
-            style={{ padding: '7px 12px', fontSize: 12.5 }}
+            className="rh-account-box"
             onClick={() =>
               user &&
               setViewingProfile({
@@ -1390,95 +1478,162 @@ export default function ReelsPanel({ user, isOwner, buildApiHeaders, onBack }) {
               })
             }
           >
-            <User size={14} /> حسابي
+            <Crown size={12} className="rh-acc-crown" />
+            <User size={16} />
+            <span>حسابي</span>
           </button>
         </div>
 
-        {/* Reels Search Bar in Categories Hub */}
-        <form className="reels-hub-search-form" onSubmit={handleSubmitReelsSearch}>
-          <Search size={16} color="#6ee7b7" />
-          <input
-            type="text"
-            className="reels-hub-search-input"
-            placeholder="ابحث عن أي ريل (مثلاً: سورة الكهف، ون بيس، صلاح، الشعراوي)..."
-            value={searchInput}
-            maxLength={100}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <button type="submit" className="btn-primary reels-hub-search-btn" disabled={!searchInput.trim()}>
-            بحث
-          </button>
-        </form>
+        <div className="rh-scroll-wrap">
+          {/* Glowing Neon Search Pill */}
+          <form className="rh-search-bar" onSubmit={handleSubmitReelsSearch}>
+            <Search size={18} className="rh-search-ico" />
+            <input
+              type="text"
+              className="rh-search-input"
+              placeholder="ابحث عن أي ريل (مثلاً: سورة الكهف، ون بيس...)"
+              value={searchInput}
+              maxLength={100}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <button type="submit" className="rh-search-btn" disabled={!searchInput.trim()}>
+              بحث
+            </button>
+          </form>
 
-        {/* Live 24h Stories Bar across users */}
-        <div className="reels-hub-stories">
+          {/* Featured Neon Clapperboard Hero Banner (Opens "الكل" All Reels) */}
           <button
             type="button"
-            className="story-bubble add-mine"
-            onClick={() =>
-              user &&
-              setViewingProfile({
-                uid: user.uid,
-                name: myProfile?.displayName || user.displayName || 'حسابي',
-                photo: myProfile?.avatarUrl || user.photoURL || ''
-              })
-            }
+            className="rh-hero-banner"
+            onClick={() => {
+              setActiveSearchQuery('');
+              setSelectedCategory('all');
+              setShowCategoryHub(false);
+            }}
           >
-            <div className="story-bubble-ring mine">
-              <Plus size={20} />
+            <img src="/reels-art/hero.jpg" alt="" className="rh-hero-img" loading="eager" decoding="async" />
+            <div className="rh-hero-shade" />
+            <div className="rh-hero-text">
+              <Crown size={24} className="rh-hero-crown" />
+              <strong>اختر فئتك المفضلة</strong>
+              <span>واستمتع بريلز مميز</span>
             </div>
-            <span>ستوري +</span>
           </button>
-          {activeStories.map((st) => (
+
+          {/* Live 24h Stories Strip (compact, only when user/stories present) */}
+          <div className="reels-hub-stories rh-stories-row">
             <button
-              key={st.id}
               type="button"
-              className="story-bubble"
+              className="story-bubble add-mine"
               onClick={() =>
+                user &&
                 setViewingProfile({
-                  uid: st.authorUid,
-                  name: st.authorName,
-                  photo: st.authorAvatar || ''
+                  uid: user.uid,
+                  name: myProfile?.displayName || user.displayName || 'حسابي',
+                  photo: myProfile?.avatarUrl || user.photoURL || ''
                 })
               }
             >
-              <div className="story-bubble-ring active">
-                {st.authorAvatar ? (
-                  <img src={st.authorAvatar} alt="" referrerPolicy="no-referrer" />
-                ) : (
-                  <span>{String(st.authorName || 'م').slice(0, 1)}</span>
-                )}
+              <div className="story-bubble-ring mine">
+                <Plus size={18} />
               </div>
-              <span>{st.authorName.slice(0, 12)}</span>
+              <span>ستوري +</span>
             </button>
-          ))}
-        </div>
+            {activeStories.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                className="story-bubble"
+                onClick={() =>
+                  setViewingProfile({
+                    uid: st.authorUid,
+                    name: st.authorName,
+                    photo: st.authorAvatar || ''
+                  })
+                }
+              >
+                <div className="story-bubble-ring active">
+                  {st.authorAvatar ? (
+                    <img src={st.authorAvatar} alt="" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span>{String(st.authorName || 'م').slice(0, 1)}</span>
+                  )}
+                </div>
+                <span>{st.authorName.slice(0, 12)}</span>
+              </button>
+            ))}
+          </div>
 
-        {/* All 12 Reels Category Cards (including "🔥 الكل", "🕌 الدين الإسلامي", and "📴 بدون نت") */}
-        <div className="reels-hub-grid">
-          {REEL_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              className={`reels-hub-card ${cat.id === 'all' ? 'featured' : ''} ${cat.id === 'offline' ? 'offline' : ''}`}
-              onClick={() => {
-                setActiveSearchQuery('');
-                setSelectedCategory(cat.id);
-                setShowCategoryHub(false);
-              }}
-            >
-              <span className="reels-hub-card-label">{cat.label}</span>
-              <span className="reels-hub-card-sub">
-                {cat.id === 'all'
-                  ? 'كل الفيديوهات المنوعة بلا حدود'
-                  : cat.id === 'islamic'
-                    ? 'قرآن كريم، الشعراوي، أدعية ومواعظ'
-                    : cat.id === 'offline'
-                      ? 'شاهد بدون إنترنت وتجدد تلقائي'
-                      : 'فيديوهات متخصصة غير مكررة'}
+          {/* 2-Column Illustrated Neon Category Cards (4-col on wide laptop!) */}
+          <div className="rh-cat-grid">
+            {gridCats.map((cat) => {
+              const meta = HUB_CAT_META[cat.id] || {
+                title: cat.label,
+                badge: '',
+                sub: 'فيديوهات مخصصة غير مكررة',
+                art: '/reels-art/hero.jpg',
+                tone: 'tone-violet'
+              };
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`rh-cat-card ${meta.tone}`}
+                  onClick={() => {
+                    setActiveSearchQuery('');
+                    setSelectedCategory(cat.id);
+                    setShowCategoryHub(false);
+                  }}
+                >
+                  <img src={meta.art} alt="" className="rh-cat-art" loading="lazy" decoding="async" />
+                  <div className="rh-cat-shade" />
+                  <div className="rh-cat-content">
+                    <div className="rh-cat-title-row">
+                      {meta.badge && <span className="rh-cat-emoji">{meta.badge}</span>}
+                      <strong>{meta.title}</strong>
+                    </div>
+                    <span className="rh-cat-sub">{meta.sub}</span>
+                  </div>
+                  <span className="rh-cat-arrow">
+                    <ArrowRight size={13} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Full-Width Glowing OFFLINE Banner */}
+          <button
+            type="button"
+            className="rh-offline-banner"
+            onClick={() => {
+              setActiveSearchQuery('');
+              setSelectedCategory('offline');
+              setShowCategoryHub(false);
+            }}
+          >
+            <span className="rh-offline-plate">
+              <span className="rh-offline-arrow">
+                <ArrowRight size={13} />
               </span>
-            </button>
-          ))}
+              <strong>OFFLINE</strong>
+            </span>
+            <div className="rh-offline-text">
+              <strong>بدون نت</strong>
+              <span>شاهد بدون إنترنت وتجدد تلقائي</span>
+            </div>
+            <span className="rh-offline-ico">
+              <WifiOff size={32} />
+            </span>
+          </button>
+
+          {/* Neon Skyline Footer */}
+          <div className="rh-footer">
+            <Crown size={18} color="#facc15" style={{ filter: 'drop-shadow(0 0 10px rgba(250,204,21,0.9))' }} />
+            <span>
+              <strong style={{ color: '#e879f9' }}>ChatEGY</strong> ، عالم ترفيهي لا ينتهي
+            </span>
+          </div>
         </div>
 
         {viewingProfile && (
