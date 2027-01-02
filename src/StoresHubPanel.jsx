@@ -104,22 +104,6 @@ export const STORE_ROOMS = [
     accent: '#60a5fa'
   },
   {
-    id: 'store_cod',
-    iconKey: 'cod',
-    title: 'كول أوف ديوتي استور',
-    sub: 'شراء وبيع حسابات COD / Warzone',
-    bg: 'linear-gradient(155deg,#64748b 0%,#334155 50%,#0f172a 100%)',
-    accent: '#94a3b8'
-  },
-  {
-    id: 'store_valorant',
-    iconKey: 'valorant',
-    title: 'فالورانت استور',
-    sub: 'شراء وبيع حسابات Valorant',
-    bg: 'linear-gradient(155deg,#f43f5e 0%,#be123c 50%,#3b071c 100%)',
-    accent: '#fb7185'
-  },
-  {
     id: 'store_roblox',
     iconKey: 'roblox',
     title: 'روبلوكس استور',
@@ -152,22 +136,6 @@ export const STORE_ROOMS = [
     accent: '#60a5fa'
   },
   {
-    id: 'store_cs2',
-    iconKey: 'cs2',
-    title: 'كاونتر سترايك استور',
-    sub: 'شراء وبيع حسابات وسكنات CS2',
-    bg: 'linear-gradient(155deg,#eab308 0%,#854d0e 52%,#221506 100%)',
-    accent: '#facc15'
-  },
-  {
-    id: 'store_apex',
-    iconKey: 'apex',
-    title: 'أبيكس ليجندز استور',
-    sub: 'شراء وبيع حسابات Apex Legends',
-    bg: 'linear-gradient(155deg,#ef4444 0%,#991b1b 52%,#33090b 100%)',
-    accent: '#f87171'
-  },
-  {
     id: 'store_brawlstars',
     iconKey: 'brawlstars',
     title: 'براول ستارز استور',
@@ -182,14 +150,6 @@ export const STORE_ROOMS = [
     sub: 'شراء وبيع حسابات Clash Royale',
     bg: 'linear-gradient(155deg,#3b82f6 0%,#6d28d9 52%,#1b0e44 100%)',
     accent: '#818cf8'
-  },
-  {
-    id: 'store_wwe',
-    iconKey: 'wwe',
-    title: 'مصارعة WWE استور',
-    sub: 'شراء وبيع حسابات WWE',
-    bg: 'linear-gradient(155deg,#e11d48 0%,#881337 52%,#2a0715 100%)',
-    accent: '#fb7185'
   }
 ];
 
